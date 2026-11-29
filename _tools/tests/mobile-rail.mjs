@@ -1,4 +1,5 @@
-import {launch,setup,ORIGIN,checker,SHOTS} from "./lib.mjs";
+import {launch,setup,ORIGIN,checker,SHOTS,countListed} from "./lib.mjs";
+const RATTAN=await countListed("cat-chair","藤椅");
 const ok=checker();
 const b=await launch();const errs=[];
 const ctx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true});await setup(ctx);
@@ -17,7 +18,7 @@ ok((await pg.locator("#listingTitle").textContent()).includes("椅子"),"title f
 await pg.screenshot({path:`${SHOTS}/rail-2.png`});
 await pg.locator("#catSidebar .cat-sub-btn").filter({hasText:"藤椅"}).click();await pg.waitForTimeout(900);
 const n=await pg.locator("#productsGrid .product-card").count();
-ok(n===10,"sub-category filters products ("+n+")");
+ok(n===RATTAN,"sub-category filters products ("+n+" of "+RATTAN+")");
 ok(await pg.locator("#catSidebar .cat-sub-btn.active").textContent().then(t=>t.includes("藤椅")),"sub highlighted");
 await pg.screenshot({path:`${SHOTS}/rail-3.png`});
 // 往下捲：左欄黏在畫面上

@@ -175,6 +175,12 @@ header{
   gap:10px;
   margin-bottom:16px;
 }
+.toolbar:has(+.toolbar-todo){margin-bottom:10px}
+.toolbar-todo{padding:10px 12px;border:1px dashed var(--line);border-radius:12px;background:rgba(255,255,255,.35)}
+.todo-label{font-size:12px;letter-spacing:.06em;color:var(--soft);margin-right:2px}
+.cell-price{cursor:text}
+.cell-price:hover{background:rgba(185,146,99,.08)}
+.price-inline{width:110px;padding:6px 8px;border:1px solid var(--tan);border-radius:6px;font-size:13px;background:var(--white);color:var(--ink)}
 .search-box{
   display:flex;
   align-items:center;
@@ -514,6 +520,7 @@ body.quickcat-mode .quickcat-bar{display:flex}
   font-size:12px;
 }
 .rte-toolbar button:hover{border-color:var(--tan);color:var(--tan-dark)}
+.rte-toolbar strong,.rte-editor b,.rte-editor strong{font-weight:600}
 .rte-editor{
   min-height:90px;
   max-height:260px;
@@ -559,16 +566,6 @@ body.quickcat-mode .quickcat-bar{display:flex}
   font-size:11px;
 }
 .upload-method-btn.active{background:var(--charcoal);border-color:var(--charcoal);color:var(--white)}
-.url-input-row{display:flex;gap:7px;margin-bottom:8px}
-.url-input-row input{margin:0}
-.url-input-row button{
-  white-space:nowrap;
-  border:1px solid var(--line);
-  border-radius:7px;
-  background:var(--white);
-  color:var(--muted);
-  padding:0 14px;
-}
 .helper-text{font-size:11px;color:var(--soft);margin-bottom:8px}
 .catmgr-hint{font-size:12px;color:var(--soft);margin:-4px 0 14px;line-height:1.6}
 .buyinfo-row{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#fff}
@@ -671,7 +668,18 @@ body.quickcat-mode .quickcat-bar{display:flex}
 /* 商品編輯：比較寬、分成幾個區塊，儲存按鈕固定在最下面不用捲到底 */
 .modal-wide{width:min(820px,100%)}
 .form-section-title{margin:30px 0 0;padding-top:22px;border-top:1px solid var(--line);font-size:15px;font-weight:600;color:var(--charcoal)}
-.view-on-site+.form-section-title{margin-top:0;padding-top:0;border-top:0}
+.view-on-site+.form-section-title,.pm-side>.form-section-title:first-child{margin-top:0;padding-top:0;border-top:0}
+.pm-main>.form-section-title:first-child{margin-top:30px}
+/* 商品編輯視窗：電腦上（夠寬時）左右兩欄，左邊照片捲動時固定，第一張封面放大；窄的時候照片在最上面 */
+@media(min-width:1100px){
+  .modal-wide{width:min(1160px,100%)}
+  .pm-grid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:36px;align-items:start}
+  .pm-side .photo-slots{grid-template-columns:repeat(2,1fr)}
+  .pm-side .photo-slot:first-child{grid-column:1/-1}
+  .pm-main>.form-section-title:first-child{margin-top:0;padding-top:0;border-top:0}
+}
+/* 視窗夠高才讓照片欄固定不動（太矮的螢幕固定住的話，下面幾格照片會看不到） */
+@media(min-width:1100px) and (min-height:860px){.pm-side{position:sticky;top:0}}
 .modal-footer{display:flex;gap:10px;padding:14px 32px 16px;border-top:1px solid var(--line);background:var(--paper)}
 .quick-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .quick-chips button{border:1px solid var(--line);border-radius:999px;background:var(--white);color:var(--muted);padding:4px 10px;font-size:12px}
@@ -998,6 +1006,9 @@ body.quickcat-mode .quickcat-bar{display:flex}
   .cell-thumb,.cell-thumb-empty{width:80px;height:80px}
   .row-actions{flex-wrap:wrap}
   .row-actions a,.row-actions button{flex:1 1 auto;justify-content:center;text-align:center}
+  /* 手機：第一排「取消、儲存商品」，「儲存並編輯下一件」放第二排整排，字才不會被擠成直的 */
+  .modal-footer{flex-wrap:wrap}
+  .modal-footer #productSaveNextBtn{order:3;flex:1 1 100%}
   .figure-preview{flex-wrap:wrap}
   .figure-toggle{margin-left:auto}
   .modal-scroll{padding:22px 18px}

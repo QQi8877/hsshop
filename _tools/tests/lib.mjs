@@ -30,6 +30,14 @@ export async function seedStore(){
   }
   return store;
 }
+// 測試資料（ROOT/data/site.json，每小時跟正式資料同步）裡某個分類有幾件上架商品：
+// 測試不要寫死件數，老闆一新增商品就會對不上。sub 是子分類的名稱（例如「藤椅」）
+export async function countListed(mainId,subName){
+  const site=JSON.parse(await readFile(path.join(ROOT,"data/site.json"),"utf8"));
+  const main=site.meta.catalog.find(c=>c.id===mainId);
+  const subId=subName?(main?.subs||[]).find(x=>x.name===subName)?.id:null;
+  return site.products.filter(p=>p.status==="active"&&p.mainCat===mainId&&(!subName||p.subCat===subId)).length;
+}
 export function dbStats(){return stats}
 const stats={reads:0,writes:0,log:[]};
 

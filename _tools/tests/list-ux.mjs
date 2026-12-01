@@ -1,7 +1,8 @@
 // 2026-11 A 版「清爽型錄」的商品列表體驗（手機、電腦都測）：
 // 手機：點商品先跳快速預覽（同類推薦換商品、收藏、看完整介紹、按上一頁關掉）、篩選面板、最近看過、
 //       分類介紹「更多」、商品頁底部收藏列；電腦：點商品直接開商品頁、左邊的篩選、欄數跟著視窗寬度變、照片框正方形
-import {launch,setup,ORIGIN,checker,SHOTS} from "./lib.mjs";
+import {launch,setup,ORIGIN,checker,SHOTS,countListed} from "./lib.mjs";
+const CHAIRS=await countListed("cat-chair");
 const ok=checker();
 const b=await launch();const errs=[];
 const watch=pg=>pg.on("pageerror",e=>errs.push(e.message));
@@ -84,7 +85,7 @@ const settle=(pg,ms=600)=>pg.waitForTimeout(ms);
   ok(!(await pg.locator(".sheet.open").count())&&(await pg.locator(".filter-fab-n").textContent())===String(twN),"phone: 看 N 件商品 closes the sheet; the button shows the count");
   // 換分類清掉篩選
   await pg.locator('#catSidebar .cat-side-btn[data-main="cat-chair"]').click();await settle(pg,900);
-  ok(await pg.locator("#productsGrid .product-card").count()===34&&(await pg.locator(".filter-fab-n").textContent())==="","phone: switching category clears the filter");
+  ok(await pg.locator("#productsGrid .product-card").count()===CHAIRS&&(await pg.locator(".filter-fab-n").textContent())==="",`phone: switching category clears the filter (${CHAIRS} chairs)`);
   // 本月選品（首頁）也是先跳預覽
   await pg.goto(ORIGIN+"/");await settle(pg,2500);
   await pg.locator("#picksGrid .p-card").first().scrollIntoViewIfNeeded();

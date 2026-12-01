@@ -1,5 +1,6 @@
 // Category pages (/c/…), crawlable nav links, static store data, product-name links, h1s, favicon.
-import {launch,setup,ORIGIN,checker,ROOT} from "./lib.mjs";
+import {launch,setup,ORIGIN,checker,ROOT,countListed} from "./lib.mjs";
+const CHAIRS=await countListed("cat-chair"),RATTAN=await countListed("cat-chair","藤椅");
 import {readFileSync,existsSync} from "node:fs";
 const ok=checker();
 const b=await launch();
@@ -41,7 +42,7 @@ async function page(vp={width:1400,height:900},opts={}){
   ok(new URL(pg.url()).pathname==="/c/cat-chair","url follows category");
   ok(await pg.evaluate(()=>window.__marker)===1,"no page reload on category click");
   ok((await pg.title()).startsWith("椅子｜"),"title follows category: "+await pg.title());
-  ok(await pg.isVisible("#listingIntro")&&(await pg.textContent("#listingIntro")).includes("椅子共 34 款"),"intro shown");
+  ok(await pg.isVisible("#listingIntro")&&(await pg.textContent("#listingIntro")).includes(`椅子共 ${CHAIRS} 款`),`intro shown (椅子共 ${CHAIRS} 款)`);
   ok(await pg.locator("#productsGrid .product-card").count()>=20,"chair grid rendered");
   await pg.click('#catSidebar a.cat-sub-btn >> nth=0');await pg.waitForTimeout(300);
   ok(/^\/c\/sub-/.test(new URL(pg.url()).pathname),"sub url "+pg.url());
@@ -90,7 +91,7 @@ async function page(vp={width:1400,height:900},opts={}){
   const pg=await page({width:390,height:844},{hasTouch:true});
   await pg.goto(ORIGIN+"/#cat-sub-4fkg0i44");await pg.waitForTimeout(2000);
   ok(new URL(pg.url()).pathname==="/c/sub-4fkg0i44"&&!new URL(pg.url()).hash,"hash route rewritten "+pg.url());
-  ok(await pg.locator("#productsGrid .product-card").count()===10,"藤椅 10");
+  ok(await pg.locator("#productsGrid .product-card").count()===RATTAN,`藤椅 ${RATTAN}`);
   // 手機版（2026-11 起）：上方兩排分類鈕收起來，改用左邊的兩層分類欄
   ok(await pg.isHidden("#categoriesBar")&&await pg.isVisible("#catSidebar"),"mobile uses the left category rail");
   ok(await pg.locator('#catSidebar a.cat-sub-btn.active[data-sub="sub-4fkg0i44"]').count()===1,"mobile rail shows the active sub");

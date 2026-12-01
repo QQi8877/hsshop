@@ -17,7 +17,7 @@
 <link rel="preload" as="font" type="font/woff2" href="./fonts/noto-serif-tc-600.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="./fonts/noto-sans-tc-400.woff2" crossorigin>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23343331'/%3E%3Ctext x='32' y='43' font-family='Georgia,serif' font-size='34' fill='%23b99263' text-anchor='middle'%3E信%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="admin/manage.css?v=5">
+<link rel="stylesheet" href="admin/manage.css?v=6">
 </head>
 <body>
 
@@ -91,14 +91,19 @@
           <input type="text" id="searchBox" aria-label="搜尋商品" oninput="renderTable()">
         </label>
         <button class="filter-chip active" data-filter="all" onclick="setFilter('all')">全部 <span class="n" id="fc-all"></span></button>
+        <button class="filter-chip" data-filter="archived" onclick="setFilter('archived')">已封存 <span class="n" id="fc-archived"></span></button>
+        <button class="filter-chip" data-filter="trashed" onclick="setFilter('trashed')">垃圾桶 <span class="n" id="fc-trashed"></span></button>
+      </div>
+      <!-- 待補資料：點了只看還缺東西的商品（數字是左邊選的分類裡有幾件） -->
+      <div class="toolbar toolbar-todo">
+        <span class="todo-label">待補資料</span>
         <button class="filter-chip warn" data-filter="noCat" onclick="setFilter('noCat')">缺分類 <span class="n" id="fc-noCat"></span></button>
         <button class="filter-chip warn" data-filter="noSize" onclick="setFilter('noSize')">缺尺寸 <span class="n" id="fc-noSize"></span></button>
         <button class="filter-chip warn" data-filter="noDesc" onclick="setFilter('noDesc')">缺說明 <span class="n" id="fc-noDesc"></span></button>
+        <button class="filter-chip warn" data-filter="descFix" onclick="setFilter('descFix')" title="說明不到 40 字，或開頭跟別件商品一模一樣：用「複製 AI 提示詞」補寫">說明太短或重複 <span class="n" id="fc-descFix"></span></button>
         <button class="filter-chip warn" data-filter="noPhoto" onclick="setFilter('noPhoto')">缺照片 <span class="n" id="fc-noPhoto"></span></button>
         <button class="filter-chip" data-filter="onePhoto" onclick="setFilter('onePhoto')" title="建議每件商品補到 3 張照片">只有 1 張照片 <span class="n" id="fc-onePhoto"></span></button>
         <button class="filter-chip" data-filter="noPrice" onclick="setFilter('noPrice')" title="沒填參考售價（寫「洽詢」算有填）">沒標價 <span class="n" id="fc-noPrice"></span></button>
-        <button class="filter-chip" data-filter="archived" onclick="setFilter('archived')">已封存 <span class="n" id="fc-archived"></span></button>
-        <button class="filter-chip" data-filter="trashed" onclick="setFilter('trashed')">垃圾桶 <span class="n" id="fc-trashed"></span></button>
       </div>
       <div class="summary">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -165,6 +170,20 @@
     <div class="modal-title" id="productModalTitle">新增商品</div>
     <a class="view-on-site" id="productViewLink" href="#" target="_blank" rel="noopener" hidden>在前台看這件商品 ↗</a>
 
+    <!-- 電腦上左右兩欄：左邊照片（捲動時固定在畫面上），右邊其他欄位；手機、窄視窗照片在最上面 -->
+    <div class="pm-grid">
+    <div class="pm-side">
+    <div class="form-section-title pm-side-title">照片</div>
+    <div class="photos-section">
+      <label>商品照片（最多 5 張）</label>
+      <div class="photos-note">
+        第 1 張是封面，第 2 張是滑鼠移過商品時的切換圖片。點空格選照片；可以拖曳換順序。
+      </div>
+      <div class="photo-slots" id="photoSlots"></div>
+    </div>
+
+    </div>
+    <div class="pm-main">
     <div class="form-section-title">基本資料</div>
     <div class="form-grid-2">
       <div>
@@ -197,26 +216,6 @@
       </div>
     </div>
 
-    <div class="form-section-title">照片</div>
-    <div class="photos-section">
-      <label>商品照片（最多 5 張）</label>
-      <div class="photos-note">
-        第 1 張是封面，第 2 張是滑鼠移過商品時的切換圖片。
-      </div>
-      <div class="upload-method-row">
-        <button class="upload-method-btn active" type="button" onclick="setUploadMethod('file',this)">本機上傳</button>
-        <button class="upload-method-btn" type="button" onclick="setUploadMethod('url',this)">貼照片連結</button>
-      </div>
-      <div id="urlInputPanel" style="display:none">
-        <div class="url-input-row">
-          <input type="text" id="urlInput" placeholder="貼上照片網址或 Google 雲端分享連結">
-          <button type="button" onclick="addPhotoByUrl()">新增</button>
-        </div>
-        <div class="helper-text">Google 雲端的連結會自動轉換（照片要先設定成「知道連結的任何人都可以檢視」）。新增後會自動存到圖床。</div>
-      </div>
-      <div class="photo-slots" id="photoSlots"></div>
-    </div>
-
     <div class="form-section-title">尺寸</div>
     <div class="dimension-grid">
       <div>
@@ -241,7 +240,7 @@
 
     <div class="form-section-title">商品說明</div>
     <div class="rte-toolbar">
-      <button type="button" onmousedown="event.preventDefault()" onclick="rteApply('pDesc','textDecoration','underline')"><u>底線</u></button>
+      <button type="button" onmousedown="event.preventDefault()" onclick="rteBold('pDesc')" title="先選起要加粗的字"><strong>粗體</strong></button>
       <button type="button" onmousedown="event.preventDefault()" onclick="rteList('pDesc','insertUnorderedList')">• 項目符號</button>
       <button type="button" onmousedown="event.preventDefault()" onclick="rteList('pDesc','insertOrderedList')">1. 編號清單</button>
       <button type="button" onmousedown="event.preventDefault()" onclick="rteClear('pDesc')">清除格式</button>
@@ -284,9 +283,12 @@
       </div>
     </div>
     </details>
+    </div><!-- /pm-main -->
+    </div><!-- /pm-grid -->
     </div>
     <div class="modal-footer">
       <button class="btn-secondary" type="button" onclick="requestCloseProductModal()">取消</button>
+      <button class="btn-secondary" type="button" id="productSaveNextBtn" onclick="saveProduct({next:true})" title="照目前表格的篩選和排序，存好就打開下一件" hidden>儲存並編輯下一件 →</button>
       <button class="btn-primary" type="button" id="productSaveBtn" onclick="saveProduct()">儲存商品</button>
     </div>
   </div>
@@ -577,6 +579,6 @@
   </div>
 </div>
 
-<script type="module" src="admin/manage.js?v=12"></script>
+<script type="module" src="admin/manage.js?v=13"></script>
 </body>
 </html>

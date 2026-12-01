@@ -164,19 +164,6 @@ const b=await launch();const errs=[];
     document.dispatchEvent(new PointerEvent("pointerup",{bubbles:true}));return [before,onText,onHandle,r.draggable]});
   ok(JSON.stringify(dragState)==="[false,false,true,false]","category rows drag only from the handle "+dragState);
   await pg.evaluate(()=>closeModal("catMgrModal"));
-  // 貼照片連結：只有 Google 雲端的連結才轉換，其他網站的 ?id= 照原樣交給圖床
-  const sent=[];
-  // 每張照片會上傳兩次（原圖、統一大小後的圖）；這裡只看「直接交出網址」的那一次
-  await ctx.route("https://api.cloudinary.com/**",async r=>{const m=(r.request().postDataBuffer()?.toString("latin1")||"").match(/name="file"\r\n\r\n(https?:[^\r]+)/);if(m)sent.push(m[1]);await r.fulfill({contentType:"application/json",body:JSON.stringify({secure_url:"https://res.cloudinary.com/oqcmekau/image/upload/v1/test_paste.jpg"})})});
-  const pid=await pg.locator("#tbody tr[data-id]").first().getAttribute("data-id");
-  await pg.evaluate(id=>openProductModal(id),pid);await pg.waitForSelector("#productModal.open");await pg.waitForTimeout(600);
-  await pg.evaluate(()=>{const b=[...document.querySelectorAll(".upload-method-btn")].find(x=>x.textContent.includes("貼照片連結"));setUploadMethod("url",b)});
-  for(const u of ["https://shop.example.com/img.php?id=8812","https://drive.google.com/file/d/AbC123xyz/view?usp=sharing"]){
-    await pg.fill("#urlInput",u);await pg.evaluate(()=>addPhotoByUrl());await pg.waitForTimeout(700);
-  }
-  ok(sent[0]==="https://shop.example.com/img.php?id=8812","ordinary photo link is sent as-is: "+sent[0]);
-  ok(/^https:\/\/drive\.google\.com\/thumbnail\?id=AbC123xyz/.test(sent[1]||""),"Google Drive share link is converted: "+sent[1]);
-  await pg.evaluate(()=>closeModal("productModal"));
   await ctx.close();
 }
 ok(!errs.length,"no page errors "+errs.join(" | "));

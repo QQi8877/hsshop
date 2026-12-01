@@ -33,7 +33,8 @@ function rteInit(id){
     document.execCommand("insertHTML",false,html);
   });
 }
-window.rteApply=function(id,styleProp,value){
+// 粗體：選起來的字包成 <strong>（前台顯示成 600 的字重，跟網站其他強調字一樣）
+window.rteBold=function(id){
   const editor=document.getElementById(id);
   const range=rteSavedRange[id];
   if(!editor||!range)return;
@@ -41,14 +42,13 @@ window.rteApply=function(id,styleProp,value){
   sel.removeAllRanges();
   sel.addRange(range);
   if(sel.isCollapsed)return;
-  const span=document.createElement("span");
-  span.style[styleProp]=value;
+  const strong=document.createElement("strong");
   try{
-    range.surroundContents(span);
+    range.surroundContents(strong);
   }catch(e){
     const contents=range.extractContents();
-    span.appendChild(contents);
-    range.insertNode(span);
+    strong.appendChild(contents);
+    range.insertNode(strong);
   }
   sel.removeAllRanges();
   editor.focus();
@@ -86,7 +86,7 @@ window.rteClear=function(id){
   editor.focus();
 };
 // 「看得到的字都沒有就當成沒寫」跟前台用同一份判斷（shop-render.js）
-// 商品說明只留編輯器做得出來的格式（粗體、底線、文字大小、顏色、網底、清單、換行），其他一律拿掉；
+// 商品說明只留白名單裡的格式（粗體、清單、換行；舊資料裡的底線、文字大小、顏色也照樣保留），其他一律拿掉；
 // 跟前台顯示時用的是同一個白名單（shop-render.js），後台看到的就是顧客看到的。
 function sanitizeRichText(html){return sanitizeRichHtml(html)}
 

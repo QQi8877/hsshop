@@ -72,6 +72,8 @@ export const TEXT_FIELDS=[
   {key:"favEmpty",group:"收藏清單",label:"還沒收藏時的說明",def:"還沒有收藏。\n逛商品時按 ♡ 把想問的都收進來，\n選好後在這裡一次用 LINE 傳給老闆。",long:true,hint:"換行會照樣換行"},
   {key:"favSend",group:"收藏清單",label:"送出按鈕",def:"整份用 LINE 詢價"},
   {key:"favCopy",group:"收藏清單",label:"複製連結按鈕",def:"複製清單連結"},
+  {key:"favLinkFailed",group:"收藏清單",label:"送出後清單連結沒存好時的提示",def:"清單連結沒存好，但訊息裡的商品名稱老闆一樣看得到；下面是改用完整連結的訊息，需要可以複製。",long:true},
+  {key:"favCopyFailed",group:"收藏清單",label:"複製的清單連結沒存好時的提示",def:"清單連結沒存好，請再按一次「複製清單連結」。"},
   {key:"buyTitle",group:"購買須知",label:"標題",def:"購買須知"},
   {key:"buyAsk",group:"購買須知",label:"最下面那句",def:"運費、送貨或其他問題，歡迎直接問我們"},
   {key:"buyAskLink",group:"購買須知",label:"最下面的連結",def:"到「聯絡我們」詢問"},

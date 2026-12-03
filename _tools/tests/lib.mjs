@@ -41,7 +41,8 @@ export async function countListed(mainId,subName){
 export function dbStats(){return stats}
 const stats={reads:0,writes:0,log:[]};
 
-function match(d,cons){return cons.every(c=>c.op==="=="?d?.[c.f]===c.v:true)}
+// 查詢條件：== 和 >（前台用 updatedAt > 某時間 拿「之後改過的商品」）；沒有這個欄位的文件不算符合，跟正式資料庫一樣
+function match(d,cons){return cons.every(c=>c.op==="=="?d?.[c.f]===c.v:c.op===">"?typeof d?.[c.f]===typeof c.v&&d[c.f]>c.v:true)}
 export async function setup(context,{store,blockSiteJson=false}={}){
   store=store||await seedStore();
   await context.route("**/*",async route=>{
@@ -68,7 +69,7 @@ export async function setup(context,{store,blockSiteJson=false}={}){
       else if(op==="list"){
         const pre=body.path+"/";
         result=[...store].filter(([k,v])=>k.startsWith(pre)&&!k.slice(pre.length).includes("/")&&match(v,body.cons));
-        stats.reads+=result.length;
+        stats.reads+=Math.max(1,result.length); // 正式資料庫查到 0 筆也算 1 次讀取
       }else if(op==="set"){
         if(context.__failWrites)return route.fulfill({contentType:"application/json",body:JSON.stringify({error:"simulated write failure"})});
         for(const w of body.writes){

@@ -14,10 +14,10 @@ import{getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged}from"https:
 // 尺寸示意圖跟前台共用同一份（改了那個檔案要把 ?v= 加一，見檔案開頭說明）
 import{DIM_FIGURES,dimFigureSvg,figureDimsOf,autoDimFigureKey,hasSeatHeight}from"../dim-figures.js?v=4";
 // 商品說明的過濾、「前台順序」的排法跟前台用同一份規則（改了 shop-render.js 要把 ?v= 加一）
-import{catalogOrderCompare,productPageTitle,productSearchDesc,TEXT_FIELDS,categoryIntro,isListedProduct}from"../shop-render.js?v=16";
+import{catalogOrderCompare,productPageTitle,productSearchDesc,TEXT_FIELDS,categoryIntro,isListedProduct}from"../shop-render.js?v=17";
 import{escapeHTML}from"./util.js?v=1";
 import{uniformSubject,uploadToCloudinary,loadImage,PHOTO_TARGET_W,PHOTO_TARGET_H,SUBJECT_TARGET_FRACTION,detectSubjectBBox,resizeImageToUniform,resizeToThumb,isUrl,thumbFor,capOriginalDataUrl,resizeSquareImage,convertGdriveUrl,normalizePhotoUrl}from"./image-tools.js?v=3";
-import{rteInit,richTextIsEmpty,sanitizeRichText}from"./rich-text.js?v=10";
+import{rteInit,richTextIsEmpty,sanitizeRichText}from"./rich-text.js?v=11";
 import{CSV_HEADERS,csvEscapeCell,parseCSV}from"./csv.js?v=1";
 
 const firebaseConfig={
@@ -825,6 +825,8 @@ function renderPicksSelected(){
     wrap.innerHTML='<p class="catmgr-hint">尚未手動挑選，目前會自動抓排序最前面的 4 件商品。</p>';
     return;
   }
+  const liveCount=layoutPicksIds.filter(id=>products.some(p=>p.id===id&&isLive(p))).length;
+  const fillHint=liveCount<4?`<p class="catmgr-hint">首頁會顯示的有 ${liveCount} 件，其餘 ${4-liveCount} 格自動用排序最前面的商品補上。</p>`:"";
   wrap.innerHTML=layoutPicksIds.map((id,i)=>{
     const p=products.find(x=>x.id===id);
     if(!p)return "";
@@ -836,7 +838,7 @@ function renderPicksSelected(){
         <button onclick="removePick('${id}')" title="移除" style="border:0;background:transparent;color:var(--danger);cursor:pointer">×</button>
       </div>
     `;
-  }).join("");
+  }).join("")+fillHint;
 }
 function movePick(index,dir){
   const target=index+dir;
@@ -3058,8 +3060,11 @@ async function boot(){
       try{
         const productsColRef=collection(db,"sitedata",SITE_DOC,"products");
         const backfillBatch=writeBatch(db);
-        needsStatusBackfill.forEach(p=>backfillBatch.set(doc(productsColRef,p.id),{status:"active"},{merge:true}));
+        // updatedAt 也要記：前台只拿「比每小時匯出那份新」的商品（見 site.js 的 loadFreshProducts）
+        const stamp=Date.now();
+        needsStatusBackfill.forEach(p=>backfillBatch.set(doc(productsColRef,p.id),{status:"active",updatedAt:stamp},{merge:true}));
         await backfillBatch.commit();
+        needsStatusBackfill.forEach(p=>p.updatedAt=stamp);
       }catch(e){
         console.warn("補寫 status 欄位失敗，暫時只在畫面上生效",e);
       }

@@ -30,6 +30,8 @@
 
 資料流：後台寫 Firestore → 每小時 `build-pages.mjs` 讀 Firestore 產生靜態頁 → 前台先用 `data/site.json` 畫、
 再換成 Firestore 的最新資料。照片在 Cloudinary，網址存在商品資料裡。
+前台不重讀整份商品：以 `site.json` 為底，只向 Firestore 要 `updatedAt` 比它新的商品（`site.js` 的 `loadFreshProducts`），
+所以**後台每次寫商品都要記 `updatedAt`**（`saveProductsChange`、整筆存檔、還原備份都有），漏了前台要等下次每小時更新才看得到。
 
 ## 3. 段落表（找東西用）
 
@@ -80,7 +82,7 @@
 | `admin/*.js`、`manage.css` | 引用它的那一行（`manage.html` 或 `admin/manage.js`） |
 
 一個檔案的 import 網址變了，它自己的內容也算改了，要再往上加一層（例如 `shop-render.js` 改版號 → `admin/rich-text.js` 內容變了 → `admin/manage.js` 裡 `rich-text.js?v=` 也要加）。
-目前版本：site 7、shop-render 16、dim-figures 4、manage.js 13、rich-text 10、image-tools 3、manage.css 6、csv 1、util 1。
+目前版本：site 8、shop-render 17、dim-figures 4、manage.js 14、rich-text 11、image-tools 3、manage.css 6、csv 1、util 1。
 
 **(5) 網站文字（後台「網站文字」）**：給客人看的固定文字都登記在 `shop-render.js` 的 `TEXT_FIELDS`（key、預設文字、後台分組）。
 HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文字；每小時更新會把根目錄 `index.html` 換成老闆的字，所以 main 上看到的可能是老闆改過的字），前台 `applyPageText` 和 `build-pages.mjs` 的 `fillPageText` 都會換成後台填的字；

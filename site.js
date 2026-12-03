@@ -6,7 +6,7 @@
 // 價格、尺寸、商品說明、商品頁右側那一欄的顯示規則跟後台、自動產生的商品頁共用同一份：shop-render.js
 // （尺寸示意圖在它 import 的 dim-figures.js；改了這兩個檔案要把 ?v= 加一，見檔案開頭說明）。
 // 網址用 / 開頭：每件商品的網頁在 /p/ 底下，相對路徑會找錯地方。
-import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,priceDigits,priceHtml,productDescText,productLead,productBadgesHtml,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,GRID_IMG_SIZES}from"/shop-render.js?v=16";
+import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,priceDigits,priceHtml,productDescText,productLead,productBadgesHtml,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,GRID_IMG_SIZES}from"/shop-render.js?v=17";
 
 const firebaseConfig={
   apiKey:"AIzaSyBssTXYLERqDDcuW62MkGxdydPR_hfMBrw",
@@ -40,12 +40,10 @@ const siteDoc=({fs,db},...path)=>fs.doc(db,"sitedata",SITE_DOC,...path);
 const WISHLIST_TTL_MS=30*24*60*60*1000; // 心願清單短碼超過 30 天視為過期
 const Storage={
   // 心願清單打包連結：把收藏的商品 id 存成一筆短碼文件，網址只要帶短碼，
-  // 不管收藏幾件商品，連結長度都固定很短。
-  async createWishlist(ids){
+  // 不管收藏幾件商品，連結長度都固定很短。短碼由呼叫的地方先產生（見 wishlistLink）。
+  async saveWishlist(code,ids){
     const f=await firestore();
-    const code=uid().slice(0,6);
     await f.fs.setDoc(siteDoc(f,"wishlists",code),{ids,createdAt:Date.now()});
-    return code;
   },
   async getWishlist(code){
     try{
@@ -101,8 +99,42 @@ const Storage={
       console.warn("商品清單讀取失敗",e);
       return null;
     }
+  },
+  // since 之後改過的商品（上架、封存、垃圾桶都會拿到，呼叫的地方自己分）。後台每次存商品都會記 updatedAt。
+  async getProductsChangedSince(since){
+    try{
+      const f=await firestore();
+      const snap=await f.fs.getDocs(f.fs.query(f.fs.collection(f.db,"sitedata",SITE_DOC,"products"),f.fs.where("updatedAt",">",since)));
+      return snap.docs.map(d=>d.data());
+    }catch(e){
+      console.warn("商品更新讀取失敗",e);
+      return null;
+    }
   }
 };
+/* 最新的上架商品清單。
+   /data/site.json 是每小時從資料庫匯出一次的全部上架商品（_tools/build-pages.mjs）：拿它當底，
+   只向資料庫要「它之後改過的商品」，換掉、補上、拿掉（封存或丟垃圾桶）。這樣每位客人只讀 1～2 筆，
+   不用每次把整份商品清單重讀一遍（資料庫按讀取筆數算免費額度，以前一位客人就要讀 60 多筆）；
+   老闆在後台改的東西照樣馬上看得到。
+   比對用的是 site.json 裡最新的 updatedAt（後台存檔那台裝置的時間）。極少數情況會晚一點才看到：
+   老闆用兩台時間差很多的裝置前後改、或在後台永久刪除上架中的商品（後台只能刪垃圾桶裡的）；
+   最晚到下次每小時更新就會對。
+   site.json 讀不到、格式不對時，照舊整份讀。失敗回傳 null。 */
+async function loadFreshProducts(){
+  const snap=window.__siteData?await window.__siteData.catch(()=>null):null;
+  const base=snap&&Array.isArray(snap.products)&&snap.products.length?snap.products.filter(p=>p&&p.id&&p.status==="active"):null;
+  const since=base?Math.max(0,...base.map(p=>typeof p.updatedAt==="number"?p.updatedAt:0)):0;
+  if(!base||!since)return Storage.getActiveProducts();
+  const changed=await Storage.getProductsChangedSince(since);
+  if(!changed)return null;
+  const byId=new Map(base.map(p=>[p.id,p]));
+  for(const p of changed){
+    if(!p||!p.id)continue;
+    if(p.status==="active")byId.set(p.id,p);else byId.delete(p.id);
+  }
+  return [...byId.values()];
+}
 /* ─────────────────────────────────────────────────────────────── */
 // firestore-lite 刻意不做離線快取（見下方啟動流程註解），這裡自己補一層很輕量的
 // stale-while-revalidate：回訪客人先看到「上次抓到的樣子」，Firebase 資料回來後
@@ -999,15 +1031,17 @@ function initRevealOnScroll(){
     }
   });
 }
+const PICKS_COUNT=4; // 本月選品固定 4 件（後台最多也只能選 4 件）
 function renderPicks(){
   const grid=document.getElementById("picksGrid");
   const countEl=document.getElementById("picksTotalCount");
   if(!grid)return;
   const all=listedProducts().sort((a,b)=>(a.sortOrder??0)-(b.sortOrder??0));
   if(countEl)countEl.textContent=all.length;
-  // 後台「首頁版面設定」手動挑選的商品優先（照選好的順序顯示）；沒有手動選的話自動抓排序最前面 4 件
-  const pickedIds=(state.layout?.picksProductIds||[]).filter(id=>all.some(p=>p.id===id));
-  const picks=pickedIds.length?pickedIds.map(id=>state.products.find(p=>p.id===id)).filter(Boolean):all.slice(0,4);
+  // 後台「首頁版面設定」手動挑選的商品優先（照選好的順序顯示），不滿 4 件（只選了幾件、選的商品後來下架）
+  // 用排序最前面的商品補滿：這一塊的版面是照 4 件排的，少了會空一格
+  const picked=(state.layout?.picksProductIds||[]).map(id=>all.find(p=>p.id===id)).filter(Boolean);
+  const picks=[...new Set([...picked,...all])].slice(0,PICKS_COUNT);
   grid.innerHTML="";
   picks.forEach((product,idx)=>{
     const photos=(product.photos||[]).filter(Boolean);
@@ -1755,14 +1789,22 @@ document.addEventListener("click",event=>{
   if(el.dataset.lead==="line"&&lbProduct&&isLightboxOpen())Object.assign(params,gaItemParams(lbProduct));
   track("generate_lead",params);
 },true);
-async function buildWishlistUrl(ids){
-  try{
-    const code=await Storage.createWishlist(ids);
-    return `${location.origin}/#w=${code}`;
-  }catch(e){
-    console.warn("心願清單短碼建立失敗，改用完整網址",e);
-    return `${location.origin}/#wishlist=${ids.join(",")}`;
-  }
+/* 收藏清單的分享連結。短碼在這裡當場產生、網址馬上就有，存進資料庫放到背後做：
+   開 LINE、複製到剪貼簿都要在客人按下去的當下做，先等資料庫存好再開，手機（特別是 iPhone）
+   會把晚開的 LINE 當成彈出視窗擋掉、剪貼簿也會拒絕。
+   存失敗的話（網路斷了、資料庫不能用）：之後改用不需要資料庫的完整網址。
+   回傳 {url, saved}：saved 存好是 true、失敗是 false。 */
+let wishlistCodeBroken=false;
+function wishlistLink(ids){
+  const fullUrl=`${location.origin}/#wishlist=${ids.join(",")}`;
+  if(wishlistCodeBroken)return {url:fullUrl,fullUrl,saved:Promise.resolve(true)};
+  const code=uid().slice(0,6);
+  const saved=Storage.saveWishlist(code,ids).then(()=>true,e=>{
+    console.warn("心願清單短碼建立失敗，之後改用完整網址",e);
+    wishlistCodeBroken=true;
+    return false;
+  });
+  return {url:`${location.origin}/#w=${code}`,fullUrl,saved};
 }
 function buildFavoritesMessage(products,wishlistUrl){
   const lines=products.map((p,i)=>{
@@ -1772,21 +1814,24 @@ function buildFavoritesMessage(products,wishlistUrl){
   });
   return `想詢問這幾件，麻煩幫我報價和運送時間：\n\n${lines.join("\n")}\n\n${wishlistUrl}`;
 }
-async function inquireAllFavorites(){
+function inquireAllFavorites(){
   const lineId=(state.contact?.line||"").trim();
   if(!lineId){toast("店家尚未設定 LINE");return}
   const products=favoriteProductsWithMeta();
   if(!products.length){toast("收藏清單是空的");return}
-  const ids=products.map(p=>p.id);
-  // 先同步開一個空白分頁佔位，避免非同步等待期間被瀏覽器判定成彈窗封鎖
-  const win=window.open("","_blank","noopener");
-  const wishlistUrl=await buildWishlistUrl(ids);
-  const msg=buildFavoritesMessage(products,wishlistUrl);
-  const url=`https://line.me/R/oaMessage/${encodeURIComponent(lineId)}/?${encodeURIComponent(msg)}`;
-  if(win)win.location.href=url;else window.open(url,"_blank","noopener");
+  const link=wishlistLink(products.map(p=>p.id));
+  const msg=buildFavoritesMessage(products,link.url);
+  // 按下去的當下就開 LINE（不能先等資料庫，原因見 wishlistLink 上面）
+  window.open(`https://line.me/R/oaMessage/${encodeURIComponent(lineId)}/?${encodeURIComponent(msg)}`,"_blank","noopener");
   const items=products.map(p=>gaItem(p,p._qty));
   track("generate_lead",{method:"line_wishlist",currency:"TWD",value:items.reduce((sum,i)=>sum+(i.price||0)*(i.quantity||1),0),items});
   showFavoritesPreview(msg);
+  // 短碼沒存成：訊息裡的商品名稱老闆照樣看得到，只是連結打不開；這裡換成完整網址的版本，客人要的話可以複製
+  link.saved.then(ok=>{
+    if(ok)return;
+    showFavoritesPreview(buildFavoritesMessage(products,link.fullUrl));
+    toast(textOf(state.pageText,"favLinkFailed"),5000);
+  });
 }
 function showFavoritesPreview(msg){
   document.getElementById("favoritesList").style.display="none";
@@ -1800,14 +1845,17 @@ function resetFavoritesPreview(){
 async function copyFavoritesLink(){
   const products=favoriteProductsWithMeta();
   if(!products.length){toast("收藏清單是空的");return}
-  const wishlistUrl=await buildWishlistUrl(products.map(p=>p.id));
+  const link=wishlistLink(products.map(p=>p.id));
   try{
-    await navigator.clipboard.writeText(wishlistUrl);
-    toast("清單連結已複製");
-    track("share",{method:"copy_link",content_type:"wishlist",item_id:wishlistUrl.split("#")[1]||""});
+    // 按下去的當下就複製（不能先等資料庫，原因見 wishlistLink 上面）
+    await navigator.clipboard.writeText(link.url);
   }catch(e){
     toast("複製失敗，請手動複製連結");
+    return;
   }
+  track("share",{method:"copy_link",content_type:"wishlist",item_id:link.url.split("#")[1]||""});
+  if(await link.saved)toast("清單連結已複製");
+  else toast(textOf(state.pageText,"favCopyFailed"),5000);
 }
 function renderSharedWishlist(ids){
   const container=document.getElementById("wishlistItems");
@@ -2000,7 +2048,7 @@ function openRoutedProduct(final){
   // 不用被商品那個大集合拖住——meta 一到就先把首頁大圖／聯繫資訊等畫面渲染出來。
   // 最先發出去，下面先畫快取／site.json 的時候它們在背景跑。
   const metaPromise=Storage.getMeta();
-  const productsPromise=Storage.getActiveProducts();
+  const productsPromise=loadFreshProducts();
   let painted=false;
   try{
     const cached=JSON.parse(localStorage.getItem(SWR_CACHE_KEY)||"null");

@@ -13,7 +13,7 @@
 // 12. 小圓點每顆都有名稱（分類頁、選品關掉時）
 // 13. 整頁對齊只在前兩塊開著：捲進商品列表就關掉（iPhone 慣性才捲得遠），往上回到前兩塊再平順對齊、打開；
 //     選單「商品」、小圓點從下面跳回列表開頭不會被拉到本月選品；列表跟購買須知之間不留一大段空白、左欄底色往下淡掉、
-//     購買須知用暖沙色底分出區塊
+//     購買須知放在白色圓角卡片上
 import {launch,setup,seedStore,ORIGIN,checker} from "./lib.mjs";
 const ok=checker();
 const b=await launch();const errs=[];
@@ -243,11 +243,11 @@ for(const [w,h] of [[390,844],[1280,800]]){
   ok(Math.abs(s4.y-s0.rest)<=4&&!s4.snap,`${w}x${h}: the 商品 side dot from 聯繫我們 lands on the list top (y ${s4.y})`);
   // 列表跟購買須知之間的空白、手機左欄底色往下淡掉
   const gap=await pg.evaluate(()=>{const cards=[...document.querySelectorAll("#productsGrid .product-card")];const last=cards[cards.length-1].getBoundingClientRect().bottom;
-    return Math.round(document.querySelector("#buyInfo .buyinfo-title").getBoundingClientRect().top-last)});
+    return Math.round(document.querySelector("#buyInfo .buyinfo-inner").getBoundingClientRect().top-last)});
   ok(gap<=(w<761?60:90),`${w}x${h}: no big empty band between the list and 購買須知 (${gap}px)`);
-  // 購買須知是暖沙色的一塊，最上面從頁面底色漸層淡入（不是一條硬邊）
-  const buyBg=await pg.evaluate(()=>getComputedStyle(document.getElementById("buyInfo")).backgroundImage);
-  ok(/linear-gradient\(rgb\(250, 246, 239\) 0px, rgb\(243, 235, 222\) \d+px\)/.test(buyBg),`${w}x${h}: 購買須知 has its own sand background that fades in from the page color (${buyBg.slice(0,70)})`);
+  // 購買須知放在白色圓角卡片上（老闆選的 B）
+  const card=await pg.evaluate(()=>{const s=getComputedStyle(document.querySelector("#buyInfo .buyinfo-inner"));return {bg:s.backgroundColor,r:parseFloat(s.borderTopLeftRadius)}});
+  ok(card.bg==="rgb(255, 253, 249)"&&card.r>=16,`${w}x${h}: 購買須知 sits on a white rounded card (${card.bg}, radius ${card.r})`);
   if(w<761){
     const bg=await pg.evaluate(()=>getComputedStyle(document.querySelector(".cat-layout")).backgroundImage);
     ok(/^linear-gradient\((rgba\(0, 0, 0, 0\)|transparent) calc\(100% - \d+px\)/.test(bg),`${w}x${h}: the left rail shading fades out at the bottom (${bg.slice(0,60)})`);

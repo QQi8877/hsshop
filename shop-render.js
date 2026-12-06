@@ -57,15 +57,16 @@ export const TEXT_FIELDS=[
   {key:"lbBack",group:"商品頁",label:"最上面的返回按鈕",def:"回商品列表"},
   {key:"specTitle",group:"商品頁",label:"「尺寸」標題",def:"尺寸"},
   {key:"sizeAskTitle",group:"商品頁",label:"沒填尺寸時的標題",def:"尺寸請洽詢"},
-  {key:"sizeAskNote",group:"商品頁",label:"沒填尺寸時的說明",def:"這款的實際尺寸，先按下方的收藏，再從收藏清單用 LINE 問老闆就會告訴你。",long:true},
+  {key:"sizeAskNote",group:"商品頁",label:"沒填尺寸時的說明",def:"這款的實際尺寸，先按下方的收藏，再從收藏清單問老闆就會告訴你。",long:true},
+  {key:"customNote",group:"商品頁",label:"可客製商品的說明",def:"這款可以依你家的空間訂做尺寸，收藏後在收藏清單的備註寫上需要的寬、深、高，再一起問老闆。",long:true},
   {key:"descTitle",group:"商品頁",label:"「商品說明」標題",def:"商品說明"},
   {key:"askBtn",group:"商品頁",label:"收藏按鈕（深咖啡色框）",def:"收藏這件，選好一起問"},
   {key:"askBtnDone",group:"商品頁",label:"收藏按鈕（已收藏時）",def:"已收藏・看收藏清單（共 {n} 件）→",hint:"{n} 會換成收藏的件數"},
-  {key:"askNote",group:"商品頁",label:"收藏按鈕下面的說明",def:"想問的商品先按愛心收藏，選好後到「收藏清單」**一次用 LINE 傳給老闆**，不用一件一件問。",long:true,hint:"用 **兩個星號** 包起來的字會變粗體"},
+  {key:"askNote",group:"商品頁",label:"收藏按鈕下面的說明",def:"想問的商品先按愛心收藏，選好後到「收藏清單」**一次問老闆**，不用一件一件問。",long:true,hint:"用 **兩個星號** 包起來的字會變粗體"},
   {key:"similarTitle",group:"商品頁",label:"「同類商品」標題",def:"同類商品"},
   {key:"dockAsk",group:"商品頁",label:"手機底部收藏列的按鈕",def:"收藏這件"},
   {key:"dockAskDone",group:"商品頁",label:"手機底部收藏列的按鈕（已收藏時）",def:"已收藏・看清單"},
-  {key:"favSnackFirst",group:"按愛心之後的提示",label:"第一次按愛心",def:"已收藏！喜歡的都先收起來，選好後到收藏清單，一次用 LINE 問老闆。",long:true},
+  {key:"favSnackFirst",group:"按愛心之後的提示",label:"第一次按愛心",def:"已收藏！喜歡的都先收起來，選好後到收藏清單一次問老闆。",long:true},
   {key:"favSnackMore",group:"按愛心之後的提示",label:"之後再按愛心",def:"已收藏，清單裡有 {n} 件。選好後一次問老闆。",hint:"{n} 會換成收藏的件數"},
   {key:"favSnackBtn",group:"按愛心之後的提示",label:"提示旁的按鈕",def:"看清單"},
   {key:"favTitle",group:"收藏清單",label:"標題",def:"收藏清單"},
@@ -75,19 +76,18 @@ export const TEXT_FIELDS=[
   {key:"favLinkFailed",group:"收藏清單",label:"送出後清單連結沒存好時的提示",def:"清單連結沒存好，但訊息裡的商品名稱老闆一樣看得到；下面是改用完整連結的訊息，需要可以複製。",long:true},
   {key:"favCopyFailed",group:"收藏清單",label:"複製的清單連結沒存好時的提示",def:"清單連結沒存好，請再按一次「複製清單連結」。"},
   {key:"buyTitle",group:"購買須知",label:"標題",def:"購買須知"},
-  {key:"buyAsk",group:"購買須知",label:"最下面那句",def:"運費、送貨或其他問題，歡迎直接問我們"},
-  {key:"buyAskLink",group:"購買須知",label:"最下面的連結",def:"到「聯絡我們」詢問"},
   {key:"contactTitle",group:"聯繫我們",label:"標題",def:"聯繫我們"},
   {key:"contactSub",group:"聯繫我們",label:"英文小標",def:"CONTACT US"},
-  {key:"contactLead",group:"聯繫我們",label:"標題下面那句",def:"歡迎來門市看實品，或直接 LINE 詢問。",long:true},
+  {key:"contactLead",group:"聯繫我們",label:"標題下面那句",def:"歡迎來門市看實品，或用下面的方式聯絡我們。",long:true},
   {key:"footerBrand",group:"頁尾",label:"第一行",def:"HSIN TONG FURNITURE｜信通家俱行｜讓家更有溫度"},
   {key:"footerCopy",group:"頁尾",label:"版權那行",def:"© 2026 信通家俱行"},
 ];
 const TEXT_DEFAULTS=Object.fromEntries(TEXT_FIELDS.map(f=>[f.key,f.def]));
-// 店家沒設定 LINE 時，這幾句的預設改成不提 LINE（店家自己改過就照店家的）
+// 店家沒設定 LINE 時（收藏清單送不出去），這幾句的預設改成請客人直接聯絡（店家自己改過就照店家的）
 const TEXT_DEFAULTS_NO_LINE={
   sizeAskNote:"這款的實際尺寸，歡迎聯絡我們詢問。",
   askNote:"想問的商品先按愛心收藏，選好後到「收藏清單」**一次把清單傳給我們**，不用一件一件問。",
+  customNote:"這款可以依你家的空間訂做尺寸，歡迎告訴我們需要的寬、深、高。",
 };
 // 取一段字（純文字）：後台有填就用後台的，沒填用預設；vars 會把 {n} 這類換成值
 export function textOf(pageText,key,{noLine=false,vars={}}={}){
@@ -287,7 +287,7 @@ export function productSearchDesc(product,catalog){
   const descText=flattenLines(productDescText(product));
   const name=String(product.name||"商品");
   const catLabel=subNameOf(catalog,product.mainCat,product.subCat)||mainNameOf(catalog,product.mainCat);
-  return clipText(descText||`${catLabel?`${catLabel}：`:""}${name}，${getSizeSummary(product)}。台北市大安區文昌街信通家俱行，歡迎 LINE 詢問。`,150);
+  return clipText(descText||`${catLabel?`${catLabel}：`:""}${name}，${getSizeSummary(product)}。台北市大安區文昌街信通家俱行，歡迎來門市看實品或線上詢問。`,150);
 }
 
 /* ── 商品資料 ───────────────────────────────────────────────────── */
@@ -492,11 +492,11 @@ function dimExtraHtml(label,spec,axes){
   else body=bits.map(bit=>`${bit.axis} ${bit.dim.text!==undefined?escapeHTML(bit.dim.text):`${dimCmText(bit.dim)} cm`}`).join(" × ");
   return `<div class="lb-dim-extra"><span>${escapeHTML(label)}</span>${body}</div>`;
 }
-function customNoteHtml(product,tagDefs,hasLine){
+function customNoteHtml(product,site,hasLine){
   if(!(product.badges||[]).includes("custom"))return "";
-  const def=tagDefsOf(tagDefs).find(d=>d.key==="custom");
+  const def=tagDefsOf(site.tagDefs).find(d=>d.key==="custom");
   if(!def)return "";
-  return `<div class="lb-dim-note">${tagBadgeHtml(def)}<span>${hasLine?"這款可以依你家的空間訂做尺寸，收藏後在收藏清單的備註寫上需要的寬、深、高，再一起用 LINE 問老闆。":"這款可以依你家的空間訂做尺寸，歡迎告訴我們需要的寬、深、高。"}</span></div>`;
+  return `<div class="lb-dim-note">${tagBadgeHtml(def)}<span>${textHtml(site.pageText,"customNote",{noLine:!hasLine})}</span></div>`;
 }
 // site：{catalog, tagDefs, contact}（後台存的網站設定）
 const hasLineOf=site=>!!String(site?.contact?.line||"").trim();
@@ -533,7 +533,7 @@ export function productSizeHtml(product,site){
     body=`<div class="lb-dim${fig?"":" no-fig"}">${fig}<div class="lb-dim-rows">${rows}</div></div>${extraHtml}`;
   }else if(extraHtml)body=extraHtml;
   else body=`<div class="lb-dim-ask"><strong>${textHtml(site.pageText,"sizeAskTitle")}</strong><p>${textHtml(site.pageText,"sizeAskNote",{noLine:!hasLine})}</p></div>`;
-  return `<div class="lb-spec-title">${textHtml(site.pageText,"specTitle")}</div>${body}${customNoteHtml(product,site.tagDefs,hasLine)}`;
+  return `<div class="lb-spec-title">${textHtml(site.pageText,"specTitle")}</div>${body}${customNoteHtml(product,site,hasLine)}`;
 }
 
 /* ── 顏色／款式 ─────────────────────────────────────────────────
@@ -677,7 +677,7 @@ export function categoryIntro(page,contact,catalog){
   const area=storeArea(contact);
   const names=page.products.slice(0,3).map(p=>String(p.name||"").trim()).filter(Boolean);
   return `${SITE_NAME}的${page.name}共 ${page.products.length} 款${names.length>1?`，像是${names.join("、")}${page.products.length>names.length?"等":""}`:""}。`
-    +`點商品可以看照片和尺寸${area?`；${area.city}${area.district}的門市可以看實品`:""}，喜歡的先按愛心收藏，選好再一次用 LINE 詢問。`;
+    +`點商品可以看照片和尺寸${area?`；${area.city}${area.district}的門市可以看實品`:""}，喜歡的先按愛心收藏，選好再一次詢問。`;
 }
 // 商品列表的大標題：選了子分類時是「主分類 » 子分類」（主分類可以點，回到整個主分類）。
 // 手機、電腦都一樣。前台、分類頁共用。
@@ -750,7 +750,7 @@ export function contactItemsHtml(c){
     {key:"addr",label:"地址",val:c?.addr,href:c?.mapUrl},
     {key:"hours",label:"營業時間",val:c?.hours},
     {key:"phone",label:"電話",val:c?.phone,href:c?.phone?`tel:${String(c.phone).replace(/[^\d+]/g,"")}`:null},
-    {key:"line",label:"LINE",val:c?.line,href:c?.lineUrl},
+    {key:"line",label:"LINE",val:c?.line}, // 只顯示帳號：連到 LINE 的是上面的「LINE 詢問」大按鈕，同一區不放兩個入口
     {key:"email",label:"信箱",val:c?.email,href:c?.email?`mailto:${c.email}`:null},
     {key:"fb",label:"Facebook",val:c?.fbUrl?"信通家俱行 粉絲專頁":"",href:c?.fbUrl}
   ].filter(item=>item.val);

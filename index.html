@@ -1163,7 +1163,9 @@ footer a:hover{color:var(--color-on-dark)}
 .lb-opt.active{border-color:var(--tan-dark);box-shadow:inset 0 0 0 1px var(--tan-dark)}
 .lb-opt-dot{flex:none;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(32,30,29,.18)}
 /* 購買須知（後台「購買須知」填的問答）：首頁聯繫區上面一整區（選單也有連結），點標題展開；商品頁不放 */
-#buyInfo{padding:34px 40px 54px} /* 上面直接接商品列表，不留一大段空白（2026-12 老闆反映列表跟購買須知「區分感太明顯」） */
+/* 底色：暖沙色（--bg-sunken）的一整塊，跟商品列表看得出是不同區塊；最上面一段從頁面底色漸層淡入，不畫一條硬邊
+   （2026-12 老闆：列表跟購買須知不要中間空一大段，改用底色、漸層分開）。手機左欄底色在列表最後淡掉，接著這裡淡入。 */
+#buyInfo{padding:52px 40px 54px;background:linear-gradient(180deg,var(--bg) 0,var(--bg-sunken) 56px)}
 .buyinfo-inner{max-width:760px;margin:0 auto}
 .buyinfo-title{font-family:var(--font-heading);font-size:20px;font-weight:600;color:var(--charcoal);margin-bottom:14px;text-align:center}
 .buy-item{border-bottom:1px solid var(--line)}
@@ -1587,7 +1589,7 @@ button.cat-tile{font:inherit;width:100%}
   /* 左欄底色在列表最後一段往下淡掉、列表跟購買須知之間不留一大段空白：列表捲完直接接到購買須知，
      不要像兩個分開的區塊（2026-12 老闆反映「區分感太明顯」） */
   #categories{padding-bottom:6px}
-  #buyInfo{padding-top:30px}
+  #buyInfo{padding-top:44px;background:linear-gradient(180deg,var(--bg) 0,var(--bg-sunken) 48px)}
   .cat-sidebar{
     display:flex;flex-direction:column;position:sticky;top:52px; /* 52px＝往下捲之後導覽列的高度 */
     max-height:calc(100dvh - 52px);overflow-y:auto;overscroll-behavior:contain;

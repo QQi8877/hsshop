@@ -37,7 +37,7 @@
      模組一定會用 CORS 抓，要加 crossorigin 才能讓這條 preconnect 真的被瀏覽器接著使用。 -->
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-firestore-lite.js">
-<link rel="modulepreload" href="/site.js?v=8">
+<link rel="modulepreload" href="/site.js?v=9">
 <link rel="modulepreload" href="/shop-render.js?v=17">
 <link rel="modulepreload" href="/dim-figures.js?v=4">
 <!-- 字型（2026-11 老闆選的 A：全站思源黑體）：全部自行內嵌在 fonts/ 資料夾（來源 @fontsource，開放字型授權 OFL，可以免費商用），
@@ -361,7 +361,7 @@ nav.nav--scrolled .nav-logo{font-size:16px}
   transition:background .15s;
 }
 .hero-line-cta:hover{background:var(--tan-dark)}
-#categories{padding-bottom:64px;scroll-margin-top:62px}
+#categories{padding-bottom:64px;scroll-margin-top:var(--nav-small)} /* 跟 #homeRest 的對齊位置一樣：選單「商品」跳過來停在列表開頭（整頁對齊在列表裡是關著的，見 site.js siteFx「3.」） */
 
 /* ── 捲動進場動畫：只加在區塊標題／卡片，不碰 #productsGrid 既有的
    grid-transition-in（篩選/搜尋切換動畫），兩者觸發時機不同、互不影響。
@@ -608,7 +608,7 @@ img.img-fade:not(.is-loaded){opacity:0}
      讓選單、標題列、商品格直接排進 #categories 這個兩欄的格子裡。
      間距：上方 19px、篩選標籤到商品 9+11px、選單左邊 19px、選單到商品 17px */
   :root{--cat-sidebar-w:165px;--cat-gap:17px}
-  #categories{display:grid;grid-template-columns:var(--cat-sidebar-w) minmax(0,1fr);column-gap:var(--cat-gap);align-items:start;padding:19px 38px 64px 19px;border-top:1px solid var(--line)}
+  #categories{display:grid;grid-template-columns:var(--cat-sidebar-w) minmax(0,1fr);column-gap:var(--cat-gap);align-items:start;padding:19px 38px 20px 19px;border-top:1px solid var(--line)}
   .cat-toolbar{grid-column:2;grid-row:1;padding:0;border-top:0}
   .cat-layout{display:contents}
   .cat-sidebar{grid-column:1;grid-row:1/span 2}
@@ -1163,7 +1163,7 @@ footer a:hover{color:var(--color-on-dark)}
 .lb-opt.active{border-color:var(--tan-dark);box-shadow:inset 0 0 0 1px var(--tan-dark)}
 .lb-opt-dot{flex:none;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(32,30,29,.18)}
 /* 購買須知（後台「購買須知」填的問答）：首頁聯繫區上面一整區（選單也有連結），點標題展開；商品頁不放 */
-#buyInfo{padding:46px 40px 54px}
+#buyInfo{padding:34px 40px 54px} /* 上面直接接商品列表，不留一大段空白（2026-12 老闆反映列表跟購買須知「區分感太明顯」） */
 .buyinfo-inner{max-width:760px;margin:0 auto}
 .buyinfo-title{font-family:var(--font-heading);font-size:20px;font-weight:600;color:var(--charcoal);margin-bottom:14px;text-align:center}
 .buy-item{border-bottom:1px solid var(--line)}
@@ -1581,8 +1581,13 @@ button.cat-tile{font:inherit;width:100%}
   .cat-layout{
     display:grid;grid-template-columns:var(--m-rail) minmax(0,1fr);align-items:start;
     padding:0;margin-top:0;scroll-margin-top:52px;
-    background:linear-gradient(90deg,var(--bg-sunken) 0,var(--bg-sunken) calc(var(--m-rail) - 40px),var(--bg) calc(var(--m-rail) + 14px));
+    background:linear-gradient(180deg,transparent calc(100% - 180px),var(--bg)),
+      linear-gradient(90deg,var(--bg-sunken) 0,var(--bg-sunken) calc(var(--m-rail) - 40px),var(--bg) calc(var(--m-rail) + 14px));
   }
+  /* 左欄底色在列表最後一段往下淡掉、列表跟購買須知之間不留一大段空白：列表捲完直接接到購買須知，
+     不要像兩個分開的區塊（2026-12 老闆反映「區分感太明顯」） */
+  #categories{padding-bottom:6px}
+  #buyInfo{padding-top:30px}
   .cat-sidebar{
     display:flex;flex-direction:column;position:sticky;top:52px; /* 52px＝往下捲之後導覽列的高度 */
     max-height:calc(100dvh - 52px);overflow-y:auto;overscroll-behavior:contain;
@@ -1770,9 +1775,9 @@ html.sheet-lock,html.sheet-lock body{overflow:hidden}
 /* ══ 首頁四大區塊・整頁翻頁（2026-11 老闆選的 B）═══════════════════
    首頁分成四塊：1 大圖（#hero）、2 本月選品＋分類磚（#homeB2 包住 #picks＋#catTiles）、3 商品列表（#categories）、
    4 購買須知＋聯繫我們（#buyInfo＋#contact）。捲動時一次對齊一整塊（scroll-snap），前兩塊滑一下只換一塊；
-   商品列表和第四塊用 #homeRest 包成一大塊：比畫面高的塊瀏覽器讓裡面自由捲，所以列表、購買須知、聯繫我們
-   照常捲到哪停到哪（不會在列表底部被彈回、矮手機也停得到聯繫我們的 LINE 按鈕）。只加捲動效果、調前兩塊的大小，商品列表等功能都不動。
-   - 整頁對齊等 site.js 準備好才打開（html.snap）：重新整理、按上一頁回來時，先回到原本看到的位置再對齊，
+   商品列表和第四塊用 #homeRest 包成一大塊，而且捲進列表之後整頁對齊就關掉（site.js siteFx「3.」，iPhone 在對齊開著時
+   慣性捲不遠、像被卡住），所以列表、購買須知、聯繫我們照常捲到哪停到哪（矮手機也停得到聯繫我們的 LINE 按鈕）。只加捲動效果、調前兩塊的大小，商品列表等功能都不動。
+   - html.snap 由 site.js 開關：只在前兩塊開著；而且等 site.js 準備好才打開：重新整理、按上一頁回來時，先回到原本看到的位置再對齊，
      不然瀏覽器會把「回到原位」當成從大圖往下捲，停在第二塊（site.js「重新整理…回到離開時的位置」）。
    - 對齊的位置要扣掉上方選單：大圖在最上面時選單是 62px，往下捲之後縮成 52px（nav--scrolled），
      所以大圖留 62px、其他塊留 52px（scroll-margin-top）。
@@ -2162,6 +2167,6 @@ body.lightbox-open .fx-dots{display:none}
 
 
 
-<script type="module" src="/site.js?v=8"></script>
+<script type="module" src="/site.js?v=9"></script>
 </body>
 </html>

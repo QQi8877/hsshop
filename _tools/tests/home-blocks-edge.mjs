@@ -11,6 +11,9 @@
 // 10. 矮手機有收藏時，第二塊的分類磚不被底部收藏條、回頂端鈕蓋住
 // 11. 直立平板的大圖、選品照片下載夠大
 // 12. 小圓點每顆都有名稱（分類頁、選品關掉時）
+// 13. 整頁對齊只在前兩塊開著：捲進商品列表就關掉（iPhone 慣性才捲得遠），往上回到前兩塊再平順對齊、打開；
+//     選單「商品」、小圓點從下面跳回列表開頭不會被拉到本月選品；列表跟購買須知之間不留一大段空白、左欄底色往下淡掉、
+//     購買須知放在白色圓角卡片上
 import {launch,setup,seedStore,ORIGIN,checker} from "./lib.mjs";
 const ok=checker();
 const b=await launch();const errs=[];
@@ -56,7 +59,8 @@ for(const [w,h,mob] of [[1280,800,false],[390,844,true]]){
     await settle(pg);const before=await pg.evaluate(()=>scrollY);
     await pg.reload();await pg.waitForTimeout(2600);await settle(pg);
     const after=await pg.evaluate(()=>({y:scrollY,snap:document.documentElement.classList.contains("snap")}));
-    ok(Math.abs(after.y-before)<=4&&after.snap,`${w}x${h}: reloading in the ${where==="list"?"product list":"contact block"} returns to the same spot (${before} → ${after.y}), snapping back on`);
+    // 商品列表以下整頁對齊是關著的（iPhone 才捲得順），所以回到這裡時不打開
+    ok(Math.abs(after.y-before)<=4&&!after.snap,`${w}x${h}: reloading in the ${where==="list"?"product list":"contact block"} returns to the same spot (${before} → ${after.y}), snapping stays off there`);
   }
   await ctx.close();
 }
@@ -202,6 +206,52 @@ for(const path of ["/c/cat-chair","/p/15t3sbhy"]){
   if(path.startsWith("/p/")){await pg.click(".lb-close").catch(()=>{});await pg.waitForTimeout(800)}
   const labels=await pg.evaluate(()=>[...document.querySelectorAll(".fx-dots button")].map(d=>d.getAttribute("aria-label")));
   ok(labels.length>=3&&labels.every(Boolean),`${path}: every side dot has a name (${labels.join("／")})`);
+  await ctx.close();
+}
+
+// 13. 整頁對齊只在前兩塊
+for(const [w,h] of [[390,844],[1280,800]]){
+  const {ctx,pg}=await open(w,h);
+  const st=()=>pg.evaluate(()=>{const r=document.getElementById("homeRest"),b2=document.getElementById("homeB2");
+    return {y:Math.round(scrollY),snap:document.documentElement.classList.contains("snap"),
+      rest:Math.round(r.getBoundingClientRect().top+scrollY-52),b2:Math.round(b2.getBoundingClientRect().top+scrollY-52)}});
+  let s0=await st();
+  ok(s0.snap,`${w}x${h}: snapping is on at the top`);
+  await pg.evaluate(t=>scrollTo({top:t,behavior:"instant"}),s0.rest);await settle(pg);await pg.waitForTimeout(300);
+  let s1=await st();
+  ok(Math.abs(s1.y-s0.rest)<=4&&!s1.snap,`${w}x${h}: at the product list top snapping turns off (y ${s1.y}, snap ${s1.snap})`);
+  // 列表裡任何位置都停得住（不被拉回）
+  for(const d of [137,611,1290]){
+    await pg.evaluate(t=>scrollTo({top:t,behavior:"instant"}),s0.rest+d);await settle(pg);await pg.waitForTimeout(300);
+    const s=await st();
+    ok(Math.abs(s.y-(s0.rest+d))<=2&&!s.snap,`${w}x${h}: stays where it stopped inside the list (+${d} → ${s.y-s0.rest})`);
+  }
+  // 從列表往上捲到本月選品和列表中間停下：順著方向平順捲到本月選品，然後打開對齊
+  await pg.evaluate(t=>scrollTo({top:t,behavior:"instant"}),s0.rest-Math.round(h*.4));await settle(pg);await pg.waitForTimeout(400);
+  let s2=await st();
+  ok(Math.abs(s2.y-s0.b2)<=4&&s2.snap,`${w}x${h}: stopping between 本月選品 and the list on the way up settles on 本月選品 with snapping on (y ${s2.y}, b2 ${s0.b2}, snap ${s2.snap})`);
+  // 從購買須知用選單「商品」、小圓點跳回列表開頭：停在列表開頭，不會被拉到本月選品
+  await pg.evaluate(()=>{document.dispatchEvent(new Event("hs:gridall"));document.getElementById("buyInfo").scrollIntoView({block:"start",behavior:"instant"})});await settle(pg);await pg.waitForTimeout(300);
+  if(w<761){await pg.click("#navHamburger");await pg.waitForTimeout(400);await pg.click('a[href="#categories"][onclick*="toggleMobileNav"]')}
+  else await pg.click('nav a[href="#categories"][data-page-field="navProducts"]');
+  await settle(pg);await pg.waitForTimeout(400);
+  let s3=await st();
+  ok(Math.abs(s3.y-s0.rest)<=4&&!s3.snap,`${w}x${h}: menu 「商品」 from 購買須知 lands on the list top (y ${s3.y}, list ${s0.rest}, snap ${s3.snap})`);
+  await pg.evaluate(()=>document.getElementById("contact").scrollIntoView({block:"start",behavior:"instant"}));await settle(pg);await pg.waitForTimeout(300);
+  await pg.locator(".fx-dots button").nth(2).click();await settle(pg);await pg.waitForTimeout(400);
+  let s4=await st();
+  ok(Math.abs(s4.y-s0.rest)<=4&&!s4.snap,`${w}x${h}: the 商品 side dot from 聯繫我們 lands on the list top (y ${s4.y})`);
+  // 列表跟購買須知之間的空白、手機左欄底色往下淡掉
+  const gap=await pg.evaluate(()=>{const cards=[...document.querySelectorAll("#productsGrid .product-card")];const last=cards[cards.length-1].getBoundingClientRect().bottom;
+    return Math.round(document.querySelector("#buyInfo .buyinfo-inner").getBoundingClientRect().top-last)});
+  ok(gap<=(w<761?60:90),`${w}x${h}: no big empty band between the list and 購買須知 (${gap}px)`);
+  // 購買須知放在白色圓角卡片上（老闆選的 B）
+  const card=await pg.evaluate(()=>{const s=getComputedStyle(document.querySelector("#buyInfo .buyinfo-inner"));return {bg:s.backgroundColor,r:parseFloat(s.borderTopLeftRadius)}});
+  ok(card.bg==="rgb(255, 253, 249)"&&card.r>=16,`${w}x${h}: 購買須知 sits on a white rounded card (${card.bg}, radius ${card.r})`);
+  if(w<761){
+    const bg=await pg.evaluate(()=>getComputedStyle(document.querySelector(".cat-layout")).backgroundImage);
+    ok(/^linear-gradient\((rgba\(0, 0, 0, 0\)|transparent) calc\(100% - \d+px\)/.test(bg),`${w}x${h}: the left rail shading fades out at the bottom (${bg.slice(0,60)})`);
+  }
   await ctx.close();
 }
 

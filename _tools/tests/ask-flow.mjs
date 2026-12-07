@@ -21,7 +21,7 @@ for(const [name,vp] of [["desk",{width:1366,height:820}],["mob",{width:390,heigh
   await pg.evaluate(()=>document.querySelector(".lb-ask").scrollIntoView({block:"center"}));await pg.waitForTimeout(300);
   await pg.screenshot({path:`${SHOTS}/ask-${name}-1.png`});
   await pg.click("#lbAskBtn");await pg.waitForTimeout(600);
-  ok((await pg.locator("#favSnack.show span").textContent()).includes("一次用 LINE 問老闆"),name+" first-time tip explains the flow");
+  ok((await pg.locator("#favSnack.show span").textContent()).includes("到收藏清單一次問老闆"),name+" first-time tip explains the flow");
   ok((await pg.locator("#lbAskBtn").textContent()).includes("已收藏・看收藏清單（共 1 件）"),name+" ask button after add");
   ok((await pg.locator("#lbBarFavCount").textContent())==="1",name+" top bar count 1");
   await pg.screenshot({path:`${SHOTS}/ask-${name}-2.png`});

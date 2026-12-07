@@ -57,6 +57,8 @@ for(const [name,vp] of [["mob",{width:390,height:844}],["desk",{width:1280,heigh
   if(name==="mob"){
     await pg.locator('#catSidebar .cat-side-btn[data-main="cat-storage"]').click();await pg.waitForTimeout(900);
     // 換分類後停在商品列表開頭：「篩選」鈕直接看得到（不用先往上捲）
+    // 前面按過愛心：第一次的「已收藏」提示會在畫面下方停 8 秒、蓋住篩選鈕，等它收起來再按（不然測試時好時壞）
+    await pg.waitForFunction(()=>!document.querySelector("#favSnack.show"),null,{timeout:10000});
     await pg.locator(".filter-fab.show").click({timeout:4000});await pg.waitForTimeout(500);
     text+=await pg.evaluate(()=>document.querySelector(".sheet.open")?.innerText||"");
   }

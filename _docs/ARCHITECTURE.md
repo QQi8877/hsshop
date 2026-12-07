@@ -47,7 +47,7 @@
 5. `詢問方式`：收藏按鈕、按愛心後的提示
 6. `手機版商品列表`：手機左邊兩層分類
 7. `視覺 3.0`：A 版「清爽型錄」——商品卡的暖灰照片框、各寬度的欄數、篩選、最近看過、快速預覽、手機商品頁底部收藏列
-8. `首頁四大區塊・整頁翻頁`（B 版）：整頁對齊（scroll-snap，`html.snap` 由 site.js 打開）、大圖和「本月選品＋分類磚」各剛好一個畫面
+8. `首頁四大區塊・整頁翻頁`（B 版）：整頁對齊（scroll-snap，`html.snap` 由 site.js 開關：只在前兩塊開著，捲進商品列表就關掉，iPhone 才捲得順）、大圖和「本月選品＋分類磚」各剛好一個畫面
    （`#homeB2` 包住兩塊，--b2-* 算照片框、分類磚多高；`.b2-no-picks`／`.b2-no-tiles`／`.b2-none` 是後台關掉時）、
    `#homeRest` 包住商品列表＋購買須知＋聯繫我們（比畫面高，裡面自由捲）、右邊小圓點。手機首頁分類磚五格時 `.cat-grid.many` 縮小字
 
@@ -82,7 +82,7 @@
 | `admin/*.js`、`manage.css` | 引用它的那一行（`manage.html` 或 `admin/manage.js`） |
 
 一個檔案的 import 網址變了，它自己的內容也算改了，要再往上加一層（例如 `shop-render.js` 改版號 → `admin/rich-text.js` 內容變了 → `admin/manage.js` 裡 `rich-text.js?v=` 也要加）。
-目前版本：site 8、shop-render 17、dim-figures 4、manage.js 14、rich-text 11、image-tools 3、manage.css 6、csv 1、util 1。
+目前版本：site 10、shop-render 18、dim-figures 4、manage.js 15、rich-text 12、image-tools 3、manage.css 6、csv 1、util 1。
 
 **(5) 網站文字（後台「網站文字」）**：給客人看的固定文字都登記在 `shop-render.js` 的 `TEXT_FIELDS`（key、預設文字、後台分組）。
 HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文字；每小時更新會把根目錄 `index.html` 換成老闆的字，所以 main 上看到的可能是老闆改過的字），前台 `applyPageText` 和 `build-pages.mjs` 的 `fillPageText` 都會換成後台填的字；

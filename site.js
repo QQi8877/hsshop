@@ -6,7 +6,7 @@
 // 價格、尺寸、商品說明、商品頁右側那一欄的顯示規則跟後台、自動產生的商品頁共用同一份：shop-render.js
 // （尺寸示意圖在它 import 的 dim-figures.js；改了這兩個檔案要把 ?v= 加一，見檔案開頭說明）。
 // 網址用 / 開頭：每件商品的網頁在 /p/ 底下，相對路徑會找錯地方。
-import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,priceDigits,priceHtml,productDescText,productLead,productBadgesHtml,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,GRID_IMG_SIZES}from"/shop-render.js?v=17";
+import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,priceDigits,priceHtml,productDescText,productLead,productBadgesHtml,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,GRID_IMG_SIZES}from"/shop-render.js?v=18";
 
 const firebaseConfig={
   apiKey:"AIzaSyBssTXYLERqDDcuW62MkGxdydPR_hfMBrw",
@@ -521,7 +521,7 @@ function renderProducts(animate=true){
       empty.querySelector("button").addEventListener("click",()=>setListFilter({tags:[],sort:"default"}));
     }else{
       empty.textContent=q?`找不到符合「${searchQuery.trim()}」的商品`
-        :productsLoadFailed?"商品資料暫時載入不了，請稍後重新整理頁面；也可以直接打電話或傳 LINE 詢問。":textOf(state.pageText,"emptyCategory");
+        :productsLoadFailed?"商品資料暫時載入不了，請稍後重新整理頁面，或直接打電話詢問。":textOf(state.pageText,"emptyCategory");
     }
     grid.appendChild(empty);
   }
@@ -1952,8 +1952,6 @@ function renderBuyInfo(){
   if(list.innerHTML!==html)list.innerHTML=html; // 內容沒變就不重畫，展開中的不會被收起來
   section.hidden=!items.length;
   document.querySelectorAll(".nav-buy").forEach(li=>{li.hidden=!items.length}); // 選單的「購買須知」跟著這一區
-  const lineUrl=state.contact?.lineUrl;
-  document.getElementById("buyInfoAsk").hidden=!lineUrl;
 }
 function renderContact(){
   renderBuyInfo();
@@ -2180,13 +2178,6 @@ function openRoutedProduct(final){
   //    右邊小圓點顯示現在在第幾塊、點了跳過去；電腦用滑鼠滾輪時，前兩塊轉一格就換一塊
   //    （只靠瀏覽器的整頁對齊，滾輪轉一點點會彈回原位，像卡住）。商品列表之後照常捲。
   const root=document.documentElement;
-  // 整頁對齊：一般打開網頁馬上開；重新整理、按上一頁回來、網址帶區塊位置的，等主程式先回到原本位置（hs:landed）再開
-  const snapOn=()=>root.classList.add("snap");
-  const navType=(performance.getEntriesByType?.("navigation")?.[0]||{}).type;
-  if(navType==="reload"||navType==="back_forward"||document.wasDiscarded||/^#(categories|buyInfo|contact)$/.test(location.hash)){
-    document.addEventListener("hs:landed",snapOn,{once:true});
-    setTimeout(snapOn,6000); // 商品資料一直沒來也不要永遠不對齊
-  }else snapOn();
   const byId=id=>document.getElementById(id);
   const shown=b=>!!(b&&b.offsetParent&&b.offsetHeight);
   const blocks=()=>{
@@ -2198,8 +2189,51 @@ function openRoutedProduct(final){
   const range=b=>{const s=snapTop(b);return [s,Math.max(s,b.getBoundingClientRect().bottom+scrollY-innerHeight)]};
   const goBlock=b=>{
     if(b.id==="buyInfo"||b.id==="contact")document.dispatchEvent(new Event("hs:gridall")); // 先把商品列表畫完，目標才不會被推走
-    b.scrollIntoView({behavior:reduce?"auto":"smooth",block:"start"});
+    scrollTo({top:Math.max(0,snapTop(b)),behavior:reduce?"auto":"smooth"});
   };
+  /* 整頁對齊（html.snap）只在前兩塊開著，捲進商品列表就關掉：
+     比畫面高的塊（商品列表＋購買須知＋聯繫我們）照理瀏覽器會讓裡面自由捲，但 iPhone 的 Safari 在對齊開著時，
+     手指一滑的慣性會被它自己的對齊動畫接手，捲不遠、像被卡住（2026-12 老闆反映）。所以列表裡完全不對齊，
+     跟一般網頁一樣捲。
+     開關只在「停下來」的時候切（手指離開、慣性也停了）：捲到一半切換，瀏覽器會馬上重新對齊，畫面會跳。
+     - 停在商品列表開頭以下：關掉。
+     - 從列表往上捲回前兩塊（對齊關著），停在某一塊的範圍裡：直接打開；停在兩塊中間：順著剛剛捲的方向平順捲到那一塊，
+       停好再打開（tries 防止捲不到時一直重來）。
+     - 一般打開網頁馬上判斷；重新整理、按上一頁回來、網址帶區塊位置的，等主程式先回到原本位置（hs:landed）再開始，
+       不然瀏覽器會把「回到原位」當成從大圖往下捲，停在第二塊。 */
+  let snapReady=false,touching=0,lastY=scrollY,dirY=0,idleTimer=0,tries=0;
+  const clampY=y=>Math.min(Math.max(0,y),root.scrollHeight-innerHeight);
+  const syncSnap=()=>{
+    if(!snapReady||document.body.classList.contains("lightbox-open")||root.classList.contains("sheet-lock"))return;
+    const list=byId("categories"),y=scrollY;
+    const rest=shown(list)?clampY(snapTop(list)):Infinity;
+    if(y>=rest-4){root.classList.remove("snap");tries=0;return}
+    if(root.classList.contains("snap")){tries=0;return}
+    const stops=blocks().filter(b=>b.id==="hero"||b.id==="homeB2").map(b=>range(b).map(clampY));
+    if(isFinite(rest))stops.push([rest,rest]);
+    if(tries>=2||stops.some(([s,e])=>y>=s-4&&y<=e+4)){root.classList.add("snap");tries=0;return}
+    const target=dirY>0?Math.min(...stops.map(([s])=>s).filter(s=>s>y)):Math.max(...stops.map(([,e])=>e).filter(e=>e<y));
+    if(!isFinite(target)){root.classList.add("snap");tries=0;return}
+    tries++;
+    scrollTo({top:target,behavior:reduce?"auto":"smooth"});
+  };
+  const whenIdle=()=>{clearTimeout(idleTimer);idleTimer=setTimeout(()=>{if(!touching)syncSnap()},160)};
+  addEventListener("scroll",()=>{const y=scrollY;if(y!==lastY){dirY=y>lastY?1:-1;lastY=y}whenIdle()},{passive:true});
+  if("onscrollend" in window)addEventListener("scrollend",()=>{if(!touching){clearTimeout(idleTimer);syncSnap()}});
+  addEventListener("touchstart",e=>{touching=e.touches.length},{passive:true});
+  for(const t of ["touchend","touchcancel"])addEventListener(t,e=>{touching=e.touches.length;whenIdle()},{passive:true});
+  // 商品頁、篩選面板關掉之後再判斷一次（開著的時候不判斷）
+  const lockOf=()=>document.body.classList.contains("lightbox-open")+","+root.classList.contains("sheet-lock");
+  let lockWas=lockOf();
+  const onLock=()=>{const now=lockOf();if(now!==lockWas){lockWas=now;whenIdle()}};
+  new MutationObserver(onLock).observe(document.body,{attributes:true,attributeFilter:["class"]});
+  new MutationObserver(onLock).observe(root,{attributes:true,attributeFilter:["class"]});
+  const snapStart=()=>{if(!snapReady){snapReady=true;syncSnap()}};
+  const navType=(performance.getEntriesByType?.("navigation")?.[0]||{}).type;
+  if(navType==="reload"||navType==="back_forward"||document.wasDiscarded||/^#(categories|buyInfo|contact)$/.test(location.hash)){
+    document.addEventListener("hs:landed",()=>requestAnimationFrame(snapStart),{once:true});
+    setTimeout(snapStart,6000); // 商品資料一直沒來也不要永遠不對齊
+  }else snapStart();
   // 小圓點的說明用選單的字（後台「網站文字」改得到，不另外寫死）；第二塊用「本月選品」標題，選品關掉時列出分類名稱
   const navText=key=>(document.querySelector(`nav [data-page-field="${key}"]`)?.textContent||"").trim();
   const titleOf=b=>{

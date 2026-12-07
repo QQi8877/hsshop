@@ -6,7 +6,7 @@
 // 5. 觸控板左右滑不會翻頁
 // 6. 網頁放大（大圖比畫面高）：滾輪照常捲，看得到「探索商品」按鈕
 // 7. 手機在商品列表開頭看得到「篩選」鈕
-// 8. 本月選品有標價、分類磚五格、後台關掉選品或分類磚：第二塊還是一個畫面、分類磚不被切、不爆框
+// 8. 本月選品有標價、分類磚四格（寢具也有商品）、後台關掉選品或分類磚：第二塊還是一個畫面、分類磚不被切、不爆框
 // 9. 手機橫拿：第二塊比畫面高時分類磚滑得到
 // 10. 矮手機有收藏時，第二塊的分類磚不被底部收藏條、回頂端鈕蓋住
 // 11. 直立平板的大圖、選品照片下載夠大
@@ -132,7 +132,7 @@ for(const [w,h] of [[683,328],[640,360]]){
   await ctx.close();
 }
 
-// 8. 第二塊：有標價、五格、關掉選品／分類磚
+// 8. 第二塊：有標價、四格、關掉選品／分類磚
 const b2=pg=>pg.evaluate(()=>{const g=document.getElementById("homeB2").getBoundingClientRect(),t=document.getElementById("catTilesGrid").getBoundingClientRect(),p=document.getElementById("picks");
   return {h:g.height,tilesBottom:t.bottom-g.top,picksH:p.offsetHeight,vh:innerHeight,over:[...document.querySelectorAll("#catTilesGrid .cat-tile")].some(e=>e.scrollHeight>e.clientHeight+1)}});
 {
@@ -153,7 +153,7 @@ const b2=pg=>pg.evaluate(()=>{const g=document.getElementById("homeB2").getBound
   for(const [w,h] of [[375,667],[360,740],[390,844]]){
     const {ctx,pg}=await open(w,h,{store});
     const tiles=await pg.locator("#catTilesGrid .cat-tile").count(),r=await b2(pg);
-    ok(tiles===5&&!r.over&&Math.abs(r.h-(r.vh-52))<=2,`${w}x${h}: five category tiles fit in one row without spilling out (${tiles} tiles)`);
+    ok(tiles===4&&!r.over&&Math.abs(r.h-(r.vh-52))<=2,`${w}x${h}: four category tiles fit in one row without spilling out (${tiles} tiles)`);
     await ctx.close();
   }
 }

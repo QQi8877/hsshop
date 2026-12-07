@@ -37,8 +37,8 @@
      模組一定會用 CORS 抓，要加 crossorigin 才能讓這條 preconnect 真的被瀏覽器接著使用。 -->
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-firestore-lite.js">
-<link rel="modulepreload" href="/site.js?v=12">
-<link rel="modulepreload" href="/shop-render.js?v=20">
+<link rel="modulepreload" href="/site.js?v=13">
+<link rel="modulepreload" href="/shop-render.js?v=21">
 <link rel="modulepreload" href="/dim-figures.js?v=4">
 <!-- 字型（2026-11 老闆選的 A：全站思源黑體）：全部自行內嵌在 fonts/ 資料夾（來源 @fontsource，開放字型授權 OFL，可以免費商用），
      不透過 Google Fonts CDN（Google 會把中文字拆成上百個小檔案分批載入，CSS 清單就有 233KB）。
@@ -437,14 +437,9 @@ img.img-fade:not(.is-loaded){opacity:0}
 @keyframes photo-skel-pulse{50%{opacity:.55}}
 .cat-tile__name{font-family:var(--font-heading);font-size:14px;font-weight:600;color:var(--charcoal)}
 .cat-tile__count{font-family:var(--font-mono);font-size:11px;color:var(--muted)}
-.cat-tile--cta{justify-content:center;background:var(--sage);color:#fff}
-.cat-tile--cta:hover{background:var(--moss)}
-.cat-tile--cta .cat-tile__name{color:#fff}
-.cat-tile--cta span.cta-link{font-size:11.5px;font-weight:600;border-bottom:1px solid rgba(255,255,255,.5)}
 @media(max-width:860px){
   .pick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .cat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .cat-grid.odd .cat-tile--cta{grid-column:1/-1} /* 兩欄排不滿時，「不確定就問」那格佔整排，不會落單 */
   #picks,#catTiles{padding-left:18px!important;padding-right:18px!important}
 }
 /* ── 骨架屏佔位（本月選品／分類磚），在資料回來前就先撐好版面高度，避免版面跳動（CLS）──
@@ -457,9 +452,6 @@ img.img-fade:not(.is-loaded){opacity:0}
 }
 .sk-line--tile{width:70%;margin:0 auto;height:22px}
 .sk-line--tile2{width:40%;height:17px;margin:0 auto}
-.sk-tile--cta{justify-content:center}
-.sk-tile--cta .sk-line--tile{height:45px;width:60%}
-.sk-tile--cta .sk-line--tile2{height:25px;width:75%}
 .sk-line--title{height:21px;margin-top:0;width:80%}
 .sk-line--foot{height:56px;margin-top:0;width:100%}
 .p-card.skeleton .p-card__media,.cat-tile.skeleton .cat-tile__thumb{
@@ -1304,9 +1296,6 @@ footer a:hover{color:var(--color-on-dark)}
 .cat-tile__thumb{width:80px;height:80px}
 .cat-tile__name{font-size:16px;line-height:1.3}
 .cat-tile__count{font-family:var(--font-body);font-size:12px;color:var(--text-tertiary)}
-.cat-tile--cta,.cat-tile--cta:hover{background:var(--moss)}
-.cat-tile--cta:hover{filter:brightness(1.08)}
-.cat-tile--cta .cat-tile__name{font-size:18px}
 
 /* 搜尋框、篩選 */
 .search-bar{border-color:var(--border-strong);background:var(--surface);color:var(--text-tertiary)}
@@ -1830,20 +1819,12 @@ body:not(.cat-landing) #homeB2{position:relative}
   #homeB2{--b2-cols:2;--b2-rows:2;--b2-tile:clamp(84px,calc(var(--b2-blk) * .15),130px)}
   #picks .pick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   #catTiles .cat-grid{grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));gap:10px}
-  #catTiles .cat-grid.odd .cat-tile--cta{grid-column:auto}
   #catTiles .cat-tile{padding:6px 4px;border-radius:14px}
   #catTiles .cat-tile__name{font-size:13.5px;line-height:1.3}
   #catTiles .cat-tile__count{font-size:11.5px}
-  #catTiles .cat-tile--cta .cat-tile__name{font-size:13px;line-height:1.35}
-  #catTiles .cat-tile--cta .cta-link{font-size:11px}
-  /* 五格（四個分類＋收藏方塊）擠一排：件數先不放、名稱縮小最多兩行，才放得進磚裡（site.js renderCategoryTiles 加 .many） */
-  #catTiles .cat-grid.many .cat-tile__count{display:none}
-  #catTiles .cat-grid.many .cat-tile__name{font-size:12px;line-height:1.3;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-  #catTiles .cat-grid.many .cat-tile--cta .cat-tile__name{-webkit-line-clamp:3}
 }
 @media(max-width:860px){#homeB2{--b2-side:36px;--b2-head:calc(30px + var(--b2-headm));--b2-text:55.5px}}
 @media(max-width:760px){#homeB2{--b2-text:49.5px}} /* 760px 以下品名往上收 6px（上面「手機兩欄版面」那條） */
-@media(max-width:480px){#catTiles .cat-tile--cta .cta-link{display:none}}
 
 /* 右邊的小圓點：現在在第幾塊（點了跳過去） */
 .fx-dots{position:fixed;z-index:90;right:max(10px,env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px}
@@ -2010,7 +1991,6 @@ body.lightbox-open .fx-dots{display:none}
     <div class="cat-tile skeleton"><span class="cat-tile__thumb"></span><div class="sk-line sk-line--tile"></div><div class="sk-line sk-line--tile sk-line--tile2"></div></div>
     <div class="cat-tile skeleton"><span class="cat-tile__thumb"></span><div class="sk-line sk-line--tile"></div><div class="sk-line sk-line--tile sk-line--tile2"></div></div>
     <div class="cat-tile skeleton"><span class="cat-tile__thumb"></span><div class="sk-line sk-line--tile"></div><div class="sk-line sk-line--tile sk-line--tile2"></div></div>
-    <div class="cat-tile skeleton sk-tile--cta"><div class="sk-line sk-line--tile"></div><div class="sk-line sk-line--tile sk-line--tile2"></div></div>
   </div>
 </section>
 <div class="b2-end" aria-hidden="true"></div>
@@ -2142,6 +2122,6 @@ body.lightbox-open .fx-dots{display:none}
 
 
 
-<script type="module" src="/site.js?v=12"></script>
+<script type="module" src="/site.js?v=13"></script>
 </body>
 </html>

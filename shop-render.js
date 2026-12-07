@@ -34,8 +34,6 @@ export const TEXT_FIELDS=[
   {key:"navContact",group:"導覽列（最上面）",label:"聯繫",def:"聯繫"},
   {key:"navFav",group:"導覽列（最上面）",label:"收藏按鈕",def:"收藏"},
   {key:"picksTitle",group:"首頁",label:"本月選品標題",def:"本月選品"},
-  {key:"tileFavTitle",group:"首頁",label:"分類方塊最後一格（綠色）",def:"喜歡的\n先按 ♡ 收藏",long:true,hint:"換行會照樣換行"},
-  {key:"tileFavCta",group:"首頁",label:"綠色方塊下面那行",def:"選好再一次問老闆 →"},
   {key:"emptyCategory",group:"商品列表",label:"分類裡沒有商品時",def:"此分類尚無商品"},
   {key:"introMore",group:"商品列表",label:"分類介紹「展開」",def:"更多"},
   {key:"introLess",group:"商品列表",label:"分類介紹「收起」",def:"收起"},

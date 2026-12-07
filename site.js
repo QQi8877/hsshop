@@ -6,7 +6,7 @@
 // 價格、尺寸、商品說明、商品頁右側那一欄的顯示規則跟後台、自動產生的商品頁共用同一份：shop-render.js
 // （尺寸示意圖在它 import 的 dim-figures.js；改了這兩個檔案要把 ?v= 加一，見檔案開頭說明）。
 // 網址用 / 開頭：每件商品的網頁在 /p/ 底下，相對路徑會找錯地方。
-import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,priceDigits,priceHtml,productDescText,productLead,productBadgesHtml,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,GRID_IMG_SIZES}from"/shop-render.js?v=20";
+import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,priceDigits,priceHtml,productDescText,productLead,productBadgesHtml,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,GRID_IMG_SIZES}from"/shop-render.js?v=21";
 
 const firebaseConfig={
   apiKey:"AIzaSyBssTXYLERqDDcuW62MkGxdydPR_hfMBrw",
@@ -1119,9 +1119,8 @@ function renderCategoryTiles(){
   // 不然點進去是空的）；分類少於 4 個時欄數跟著變少，不會留空格
   const listed=listedProducts().sort(catalogOrderCompare(state.catalog));
   const cats=state.catalog.filter(c=>!c.hidden&&listed.some(p=>p.mainCat===c.id)).slice(0,4);
-  grid.style.setProperty("--cols",cats.length+1);
-  grid.classList.toggle("odd",(cats.length+1)%2===1);
-  grid.classList.toggle("many",cats.length+1>4); // 手機首頁第二塊五格擠一排：index.html 縮小字、不放件數
+  // 最後一格綠色「喜歡的先按 ♡ 收藏」2026-12 拿掉了（老闆嫌「收藏」的說明出現太多次，第一次按愛心時的提示就夠了）
+  grid.style.setProperty("--cols",cats.length);
   grid.innerHTML=cats.map((cat,i)=>{
     // 後台「首頁版面設定」為這個分類上傳的縮圖優先；沒有的話自動抓分類底下第一件商品的照片
     // 縮圖實際只顯示約 56px 寬：給 120／200 兩種尺寸讓瀏覽器依螢幕解析度挑，不要每台都下載 200px
@@ -1135,12 +1134,7 @@ function renderCategoryTiles(){
         <span class="cat-tile__count">${mainCount(cat.id)} 件</span>
       </a>
     `;
-  }).join("")+`
-    <button type="button" class="cat-tile cat-tile--cta reveal" id="catCta" onclick="toggleFavoritesPanel(true)" style="transition-delay:${cats.length*60}ms">
-      <span class="cat-tile__name">${textHtml(state.pageText,"tileFavTitle")}</span>
-      <span class="cta-link">${textHtml(state.pageText,"tileFavCta")}</span>
-    </button>
-  `;
+  }).join("");
   grid.querySelectorAll(".cat-tile[data-cat]").forEach(link=>{
     link.addEventListener("click",event=>{
       if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;

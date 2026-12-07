@@ -24,7 +24,7 @@ ok(!bad.length,"every marked text is the default or the shop's own text "+bad.jo
 // 店家改過的字（假資料庫）
 const custom={navHome:"回首頁",picksTitle:"這個月推薦",lbBack:"返回列表",askBtn:"想要這件",askBtnDone:"清單裡有 {n} 件，去看看",
   favEmpty:"清單**空空的**\n快去逛逛",favSend:"用 LINE 問價",contactLead:"歡迎光臨門市",
-  tileFavCta:"一次問老闆",favSnackFirst:"收好了！",descTitle:"關於這件",footerCopy:"© 信通",contactLead:"歡迎光臨\n門市在文昌街",
+  favSnackFirst:"收好了！",descTitle:"關於這件",footerCopy:"© 信通",contactLead:"歡迎光臨\n門市在文昌街",
   qvOpen:"看這件的全部",recentTitle:"剛剛看的"};
 const CHAIR_INTRO="椅子介紹：各式餐椅、藤椅都有現貨。";
 const SUB_INTRO="藤椅介紹：手工編織，透氣耐坐。";
@@ -48,13 +48,11 @@ const b=await launch();const errs=[];
     picks:document.querySelector('[data-page-field="picksTitle"]').textContent,
     lead:document.querySelector('[data-page-field="contactLead"]').textContent,
     copy:document.querySelector('[data-page-field="footerCopy"]').textContent,
-    intro:document.getElementById("listingIntro").textContent,
-    tile:document.querySelector("#catCta .cta-link")?.textContent}));
+    intro:document.getElementById("listingIntro").textContent}));
   ok(t.nav.length===2&&t.nav.every(x=>x==="回首頁"),"nav text (desktop + phone menu) "+t.nav);
   ok(t.picks==="這個月推薦"&&t.lead==="歡迎光臨門市在文昌街"&&t.copy==="© 信通","section texts replaced");
   ok((await pg.innerHTML('[data-page-field="contactLead"]'))==="歡迎光臨<br>門市在文昌街","line break in a page text shows as a new line");
   ok(t.intro===CHAIR_INTRO,"main category intro from admin: "+t.intro);
-  ok(t.tile==="一次問老闆","category tile text: "+t.tile);
   await pg.locator('#catSidebar .cat-sub-btn[data-sub="sub-4fkg0i44"]').click();await pg.waitForTimeout(700);
   ok((await pg.textContent("#listingIntro"))===SUB_INTRO,"sub category intro from admin");
   // 收藏清單空的時候

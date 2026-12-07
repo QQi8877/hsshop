@@ -1309,7 +1309,7 @@ footer a:hover{color:var(--color-on-dark)}
 @media(prefers-reduced-motion:no-preference){.p-card:hover .p-card__media{transform:translateY(-3px)}}
 .p-card__title,.p-card__foot{padding:0 2px}
 .p-card__title{font-size:17px;line-height:1.45}
-.p-card__foot{border-top:0;padding-top:2px}
+.p-card__foot{border-top:0;padding-top:0;margin-top:-9px} /* 尺寸緊接在品名下面、只隔 3px，跟商品列表的卡片一樣（抵掉 .p-card 12px 間距的大部分；2026-12 老闆：品名跟尺寸中間像空一行） */
 .p-card__foot .mono{font-family:var(--font-body);font-size:12px;line-height:1.5;color:var(--text-tertiary)}
 .p-card__foot .price{font-size:18px;color:var(--brand-text);font-variant-numeric:tabular-nums}
 .p-card__fav{top:6px;right:6px;width:36px;height:36px;color:var(--text);background:rgba(255,253,249,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.7);box-shadow:0 2px 8px rgba(46,38,30,.10)}
@@ -1824,7 +1824,7 @@ body:not(.cat-landing) #homeB2{position:relative}
   --b2-pad:clamp(14px,3.4vh,40px);                   /* 上、下留白（還會再加上 --b2-extra） */
   --b2-headm:clamp(10px,2.2vh,24px);
   --b2-head:calc(34px + var(--b2-headm));            /* 「本月選品」標題列＋下面的間距 */
-  --b2-text:68px;                                    /* 照片框下面：間距 12＋名稱 23＋間距 12＋尺寸 21 */
+  --b2-text:57px;                                    /* 照片框下面：間距 12＋名稱 23＋間距 3＋尺寸 19 */
   --b2-price:0px;                                    /* 選品有標價：尺寸下面多一行價格（下面 :has 那條） */
   --b2-cols:4;--b2-rows:1;--b2-gap:18px;--b2-side:80px;--b2-maxw:1200px;
   --b2-mid:clamp(12px,2.6vh,26px);                   /* 選品和分類磚之間 */
@@ -1860,8 +1860,8 @@ body:not(.cat-landing) #homeB2{position:relative}
   #catTiles .cat-grid.many .cat-tile__name{font-size:12px;line-height:1.3;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
   #catTiles .cat-grid.many .cat-tile--cta .cat-tile__name{-webkit-line-clamp:3}
 }
-@media(max-width:860px){#homeB2{--b2-side:36px;--b2-head:calc(30px + var(--b2-headm));--b2-text:66.5px}}
-@media(max-width:760px){#homeB2{--b2-text:60.5px}} /* 760px 以下品名往上收 6px（上面「手機兩欄版面」那條） */
+@media(max-width:860px){#homeB2{--b2-side:36px;--b2-head:calc(30px + var(--b2-headm));--b2-text:55.5px}}
+@media(max-width:760px){#homeB2{--b2-text:49.5px}} /* 760px 以下品名往上收 6px（上面「手機兩欄版面」那條） */
 @media(max-width:480px){#catTiles .cat-tile--cta .cta-link{display:none}}
 
 /* 右邊的小圓點：現在在第幾塊（點了跳過去） */

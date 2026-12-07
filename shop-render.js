@@ -57,7 +57,6 @@ export const TEXT_FIELDS=[
   {key:"lbBack",group:"商品頁",label:"最上面的返回按鈕",def:"回商品列表"},
   {key:"specTitle",group:"商品頁",label:"「尺寸」標題",def:"尺寸"},
   {key:"sizeAskTitle",group:"商品頁",label:"沒填尺寸時的標題",def:"尺寸請洽詢"},
-  {key:"sizeAskNote",group:"商品頁",label:"沒填尺寸時的說明",def:"這款的實際尺寸，先按下方的收藏，再從收藏清單問老闆就會告訴你。",long:true},
   {key:"customNote",group:"商品頁",label:"可客製商品的說明",def:"這款可以依你家的空間訂做尺寸，收藏後在收藏清單的備註寫上需要的寬、深、高，再一起問老闆。",long:true},
   {key:"descTitle",group:"商品頁",label:"「商品說明」標題",def:"商品說明"},
   {key:"askBtn",group:"商品頁",label:"收藏按鈕（深咖啡色框）",def:"收藏這件，選好一起問"},
@@ -85,7 +84,6 @@ export const TEXT_FIELDS=[
 const TEXT_DEFAULTS=Object.fromEntries(TEXT_FIELDS.map(f=>[f.key,f.def]));
 // 店家沒設定 LINE 時（收藏清單送不出去），這幾句的預設改成請客人直接聯絡（店家自己改過就照店家的）
 const TEXT_DEFAULTS_NO_LINE={
-  sizeAskNote:"這款的實際尺寸，歡迎聯絡我們詢問。",
   askNote:"想問的商品先按愛心收藏，選好後到「收藏清單」**一次把清單傳給我們**，不用一件一件問。",
   customNote:"這款可以依你家的空間訂做尺寸，歡迎告訴我們需要的寬、深、高。",
 };
@@ -532,7 +530,8 @@ export function productSizeHtml(product,site){
     const fig=figureKey?`<div class="lb-dim-fig">${dimFigureSvg(figureKey,{seat:hasSeatH,dims:figureDims})}</div>`:"";
     body=`<div class="lb-dim${fig?"":" no-fig"}">${fig}<div class="lb-dim-rows">${rows}</div></div>${extraHtml}`;
   }else if(extraHtml)body=extraHtml;
-  else body=`<div class="lb-dim-ask"><strong>${textHtml(site.pageText,"sizeAskTitle")}</strong><p>${textHtml(site.pageText,"sizeAskNote",{noLine:!hasLine})}</p></div>`;
+  // 沒填尺寸：只寫「尺寸請洽詢」，下面不再加說明（2026-12 老闆：收藏按鈕下面已經寫了怎麼問）
+  else body=`<div class="lb-dim-ask"><strong>${textHtml(site.pageText,"sizeAskTitle")}</strong></div>`;
   return `<div class="lb-spec-title">${textHtml(site.pageText,"specTitle")}</div>${body}${customNoteHtml(product,site,hasLine)}`;
 }
 

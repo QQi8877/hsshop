@@ -37,8 +37,8 @@
      模組一定會用 CORS 抓，要加 crossorigin 才能讓這條 preconnect 真的被瀏覽器接著使用。 -->
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-firestore-lite.js">
-<link rel="modulepreload" href="/site.js?v=10">
-<link rel="modulepreload" href="/shop-render.js?v=18">
+<link rel="modulepreload" href="/site.js?v=11">
+<link rel="modulepreload" href="/shop-render.js?v=19">
 <link rel="modulepreload" href="/dim-figures.js?v=4">
 <!-- 字型（2026-11 老闆選的 A：全站思源黑體）：全部自行內嵌在 fonts/ 資料夾（來源 @fontsource，開放字型授權 OFL，可以免費商用），
      不透過 Google Fonts CDN（Google 會把中文字拆成上百個小檔案分批載入，CSS 清單就有 233KB）。
@@ -1215,8 +1215,7 @@ footer a:hover{color:var(--color-on-dark)}
 .lb-dim-note{margin-top:10px;display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--ink);line-height:1.6;text-wrap:pretty}
 .lb-dim-note .tag-badge{flex:none;margin-top:1px;box-shadow:none}
 .lb-dim-ask{padding:14px;border-radius:8px;border:1px dashed var(--color-line-strong);background:var(--bg-sunken)}
-.lb-dim-ask strong{display:block;font-family:var(--font-heading);font-size:17px;font-weight:600;color:var(--ink);margin-bottom:2px}
-.lb-dim-ask p{font-size:13.5px;color:var(--muted);text-wrap:pretty}
+.lb-dim-ask strong{display:block;font-family:var(--font-heading);font-size:17px;font-weight:600;color:var(--ink)}
 /* 360px 寬的手機（很多 Android）示意圖縮小一點，右邊的數字才不會太擠 */
 @media(max-width:360px){
   .lb-dim{grid-template-columns:108px minmax(0,1fr);gap:12px}
@@ -2162,6 +2161,6 @@ body.lightbox-open .fx-dots{display:none}
 
 
 
-<script type="module" src="/site.js?v=10"></script>
+<script type="module" src="/site.js?v=11"></script>
 </body>
 </html>

@@ -11,8 +11,9 @@ for(const [name,vp] of [["desk",{width:1366,height:820}],["mob",{width:390,heigh
   console.log(name,"LINE links on home:",JSON.stringify(lineLinks));
   ok(lineLinks.every(x=>x==="contact"||x==="contactActions"||x==="contactItems"),name+" LINE links only in contact");
   ok(await pg.locator(".fx-line.show").count()===0,name+" no floating bar before any favourite");
-  // 分類磚 CTA
-  await pg.evaluate(()=>document.getElementById("catCta").scrollIntoView({block:"center"}));await pg.waitForTimeout(500);
+  // 分類磚：只有分類，沒有綠色「喜歡的先按 ♡ 收藏」那格（2026-12 拿掉）
+  await pg.evaluate(()=>document.getElementById("catTiles").scrollIntoView({block:"center"}));await pg.waitForTimeout(500);
+  ok(await pg.locator("#catTilesGrid .cat-tile").count()===await pg.locator("#catTilesGrid .cat-tile[data-cat]").count()&&await pg.locator("#catCta").count()===0,name+" category tiles are categories only (no green favourite tile)");
   await pg.locator("#catTiles").screenshot({path:`${SHOTS}/ask-${name}-tiles.png`});
   // 商品頁
   await openCard(pg,pg.locator("#productsGrid .product-card").first());

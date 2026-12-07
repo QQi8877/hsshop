@@ -6,7 +6,7 @@
 // 價格、尺寸、商品說明、商品頁右側那一欄的顯示規則跟後台、自動產生的商品頁共用同一份：shop-render.js
 // （尺寸示意圖在它 import 的 dim-figures.js；改了這兩個檔案要把 ?v= 加一，見檔案開頭說明）。
 // 網址用 / 開頭：每件商品的網頁在 /p/ 底下，相對路徑會找錯地方。
-import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,priceDigits,priceHtml,productDescText,productLead,productBadgesHtml,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,GRID_IMG_SIZES}from"/shop-render.js?v=19";
+import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,priceDigits,priceHtml,productDescText,productLead,productBadgesHtml,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,GRID_IMG_SIZES}from"/shop-render.js?v=20";
 
 const firebaseConfig={
   apiKey:"AIzaSyBssTXYLERqDDcuW62MkGxdydPR_hfMBrw",
@@ -1220,7 +1220,7 @@ let favCountHolds=0;
 // （動態參考 transitions.dev 的 Like button）
 // 點點飛多遠：商品卡片 overflow:hidden，飛太遠會被切掉。這裡刻意不讀 getComputedStyle，
 // 按下去的當下不要逼瀏覽器重算整頁樣式，按鈕反應才快（Google 的 INP 指標看的就是這個）
-const LIKE_DIST={"favorite-btn":18,"p-card__fav":22,"lb-favorite":24};
+const LIKE_DIST={"favorite-btn":18,"p-card__fav":22};
 function popFavoriteButton(btn,adding){
   if(!adding||prefersReducedMotion())return;
   const pop="cubic-bezier(.34,1.96,.64,1)";
@@ -1650,12 +1650,9 @@ function closeLightbox({history:useHistory=true}={}){
   if(from)flyBackToCard(wrap,from,backSrc);
 }
 function updateLbFavoriteBtn(){
-  const btn=document.getElementById("lbFavoriteBtn");
-  if(!btn||!lbProduct)return;
+  if(!lbProduct)return;
   const active=isFavorite(lbProduct.id);
-  btn.classList.toggle("active",active);
-  btn.setAttribute("aria-label",active?"從收藏清單移除":"加入收藏清單");
-  // 下面那顆大的收藏按鈕（shop-render.js 的 askListHtml）：還沒收藏＝收藏這件；收藏了＝打開收藏清單去詢問
+  // 商品頁的收藏按鈕（shop-render.js 的 askListHtml）：還沒收藏＝收藏這件；收藏了＝打開收藏清單去詢問
   const ask=document.getElementById("lbAskBtn");
   if(ask){
     ask.classList.toggle("is-added",active);
@@ -1693,12 +1690,9 @@ function favSnack(){
 }
 function toggleLbFavorite(){
   if(!lbProduct)return;
-  const adding=!isFavorite(lbProduct.id);
-  // 燈箱蓋住了導覽列，不飛愛心，只讓按鈕彈一下
+  // 燈箱蓋住了導覽列，不飛愛心；按鈕的字會換成「已收藏・看收藏清單」，再加上收藏提示
   toggleFavorite(lbProduct.id);
   updateLbFavoriteBtn();
-  const btn=document.getElementById("lbFavoriteBtn");
-  if(btn)popFavoriteButton(btn,adding);
 }
 /* 商品頁右側那一欄（尺寸區塊、款式、說明、LINE 詢問）的內容在 shop-render.js，
    自動產生的商品靜態頁也用同一份，兩邊畫出來一樣。 */

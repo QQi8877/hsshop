@@ -23,7 +23,7 @@ ok(!bad.length,"every marked text is the default or the shop's own text "+bad.jo
 
 // 店家改過的字（假資料庫）
 const custom={navHome:"回首頁",picksTitle:"這個月推薦",lbBack:"返回列表",askBtn:"想要這件",askBtnDone:"清單裡有 {n} 件，去看看",
-  askNote:"先**收藏**再一起問",favEmpty:"清單空空的\n快去逛逛",favSend:"用 LINE 問價",contactLead:"歡迎光臨門市",
+  favEmpty:"清單**空空的**\n快去逛逛",favSend:"用 LINE 問價",contactLead:"歡迎光臨門市",
   tileFavCta:"一次問老闆",favSnackFirst:"收好了！",descTitle:"關於這件",footerCopy:"© 信通",contactLead:"歡迎光臨\n門市在文昌街",
   qvOpen:"看這件的全部",recentTitle:"剛剛看的"};
 const CHAIR_INTRO="椅子介紹：各式餐椅、藤椅都有現貨。";
@@ -59,17 +59,17 @@ const b=await launch();const errs=[];
   ok((await pg.textContent("#listingIntro"))===SUB_INTRO,"sub category intro from admin");
   // 收藏清單空的時候
   await pg.evaluate(()=>toggleFavoritesPanel(true));await pg.waitForTimeout(400);
-  ok((await pg.innerHTML(".favorites-empty")).replace(/\s/g,"")==="清單空空的<br>快去逛逛","empty favorites text keeps line breaks");
+  ok((await pg.innerHTML(".favorites-empty")).replace(/\s/g,"")==="清單<strong>空空的</strong><br>快去逛逛","empty favorites text keeps line breaks and bold");
   ok((await pg.textContent('[data-page-field="favSend"]'))==="用 LINE 問價","favorites send button");
   await pg.evaluate(()=>toggleFavoritesPanel(false));await pg.waitForTimeout(300);
   // 手機點商品先跳快速預覽：按鈕的字也是後台的字；按了進商品頁
   await pg.locator("#productsGrid .product-card").first().click();await pg.waitForTimeout(600);
   ok((await pg.textContent(".sheet.open .qv-open")).startsWith("看這件的全部"),"quick view button text from admin");
   await pg.click(".sheet.open .qv-open");await pg.waitForTimeout(900);
-  const lb=await pg.evaluate(()=>({btn:document.querySelector("#lbAskBtn span").textContent,note:document.querySelector(".lb-ask-note").innerHTML,
+  const lb=await pg.evaluate(()=>({btn:document.querySelector("#lbAskBtn span").textContent,note:document.querySelector(".lb-ask-note"),favs:document.querySelectorAll("#lbInfo .lb-ask-btn,#lbInfo [onclick*='toggleLbFavorite']").length,
     back:document.querySelector(".lb-close").textContent,desc:document.querySelector(".lb-desc-title")?.textContent}));
   ok(lb.btn==="想要這件","ask button text");
-  ok(lb.note==="先<strong>收藏</strong>再一起問","ask note with bold");
+  ok(!lb.note&&lb.favs===1,"product page has one favourite button and no explanation line under it (owner 2026-12)");
   ok(lb.back.includes("返回列表"),"back button text");
   ok(!lb.desc||lb.desc==="關於這件","description heading");
   await pg.click("#lbAskBtn");await pg.waitForTimeout(500);
@@ -113,7 +113,7 @@ const b=await launch();const errs=[];
   const prod=readFileSync(path.join(tmp,"out/p",site.products.find(p=>p.status==="active").id+".html"),"utf8");
   ok(cat.includes(CHAIR_INTRO)&&cat.includes(`content="${CHAIR_INTRO}"`),"static category page has the intro (and Google description)");
   ok((cat.match(/data-page-field="navHome">回首頁</g)||[]).length===2,"static page nav text written in");
-  ok(prod.includes(">想要這件<")&&prod.includes("先<strong>收藏</strong>再一起問"),"static product page has the ask texts");
+  ok(prod.includes(">想要這件<")&&!prod.includes("lb-ask-note")&&!prod.includes("lbFavoriteBtn"),"static product page has the ask button only");
   ok(cat.includes('data-page-field="contactLead">歡迎光臨<br>門市在文昌街<'),"static page keeps the line break");
   rmSync(tmp,{recursive:true,force:true});
 }

@@ -37,8 +37,8 @@
      模組一定會用 CORS 抓，要加 crossorigin 才能讓這條 preconnect 真的被瀏覽器接著使用。 -->
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-firestore-lite.js">
-<link rel="modulepreload" href="/site.js?v=11">
-<link rel="modulepreload" href="/shop-render.js?v=19">
+<link rel="modulepreload" href="/site.js?v=12">
+<link rel="modulepreload" href="/shop-render.js?v=20">
 <link rel="modulepreload" href="/dim-figures.js?v=4">
 <!-- 字型（2026-11 老闆選的 A：全站思源黑體）：全部自行內嵌在 fonts/ 資料夾（來源 @fontsource，開放字型授權 OFL，可以免費商用），
      不透過 Google Fonts CDN（Google 會把中文字拆成上百個小檔案分批載入，CSS 清單就有 233KB）。
@@ -787,7 +787,7 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
 .favorite-btn.active svg path{fill:currentColor}
 /* 按愛心回饋：愛心填色、往內縮再彈回來、噴出 8 顆小點點（見 popFavoriteButton；動態參考
    transitions.dev 的 Like button，免費授權可商用），小愛心飛到導覽列收藏按鈕（見 flyHeartToFab） */
-.favorite-btn svg path,.p-card__fav svg path,.lb-favorite svg path{transition:fill .15s cubic-bezier(.22,1,.36,1)}
+.favorite-btn svg path,.p-card__fav svg path{transition:fill .15s cubic-bezier(.22,1,.36,1)}
 .like-particles{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;color:var(--danger)}
 .p-card__fav .like-particles{color:var(--tan)}
 .like-particles i{position:absolute;left:0;top:0;border-radius:50%;background:currentColor;opacity:0}
@@ -1096,23 +1096,6 @@ footer a:hover{color:var(--color-on-dark)}
   transform:translateY(-50%);
 }
 .lb-arrow:hover{background:var(--tan);color:var(--white)}
-.lb-cat-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
-.lb-cat-row .lb-product-cat{margin-bottom:0}
-.lb-favorite{
-  position:relative;
-  border:1px solid var(--line);
-  border-radius:50%;
-  width:34px;height:34px;
-  display:grid;place-items:center;
-  background:var(--paper);
-  color:var(--charcoal);
-  flex-shrink:0;
-  transition:background .15s,border-color .15s,color .15s;
-}
-.lb-favorite svg{width:16px;height:16px}
-.lb-favorite:hover{border-color:var(--tan);color:var(--tan-dark)}
-.lb-favorite.active{background:var(--danger);border-color:var(--danger);color:#fff}
-.lb-favorite.active svg path{fill:currentColor}
 .lb-stage{
   position:relative;
   width:100%;
@@ -1545,7 +1528,7 @@ body.lightbox-open .fx-line,body.lightbox-open .fx-top{display:none!important}
 /* ── 詢問方式：不到處放 LINE 按鈕，引導客人先收藏、再從收藏清單一次問（規則說明在 shop-render.js 的 askListHtml 上面）── */
 .lb-bar-fav{display:inline-flex;align-items:center;gap:7px;height:42px;padding:0 12px 0 14px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--text);font-size:14.5px;font-weight:600}
 .lb-bar-fav:hover{background:var(--bg-sunken)}
-.lb-ask{margin-top:22px;padding:16px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.lb-ask{margin-top:22px} /* 裡面只剩收藏按鈕（說明那句 2026-12 拿掉了），不用再包一個白框 */
 .lb-ask-btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:var(--control-lg);padding:0 18px;border:0;border-radius:6px;background:var(--brand);color:#fff;font-size:16px;font-weight:600;letter-spacing:.04em;transition:background .15s,transform .14s}
 .lb-ask-btn svg{width:19px;height:19px;flex:none}
 .lb-ask-btn:hover{background:var(--brand-hover,#743a1b)}
@@ -1553,8 +1536,6 @@ body.lightbox-open .fx-line,body.lightbox-open .fx-top{display:none!important}
 .lb-ask-btn.is-added{background:#fff;color:var(--brand);box-shadow:inset 0 0 0 1.5px var(--brand)}
 .lb-ask-btn.is-added svg path{fill:currentColor}
 .lb-ask-btn.is-added:hover{background:var(--brand-subtle)}
-.lb-ask-note{margin-top:10px;font-size:13.5px;line-height:1.7;color:var(--text-secondary)}
-.lb-ask-note strong{font-weight:600;color:var(--text)}
 button.cat-tile{font:inherit;width:100%}
 /* 按愛心之後的小提示（favSnack）：在商品頁（z-index 600）上面、收藏清單（620）下面 */
 .fav-snack{position:fixed;left:50%;bottom:22px;z-index:615;display:flex;align-items:center;gap:12px;width:max-content;max-width:min(560px,calc(100vw - 24px));padding:12px 12px 12px 16px;border-radius:8px;background:rgba(34,29,24,.94);color:#fff;font-size:14px;line-height:1.55;box-shadow:0 10px 30px rgba(34,29,24,.28);opacity:0;visibility:hidden;transform:translate(-50%,14px);transition:opacity .25s,transform .25s,visibility 0s linear .25s}
@@ -2161,6 +2142,6 @@ body.lightbox-open .fx-dots{display:none}
 
 
 
-<script type="module" src="/site.js?v=11"></script>
+<script type="module" src="/site.js?v=12"></script>
 </body>
 </html>

@@ -61,7 +61,6 @@ export const TEXT_FIELDS=[
   {key:"descTitle",group:"商品頁",label:"「商品說明」標題",def:"商品說明"},
   {key:"askBtn",group:"商品頁",label:"收藏按鈕（深咖啡色框）",def:"收藏這件，選好一起問"},
   {key:"askBtnDone",group:"商品頁",label:"收藏按鈕（已收藏時）",def:"已收藏・看收藏清單（共 {n} 件）→",hint:"{n} 會換成收藏的件數"},
-  {key:"askNote",group:"商品頁",label:"收藏按鈕下面的說明",def:"想問的商品先按愛心收藏，選好後到「收藏清單」**一次問老闆**，不用一件一件問。",long:true,hint:"用 **兩個星號** 包起來的字會變粗體"},
   {key:"similarTitle",group:"商品頁",label:"「同類商品」標題",def:"同類商品"},
   {key:"dockAsk",group:"商品頁",label:"手機底部收藏列的按鈕",def:"收藏這件"},
   {key:"dockAskDone",group:"商品頁",label:"手機底部收藏列的按鈕（已收藏時）",def:"已收藏・看清單"},
@@ -84,7 +83,6 @@ export const TEXT_FIELDS=[
 const TEXT_DEFAULTS=Object.fromEntries(TEXT_FIELDS.map(f=>[f.key,f.def]));
 // 店家沒設定 LINE 時（收藏清單送不出去），這幾句的預設改成請客人直接聯絡（店家自己改過就照店家的）
 const TEXT_DEFAULTS_NO_LINE={
-  askNote:"想問的商品先按愛心收藏，選好後到「收藏清單」**一次把清單傳給我們**，不用一件一件問。",
   customNote:"這款可以依你家的空間訂做尺寸，歡迎告訴我們需要的寬、深、高。",
 };
 // 取一段字（純文字）：後台有填就用後台的，沒填用預設；vars 會把 {n} 這類換成值
@@ -553,12 +551,12 @@ export function optionsHtml(product,selected=-1){
 /* ── 詢問方式（2026-11 起的規則）─────────────────────────────────────
    網站上不到處放 LINE 按鈕。客人逛的時候按愛心收藏，選好後到收藏清單「整份用 LINE 詢價」一次問；
    直接用 LINE 的入口只留兩個：收藏清單裡的送出按鈕、頁尾「聯絡我們」。
-   商品頁原本的「LINE 詢問這件商品」換成下面這塊：一顆收藏按鈕＋一句話說明之後怎麼問。
+   商品頁原本的「LINE 詢問這件商品」換成下面這顆收藏按鈕（商品頁裡收藏只有這一個入口，手機另外有底部收藏列；
+   2026-12 老闆嫌「收藏」出現太多次，拿掉商品名稱旁邊的小愛心和按鈕下面的說明）。
    按鈕的字跟「已收藏」的樣子由 site.js 的 updateLbFavoriteBtn 接手更新。 */
-export function askListHtml(hasLine=true,pageText){
+export function askListHtml(pageText){
   return `<div class="lb-ask">
     <button type="button" class="lb-ask-btn" id="lbAskBtn" onclick="lbAskClick()">${HEART_SVG}<span>${textHtml(pageText,"askBtn")}</span></button>
-    <p class="lb-ask-note">${textHtml(pageText,"askNote",{noLine:!hasLine})}</p>
   </div>`;
 }
 const HEART_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.8 4.6 12.6a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
@@ -604,10 +602,7 @@ export function productInfoHtml(product,site,{option=-1,now=new Date(),similar=[
   const desc=productDescHtml(product);
   const price=priceHtml(product,now);
   return `
-      <div class="lb-cat-row">
-        <div class="lb-product-cat">${escapeHTML(cat)}</div>
-        <button class="lb-favorite" id="lbFavoriteBtn" onclick="toggleLbFavorite()" aria-label="加入喜愛清單">${HEART_SVG}</button>
-      </div>
+      <div class="lb-product-cat">${escapeHTML(cat)}</div>
       <h1 class="lb-product-title" id="lbTitle">${escapeHTML(product.name||"")}</h1>
       ${price?`<div class="lb-product-price">${price}${activeSalePrice(product,now)&&product.saleEnd?`<span class="price-until">特價到 ${saleEndText(product.saleEnd)}</span>`:""}</div>`:""}
       ${lbBadgesHtml(product,site)}
@@ -615,7 +610,7 @@ export function productInfoHtml(product,site,{option=-1,now=new Date(),similar=[
       ${optionsHtml(product,option)}
       ${productSizeHtml(product,site)}
       ${desc?`<div class="lb-spec-title lb-desc-title">${textHtml(site.pageText,"descTitle")}</div><div class="lb-product-note">${desc}</div>`:""}
-      ${askListHtml(hasLineOf(site),site.pageText)}
+      ${askListHtml(site.pageText)}
       ${similarHtml(similar,now,site.pageText)}
     `;
 }

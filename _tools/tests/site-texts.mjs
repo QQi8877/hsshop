@@ -25,7 +25,7 @@ ok(!bad.length,"every marked text is the default or the shop's own text "+bad.jo
 const custom={navHome:"回首頁",picksTitle:"這個月推薦",lbBack:"返回列表",askBtn:"想要這件",askBtnDone:"清單裡有 {n} 件，去看看",
   favEmpty:"清單**空空的**\n快去逛逛",favSend:"用 LINE 問價",contactLead:"歡迎光臨門市",
   favSnackFirst:"收好了！",descTitle:"關於這件",footerCopy:"© 信通",contactLead:"歡迎光臨\n門市在文昌街",
-  qvOpen:"看這件的全部",recentTitle:"剛剛看的"};
+  recentTitle:"剛剛看的"};
 const CHAIR_INTRO="椅子介紹：各式餐椅、藤椅都有現貨。";
 const SUB_INTRO="藤椅介紹：手工編織，透氣耐坐。";
 const patchMeta=meta=>{
@@ -60,10 +60,9 @@ const b=await launch();const errs=[];
   ok((await pg.innerHTML(".favorites-empty")).replace(/\s/g,"")==="清單<strong>空空的</strong><br>快去逛逛","empty favorites text keeps line breaks and bold");
   ok((await pg.textContent('[data-page-field="favSend"]'))==="用 LINE 問價","favorites send button");
   await pg.evaluate(()=>toggleFavoritesPanel(false));await pg.waitForTimeout(300);
-  // 手機點商品先跳快速預覽：按鈕的字也是後台的字；按了進商品頁
-  await pg.locator("#productsGrid .product-card").first().click();await pg.waitForTimeout(600);
-  ok((await pg.textContent(".sheet.open .qv-open")).startsWith("看這件的全部"),"quick view button text from admin");
-  await pg.click(".sheet.open .qv-open");await pg.waitForTimeout(900);
+  // 手機點商品直接開商品頁（沒有快速預覽）
+  await pg.locator("#productsGrid .product-card").first().click();await pg.waitForTimeout(1200);
+  ok(await pg.locator("#lightbox.open").count()===1&&!(await pg.locator(".sheet.open").count()),"phone: tapping a product opens the product page directly");
   const lb=await pg.evaluate(()=>({btn:document.querySelector("#lbAskBtn span").textContent,note:document.querySelector(".lb-ask-note"),favs:document.querySelectorAll("#lbInfo .lb-ask-btn,#lbInfo [onclick*='toggleLbFavorite']").length,
     back:document.querySelector(".lb-close").textContent,desc:document.querySelector(".lb-desc-title")?.textContent}));
   ok(lb.btn==="想要這件","ask button text");

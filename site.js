@@ -6,7 +6,7 @@
 // 價格、尺寸、商品說明、商品頁右側那一欄的顯示規則跟後台、自動產生的商品頁共用同一份：shop-render.js
 // （尺寸示意圖在它 import 的 dim-figures.js；改了這兩個檔案要把 ?v= 加一，見檔案開頭說明）。
 // 網址用 / 開頭：每件商品的網頁在 /p/ 底下，相對路徑會找錯地方。
-import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,priceDigits,priceHtml,productDescText,productLead,productBadgesHtml,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,GRID_IMG_SIZES}from"/shop-render.js?v=21";
+import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,priceDigits,priceHtml,productDescText,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,GRID_IMG_SIZES}from"/shop-render.js?v=22";
 
 const firebaseConfig={
   apiKey:"AIzaSyBssTXYLERqDDcuW62MkGxdydPR_hfMBrw",
@@ -678,14 +678,13 @@ function renderListingTitle(){
      點了從下面滑出面板（往下捲時先收起來、往上捲再出現，不一直擋住商品）。換分類就清掉。
    - 最近看過：分類標題下面一排小照片，只記在這台裝置（localStorage），點了就打開那件。
    - 分類介紹先顯示兩行，超過才出現「更多」。
-   - 手機點商品先跳出「快速預覽」：大照片、標籤、說明第一段、尺寸、同類推薦（點了直接換成那件），
-     按「看完整介紹」才進整頁式商品頁。電腦螢幕夠大，點商品照舊直接開商品頁。
+   - 點商品：手機、電腦都直接開整頁式商品頁（手機原本先跳「快速預覽」，2026-12 老闆要求拿掉）。
    - 手機商品頁底部的收藏列：往下讀說明時「收藏這件」一直在手邊；看得到原本那顆收藏鈕時自動收起來。
-   快速預覽、篩選面板會記一筆瀏覽紀錄：手機按「上一頁」是關掉面板，不會離開網頁。 */
+   篩選面板會記一筆瀏覽紀錄：手機按「上一頁」是關掉面板，不會離開網頁。 */
 const MOBILE_MQ=window.matchMedia("(max-width:760px)");
 const HEART_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.8 4.6 12.6a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 
-/* ── 從下面滑上來的面板（快速預覽、手機篩選共用）：點背景、按 ×、往下拉、按 Esc、按上一頁都會關 ── */
+/* ── 從下面滑上來的面板（手機篩選）：點背景、按 ×、往下拉、按 Esc、按上一頁都會關 ── */
 const sheet=(()=>{
   let bd=null,el=null,body=null,kind=null,returnFocus=null;
   function ensure(){
@@ -729,7 +728,6 @@ const sheet=(()=>{
     returnFocus=null;
     if(mode==="back"){if(canStepBack()&&history.state?.sheet)history.back();else replaceView(location.href)}
     else if(mode==="replace")replaceView(location.href);
-    if(was==="qv"){quickId=null;renderRecent()}
   }
   function isOpen(k){return !!el&&el.classList.contains("open")&&(!k||kind===k)}
   return {open,close,isOpen,get kind(){return kind},get body(){return body}};
@@ -738,73 +736,13 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&sheet.isOpen()){e.s
 // 平板轉向、視窗拉寬變成電腦版：手機才有的面板直接收掉
 MOBILE_MQ.addEventListener?.("change",e=>{if(!e.matches&&sheet.isOpen())sheet.close()});
 
-/* ── 點商品：手機先跳快速預覽，電腦直接開商品頁 ─────────────────────── */
+/* ── 點商品：手機、電腦都直接開完整的商品頁 ─────────────────────────
+   以前手機會先從下面滑出「快速預覽」，再按「看完整介紹」才進商品頁；2026-12 老闆要直接看完整介紹，拿掉了。 */
 function openFromList(event,id,sourceWrap){
-  if(MOBILE_MQ.matches)openQuickView(id,{sourceWrap});
-  else openProductDetail(id,sourceWrap);
-}
-let quickId=null,quickSource=null;
-function quickViewHtml(product){
-  const photos=(product.photos||[]).filter(Boolean);
-  const count=product.photoCount??photos.length;
-  const cat=[mainNameOf(state.catalog,product.mainCat),subNameOf(state.catalog,product.mainCat,product.subCat)].filter(Boolean).join(" » ");
-  const badges=productBadgesHtml(product,state.tagDefs);
-  const price=priceHtml(product);
-  const lead=productLead(product);
-  const dims=product.dimensions||{};
-  const size=(dims.width||dims.depth||dims.height||product.size)?getSizeSummary(product):textOf(state.pageText,"sizeAskTitle");
-  const sims=similarProducts(product,listedProducts(),state.catalog,8);
-  const fav=isFavorite(product.id);
-  const t=k=>escapeHTML(textOf(state.pageText,k));
-  return `<div class="qv" data-id="${escapeHTML(product.id)}">
-    <div class="qv-photo">${photos.length?`<img src="${escapeHTML(normalizePhotoUrl(photos[0],800))}"${/^https?:/i.test(photos[0])?` srcset="${escapeHTML(buildSrcset(photos[0],[400,600,800,1200]))}" sizes="100vw"`:""} alt="${escapeHTML(photoAlt(product,state.catalog))}">`:placeholderMarkup("尚無圖片")}${count>1?`<span class="qv-count">${escapeHTML(textOf(state.pageText,"qvPhotos",{vars:{n:count}}))}</span>`:""}</div>
-    ${cat?`<div class="qv-cat">${escapeHTML(cat)}</div>`:""}
-    <h2 class="qv-name" id="qvTitle">${escapeHTML(product.name||"")}</h2>
-    ${badges?`<div class="qv-tags">${badges}</div>`:""}
-    ${price?`<div class="qv-price">${price}</div>`:""}
-    ${lead?`<p class="qv-desc">${escapeHTML(lead)}</p>`:""}
-    <div class="qv-size"><b>${t("specTitle")}</b><span>${escapeHTML(size)}</span></div>
-    <div class="qv-actions">
-      <button type="button" class="qv-fav${fav?" active":""}" data-qv="fav" data-fav-id="${escapeHTML(product.id)}">${HEART_ICON}<span class="qv-fav-off">${t("qvFav")}</span><span class="qv-fav-on">${t("qvFavDone")}</span></button>
-      <button type="button" class="qv-open" data-qv="open">${t("qvOpen")}<span aria-hidden="true"> →</span></button>
-    </div>
-    ${sims.length?`<div class="qv-sim"><div class="qv-sim-t">${t("qvSimilar")}</div><div class="qv-sim-row">${sims.map(p=>{
-      const ph=(p.photos||[]).filter(Boolean)[0];
-      return `<button type="button" class="qv-sim-item" data-qv-id="${escapeHTML(p.id)}"><span class="qv-sim-img thumb-studio">${ph?`<img src="${escapeHTML(normalizePhotoUrl(ph,300))}" alt="" loading="lazy">`:""}</span><span class="qv-sim-name">${escapeHTML(p.name||"")}</span></button>`;
-    }).join("")}</div></div>`:""}
-  </div>`;
-}
-function openQuickView(id,{sourceWrap=null,history:useHistory=true}={}){
   const product=state.products.find(p=>p.id===id);
-  if(!product)return;
-  const wasOpen=sheet.isOpen("qv");
-  quickId=id;quickSource=sourceWrap||null;
-  const body=sheet.open("qv",quickViewHtml(product),product.name||"");
-  body.querySelector(".qv-photo img")&&fadeInOnLoad(body.querySelector(".qv-photo img"),body.querySelector(".qv-photo"));
-  pushRecent(id);
-  track("select_item",gaItemParams(product));
-  if(!useHistory)return;
-  if(wasOpen)replaceView(location.href);else pushView(location.href);
+  if(product)track("select_item",gaItemParams(product));
+  openProductDetail(id,sourceWrap);
 }
-// 快速預覽裡的按鈕（面板內容每次整塊換掉，所以掛在面板本身、用 data-qv 分辨）
-document.addEventListener("click",e=>{
-  if(!sheet.isOpen("qv")||!e.target.closest(".sheet"))return;
-  const b=e.target.closest("[data-qv],[data-qv-id]");
-  if(!b||!quickId)return;
-  if(b.dataset.qv==="fav")toggleFavorite(quickId,b);
-  else if(b.dataset.qv==="open"){
-    const id=quickId;
-    // 卡片還在列表上就從它飛進商品頁（同類推薦換過的商品不一定有卡片）
-    const wrap=quickSource&&document.contains(quickSource)&&quickSource.closest("[data-pid]")?.dataset.pid===id?quickSource:cardWrapOf(id);
-    sheet.close({history:"replace"});
-    openProductDetail(id,wrap);
-  }else if(b.dataset.qvId){
-    // 同類推薦：面板淡出、換成那一件、捲回最上面
-    const next=b.dataset.qvId,box=sheet.body.querySelector(".qv");
-    if(box)box.classList.add("swap");
-    setTimeout(()=>{if(sheet.isOpen("qv"))openQuickView(next)},prefersReducedMotion()?0:150);
-  }
-});
 function cardWrapOf(id){
   const card=document.querySelector(`#productsGrid .product-card[data-pid="${CSS.escape(id)}"]`);
   return card?card.querySelector(".product-img-wrap"):null;
@@ -1423,8 +1361,8 @@ function productIdFromPath(path){
 }
 // 目前畫面要記進瀏覽紀錄的樣子：哪件商品開著、收藏清單開著沒
 // lbDepth：從打開商品頁到現在，連續點了幾件商品（同類商品）——關掉時一次退回打開前
-// sheet／qv：手機的快速預覽或篩選面板開著沒（qv＝預覽的是哪件），按上一頁要先關面板
-function viewState(pushed,lbDepth=0){return {hs:PAGE_LOAD_ID,pushed,product:isLightboxOpen()&&lbProduct?lbProduct.id:null,fav:isFavoritesOpen(),lbDepth,sheet:sheet.isOpen()?sheet.kind:null,qv:sheet.isOpen("qv")?quickId:null}}
+// sheet：手機的篩選面板開著沒，按上一頁要先關面板
+function viewState(pushed,lbDepth=0){return {hs:PAGE_LOAD_ID,pushed,product:isLightboxOpen()&&lbProduct?lbProduct.id:null,fav:isFavoritesOpen(),lbDepth,sheet:sheet.isOpen()?sheet.kind:null}}
 // 這一筆是這次自己加的：上一筆也還在這個網頁裡，可以直接退回去
 const canStepBack=()=>history.state?.hs===PAGE_LOAD_ID&&history.state.pushed===true;
 function pushView(url,lbDepth=0){try{history.pushState(viewState(true,lbDepth),"",url)}catch(e){}}
@@ -1432,9 +1370,8 @@ function replaceView(url){try{history.replaceState(viewState(canStepBack(),canSt
 let closingProduct=false; // 按 × 關商品頁、一次退好幾筆的途中
 window.addEventListener("popstate",event=>{
   const s=event.state||{};
-  // 快速預覽／篩選面板：退到沒有面板的那一筆就關掉；往前回到有面板的那一筆就再打開
+  // 篩選面板：退到沒有面板的那一筆就關掉；往前回到有面板的那一筆就再打開
   if(!s.sheet&&sheet.isOpen())sheet.close({history:false});
-  else if(s.sheet==="qv"&&s.qv&&quickId!==s.qv&&state.products.some(p=>p.id===s.qv))openQuickView(s.qv,{history:false});
   else if(s.sheet==="filter"&&!sheet.isOpen("filter"))sheet.open("filter",filterSheetHtml(),textOf(state.pageText,"filterBtn"));
   if(closingProduct){
     // 按 × 退回打開商品頁前那一筆：商品頁已經關了；退到的那筆如果是從商品網址直接進來的，網址換回首頁
@@ -2272,7 +2209,7 @@ function openRoutedProduct(final){
   addEventListener("wheel",e=>{
     // 縮放（Ctrl＋滾輪）、左右滑（觸控板滑「最近看過」那一排、Mac 的左右滑換頁）不管
     if(e.ctrlKey||!e.deltaY||Math.abs(e.deltaX)>=Math.abs(e.deltaY))return;
-    // 商品頁、快速預覽／篩選面板、收藏清單、顧客傳來的收藏清單視窗開著的時候不管
+    // 商品頁、篩選面板、收藏清單、顧客傳來的收藏清單視窗開著的時候不管
     if(document.body.classList.contains("lightbox-open")||root.classList.contains("sheet-lock")||document.querySelector(".modal-overlay.open"))return;
     if(e.target.closest?.("#favoritesPanel,#lightbox,.sheet,.modal-overlay"))return;
     const now=performance.now();

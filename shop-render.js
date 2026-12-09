@@ -47,11 +47,6 @@ export const TEXT_FIELDS=[
   {key:"filterClear",group:"商品列表",label:"篩選：清除按鈕",def:"清除"},
   {key:"filterApply",group:"商品列表",label:"篩選：看結果按鈕（手機）",def:"看 {n} 件商品",hint:"{n} 會換成符合的件數"},
   {key:"filterEmpty",group:"商品列表",label:"篩選後沒有商品時",def:"沒有符合的商品，換個條件試試看"},
-  {key:"qvOpen",group:"快速預覽（手機點商品先跳出來的那塊）",label:"看完整商品頁的按鈕",def:"看完整介紹"},
-  {key:"qvFav",group:"快速預覽（手機點商品先跳出來的那塊）",label:"收藏按鈕",def:"收藏"},
-  {key:"qvFavDone",group:"快速預覽（手機點商品先跳出來的那塊）",label:"收藏按鈕（已收藏時）",def:"已收藏"},
-  {key:"qvPhotos",group:"快速預覽（手機點商品先跳出來的那塊）",label:"照片張數",def:"共 {n} 張照片",hint:"{n} 會換成照片張數"},
-  {key:"qvSimilar",group:"快速預覽（手機點商品先跳出來的那塊）",label:"同類推薦標題",def:"同類還有這些"},
   {key:"lbBack",group:"商品頁",label:"最上面的返回按鈕",def:"回商品列表"},
   {key:"specTitle",group:"商品頁",label:"「尺寸」標題",def:"尺寸"},
   {key:"sizeAskTitle",group:"商品頁",label:"沒填尺寸時的標題",def:"尺寸請洽詢"},
@@ -238,15 +233,6 @@ export function productDescHtml(product){
 export function productDescText(product){
   const html=productDescHtml(product);
   return decodeEntities(html.replace(/<br>|<\/(?:p|div|li|h[3-6]|blockquote)>/g,"\n").replace(/<[^>]*>/g,"")).replace(/[ \t ]+/g," ").replace(/\s*\n\s*/g,"\n").trim();
-}
-
-// 商品說明的第一段（純文字，手機快速預覽用）：到第一個空行、清單或「• 」開頭的條列為止；
-// 段落裡的換行接成一句（行尾沒有標點的補逗號），太長就截斷加「…」
-export function productLead(product,max=120){
-  const html=productDescHtml(product);
-  const first=html.split(/<br>\s*<br>|<\/(?:p|div|h[3-6]|blockquote)>|<(?:ul|ol|li|hr|h[3-6]|blockquote)\b|<br>\s*[•・●▪‧\-–*]\s?/i)[0];
-  const text=decodeEntities(first.replace(/<br>/g,"\n").replace(/<[^>]*>/g,"")).replace(/[ \t ]+/g," ");
-  return clipText(flattenLines(text).replace(/[，、]$/,""),max);
 }
 
 /* ── Google 搜尋結果顯示的標題、說明 ─────────────────────────────
@@ -585,7 +571,7 @@ export function similarHtml(items,now=new Date(),pageText){
   }).join("")}</div>`;
 }
 
-// 商品的標籤（可客製化、台製…）在商品頁、手機快速預覽顯示，商品列表的卡片上不放；順序照後台「標籤管理」
+// 商品的標籤（可客製化、台製…）在商品頁顯示，商品列表的卡片上不放；順序照後台「標籤管理」
 export function productBadgesHtml(product,tagDefs){
   const badges=product.badges||[];
   return tagDefsOf(tagDefs).filter(d=>badges.includes(d.key)).map(tagBadgeHtml).join("");

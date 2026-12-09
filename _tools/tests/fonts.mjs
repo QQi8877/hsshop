@@ -2,7 +2,7 @@
 // 1. 瘦身後的小檔案、標點檔、字單都在，而且真的是小檔案（不會不小心把 1MB 的完整字型給客人下載）；
 //    明體只收店名、首頁大標的字，只有十幾 KB
 // 2. 網頁的字用的是內嵌的 "HS Sans"，而且有載入；完整字型不會被下載
-// 3. 畫面上看得到的每個字（列表、快速預覽、篩選、商品頁、收藏清單）都在字單裡，不會有字掉回裝置內建的字型
+// 3. 畫面上看得到的每個字（列表、篩選、商品頁、收藏清單）都在字單裡，不會有字掉回裝置內建的字型
 // 4. 打開網頁不會「字先小後大」（2026-11 老闆反映）：第一個畫面用到的字型檔都有 preload、而且都用得到；
 //    思源字型用 font-display:block（下載完才顯示，不先用裝置內建的字）；網路很慢時 1.5 秒後改用內建字（fonts-late），
 //    下載完再換回來；網路正常時不會出現 fonts-late。店名的明體也一樣（brand-late），不會空白到瀏覽器放棄的 3 秒
@@ -41,11 +41,11 @@ for(const [name,vp] of [["mob",{width:390,height:844}],["desk",{width:1280,heigh
   ok(!f.res.some(n=>/^noto-sans-tc-\d+\.woff2/.test(n)),`${name}: the 1MB full sans font is not downloaded`);
   let text=await pg.evaluate(()=>document.body.innerText);
   if(name==="mob"){
-    await pg.locator("#productsGrid .product-card").nth(1).click();await pg.waitForTimeout(700);
-    text+=await pg.evaluate(()=>document.querySelector(".sheet.open")?.innerText||"");
-    await pg.locator(".sheet.open .qv-fav").click();await pg.waitForTimeout(400);
+    // 手機點商品直接開商品頁；在商品頁按收藏，順便收第一次收藏提示的字
+    await openCard(pg,pg.locator("#productsGrid .product-card").nth(1),1300);
+    await pg.evaluate(()=>document.getElementById("lbAskBtn").scrollIntoView({block:"center"}));await pg.waitForTimeout(300);
+    await pg.locator("#lbAskBtn").click();await pg.waitForTimeout(400);
     text+=await pg.evaluate(()=>document.getElementById("favSnack")?.innerText||"");
-    await pg.locator(".sheet.open .qv-open").click();await pg.waitForTimeout(1300);
   }else{
     await openCard(pg,pg.locator("#productsGrid .product-card").nth(1),1300);
   }

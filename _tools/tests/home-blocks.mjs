@@ -2,7 +2,7 @@
 // 1. 整頁對齊有開；大圖＝畫面高度－62px、本月選品＋分類磚＝畫面高度－52px（手機、平板、電腦）
 // 2. 電腦滑鼠滾輪：大圖 → 第二塊 → 商品列表開頭，一格換一塊；到了商品列表照常捲；往回也是一格一塊
 // 3. 右邊小圓點：四塊各一個，跟著捲動換，點了會跳到那一塊
-// 4. 原本的功能不受影響：點分類磚到商品列表、開關商品頁、手機快速預覽
+// 4. 原本的功能不受影響：點分類磚到商品列表、開關商品頁（手機也直接開商品頁）
 // 5. 從 Google 直接進分類頁：沒有第二塊、大圖維持原本大小（商品不會被擠到下一頁）
 import {launch,setup,ORIGIN,checker,openCard} from "./lib.mjs";
 const ok=checker();
@@ -74,7 +74,7 @@ for(const [w,h,mob] of [[1280,800,false],[1366,657,false],[820,1180,true],[390,8
   await ctx.close();
 }
 
-// 手機：手指往上滑一小段會對齊到下一塊；快速預覽照常
+// 手機：手指往上滑一小段會對齊到下一塊；點商品直接開商品頁
 {
   const ctx=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await setup(ctx);
   const pg=await ctx.newPage();pg.on("pageerror",e=>errs.push(e.message));
@@ -85,8 +85,8 @@ for(const [w,h,mob] of [[1280,800,false],[1366,657,false],[820,1180,true],[390,8
   ok(Math.abs(t.blocks[2]-t.nav)<=2,`mobile: next swipe snaps to the product list (top ${t.blocks[2]})`);
   await pg.evaluate(()=>scrollBy({top:600,behavior:"smooth"}));await pg.waitForTimeout(1400);t=await tops(pg);
   ok(t.blocks[2]<t.nav-400,`mobile: inside the product list it scrolls freely (list top ${t.blocks[2]})`);
-  await pg.locator("#productsGrid .product-card").nth(1).click();await pg.waitForTimeout(800);
-  ok(await pg.locator(".sheet.open").count()===1,"mobile: tapping a product still opens the quick view");
+  await pg.locator("#productsGrid .product-card").nth(1).click();await pg.waitForTimeout(1200);
+  ok(await pg.locator("#lightbox.open").count()===1&&!(await pg.locator(".sheet.open").count()),"mobile: tapping a product opens the product page directly");
   await ctx.close();
 }
 

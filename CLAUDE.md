@@ -11,7 +11,8 @@ GitHub Pages 從 `main` 發佈。前台 `index.html`（HTML＋樣式）＋ `site
 後台 `manage.html` ＋ `admin/`；資料在 Firestore、照片在 Cloudinary；`_tools/build-pages.mjs` 每小時產生 `p/`、`c/` 等檔案（不要手改）。
 
 ## 工作流程
-1. 老闆說要改什麼：在工作分支改好，用 `_tools/tests` 驗證，截圖給他看，**每一次改動都要另外做一頁「改前／改後」（B/A）對照的 HTML 示意頁（Artifact）給他**（2026-12 老闆要求），等他確認。
+1. 老闆說要改什麼：在工作分支改好，用 `_tools/tests` 驗證，**每一次改動都做一頁「改前／改後」（B/A）對照的 HTML 示意頁（Artifact）給他看，不用另外傳截圖**（2026-12 老闆要求），等他確認。
+   （自己檢查畫面時照樣可以截圖，只是不用傳給老闆。）
 2. 他沒說「push」之前：只推到工作分支，不動 main、不開 PR。
 3. 他說「push」時：
    1. 工作分支 rebase 到最新 `origin/main`（機器人每小時會往 main 提交）。

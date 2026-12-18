@@ -13,6 +13,7 @@ on:
     branches: [main]
     paths:   # 網站版型或產生程式改了：馬上重新產生，商品頁才會跟著新版型
       - index.html
+      - site.css
       - site.js
       - shop-render.js
       - dim-figures.js

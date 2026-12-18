@@ -7,7 +7,7 @@
 - 一律用繁體中文、白話回覆，不丟技術名詞。有好幾種做法時，先給建議和原因。
 
 ## 架構一句話
-GitHub Pages 從 `main` 發佈。前台 `index.html`（HTML＋樣式）＋ `site.js`（主程式）＋ `shop-render.js`（共用顯示規則，不能碰 document／window）；
+GitHub Pages 從 `main` 發佈。前台 `index.html`（HTML）＋ `site.css`（樣式）＋ `site.js`（主程式）＋ `shop-render.js`（共用顯示規則，不能碰 document／window）；
 後台 `manage.html` ＋ `admin/`；資料在 Firestore、照片在 Cloudinary；`_tools/build-pages.mjs` 每小時產生 `p/`、`c/` 等檔案（不要手改）。
 
 ## 工作流程

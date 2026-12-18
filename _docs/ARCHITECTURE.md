@@ -7,7 +7,7 @@
 
 - **不要讀、不要改** `p/`、`c/`、`data/site.json`、`sitemap.xml`、`llms.txt`、`fonts/`：都是每小時自動產生的。
 - 大檔案先用搜尋找段落標題，再只讀那一段。每個檔案都用 `/* ── 標題 ──` 分段（見第 3 節的段落表）。
-- 改畫面通常只要動 `index.html` 的 `<style>`；改前台行為通常只要動 `site.js` 某一段；
+- 改畫面通常只要動 `site.css`；改前台行為通常只要動 `site.js` 某一段；
   改「商品頁右邊那欄、卡片、尺寸」這類文字內容才動 `shop-render.js`。
 - 不確定一段樣式或程式有沒有人用：先搜尋 class 名或函式名，再決定。
 
@@ -15,7 +15,8 @@
 
 | 檔案 | 負責 | 可以用 document／window | 誰在用 |
 |---|---|---|---|
-| `index.html` | 首頁的 HTML、全部樣式（`<style>`）、開頭幾段要最早跑的小程式 | 是 | 瀏覽器；也是 `p/`、`c/` 的版型 |
+| `index.html` | 首頁的 HTML、開頭幾段要最早跑的小程式 | 是 | 瀏覽器；也是 `p/`、`c/` 的版型 |
+| `site.css` | 前台全部樣式（2026-12 從 index.html 的 `<style>` 搬出來，76 個自動產生的頁面共用、瀏覽器會記住） | 否 | 瀏覽器 |
 | `site.js` | 前台主程式：載資料、畫商品格、分類、搜尋、收藏、商品頁、siteFx 互動 | 是 | `index.html` 和所有產生的頁面 |
 | `shop-render.js` | 共用的顯示規則（純函式：吃資料、吐 HTML 字串） | **不行** | `site.js`、後台、`build-pages.mjs` |
 | `dim-figures.js` | 尺寸示意圖（線稿 SVG） | 不行 | `shop-render.js`、後台 |
@@ -39,7 +40,7 @@
 分類介紹「更多」、手機商品頁底部收藏列）→ 捲動進場 → 每件商品的網址／上一頁
 → 照片飛進商品頁 → 流量統計 → 掛到 window 的函式清單 → 啟動流程 → siteFx（最後面）。
 
-`index.html <style>`（約 1500 行，由上往下是「越後面越優先」）：
+`site.css`（約 1700 行，由上往下是「越後面越優先」）：
 1. 基本樣式（導覽列、首頁大圖、本月選品、分類磚、商品格、收藏清單、商品頁、聯絡我們）
 2. `設計系統 2.0`：統一色票、尺寸的覆蓋
 3. `視覺 2.1`：黑體標題、字級、siteFx 用的樣式
@@ -76,13 +77,14 @@
 
 | 改了 | 要加一的地方 |
 |---|---|
+| `site.css` | `index.html` 一處（`<link rel="stylesheet">`） |
 | `site.js` | `index.html` 兩處（modulepreload、script） |
 | `shop-render.js` | `index.html`、`site.js`、`admin/manage.js`、`admin/rich-text.js` |
 | `dim-figures.js` | `index.html`、`shop-render.js`、`admin/manage.js` |
 | `admin/*.js`、`manage.css` | 引用它的那一行（`manage.html` 或 `admin/manage.js`） |
 
 一個檔案的 import 網址變了，它自己的內容也算改了，要再往上加一層（例如 `shop-render.js` 改版號 → `admin/rich-text.js` 內容變了 → `admin/manage.js` 裡 `rich-text.js?v=` 也要加）。
-目前版本：site 14、shop-render 22、dim-figures 4、manage.js 19、rich-text 16、image-tools 3、manage.css 6、csv 1、util 1。
+目前版本：site.css 1、site 14、shop-render 22、dim-figures 4、manage.js 19、rich-text 16、image-tools 3、manage.css 6、csv 1、util 1。
 
 **(5) 網站文字（後台「網站文字」）**：給客人看的固定文字都登記在 `shop-render.js` 的 `TEXT_FIELDS`（key、預設文字、後台分組）。
 HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文字；每小時更新會把根目錄 `index.html` 換成老闆的字，所以 main 上看到的可能是老闆改過的字），前台 `applyPageText` 和 `build-pages.mjs` 的 `fillPageText` 都會換成後台填的字；
@@ -99,18 +101,18 @@ HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文
 | 想改 | 動這裡 | 注意 |
 |---|---|---|
 | 網站上的固定文字（標題、按鈕、提示） | `shop-render.js` 的 `TEXT_FIELDS` 加一筆，HTML 加 `data-page-field` 或程式用 `textOf` | 不要把客人看的字直接寫死在程式裡，老闆要能在後台改 |
-| 顏色、字級、間距 | `index.html <style>`：直接改原本那條規則 | 不要在最後面再加一條蓋掉它 |
-| 手機版排版 | `<style>` 裡 `@media(max-width:760px)` 的區塊 | 手機／電腦的分界是 760／761px |
+| 顏色、字級、間距 | `site.css`：直接改原本那條規則 | 不要在最後面再加一條蓋掉它 |
+| 手機版排版 | `site.css` 裡 `@media(max-width:760px)` 的區塊 | 手機／電腦的分界是 760／761px |
 | 商品卡片、商品頁右邊那欄、尺寸區、價格格式 | `shop-render.js` | 改完 `p/` 要等每小時更新才會換 |
 | 首頁互動、收藏、搜尋、分類切換 | `site.js` 對應段落 | 新的 onclick 記得掛 window |
-| 篩選、最近看過、底部收藏列 | `site.js`「商品列表的體驗」段落；樣式在 `<style>`「視覺 3.0」 | 手機（760px 以下）、電腦擺的位置不同，兩種都要測（`_tools/tests/list-ux.mjs`） |
+| 篩選、最近看過、底部收藏列 | `site.js`「商品列表的體驗」段落；樣式在 `site.css`「視覺 3.0」 | 手機（760px 以下）、電腦擺的位置不同，兩種都要測（`_tools/tests/list-ux.mjs`） |
 | 尺寸示意圖 | `dim-figures.js`（`FIGURES` 加一筆） | 後台選單會自動多一項 |
 | 後台功能 | `admin/manage.js` 對應段落、`manage.html` | 不能寫正式 Firestore 來測 |
 | 產生頁面的內容（SEO、麵包屑） | `_tools/build-pages.mjs` | 用第 4 節的 id 找位置，不要比對整段 HTML |
 
 ## 6. 寫法規則
 
-- **樣式**：改原本的規則，不要用「後面再加一條覆蓋」的方式疊；真的要整批改版時，在 `<style>` 最後開一個有日期的段落並寫清楚蓋掉什麼，之後找時間併回去。用變數，不寫死顏色。字型只有 400／500／600（說明在 `index.html` 開頭的字型註解）。
+- **樣式**：改原本的規則，不要用「後面再加一條覆蓋」的方式疊；真的要整批改版時，在 `site.css` 最後開一個有日期的段落並寫清楚蓋掉什麼，之後找時間併回去。用變數，不寫死顏色。字型只有 400／500／600（說明在 `index.html` 開頭的字型註解）。
 - **程式**：沿用現在的寫法（不用框架、不用打包工具，原生 JS module）。新功能放進對應段落，段落開頭用一兩行中文寫「做什麼、為什麼」。
 - **刪東西**：拿掉功能時，它專用的 class、函式、import 要一起刪（先搜尋確定沒人用）。
 - **不要做的**：不要加 LINE 按鈕（見 `CLAUDE.md` 詢問方式）；不要在 `shop-render.js` 碰畫面；不要手改 `p/`、`c/`。
@@ -135,6 +137,6 @@ node _tools/tests/run.mjs front-smoke mobile-rail # 只跑幾個
 
 ## 8. 已知可以再改善的地方（還沒做）
 
-- `<style>` 還有一些「後段蓋掉前段」的覆蓋（設計系統 2.0、視覺 2.1／2.2）。要併回去時，一次只併一個段落，
+- `site.css` 還有一些「後段蓋掉前段」的覆蓋（設計系統 2.0、視覺 2.1／2.2）。要併回去時，一次只併一個段落，
   每次都用第 7 節的 ui-snapshot 比對，確定畫面沒變再做下一段。
 - `admin/manage.js` 約 3600 行，之後可以依段落拆成幾個檔案（照片、分類、設定…），拆法同 2026-11 把前台主程式抽成 `site.js`。

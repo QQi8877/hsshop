@@ -363,7 +363,7 @@ async function writeIfChanged(file,content){
    檔案只有十幾 KB，打開網頁時很快就下載完（見 index.html 開頭的字型說明）。
    多收幾個字沒關係；少收的字明體會自動改用完整字型補上，黑體會先用裝置內建的字顯示，下一次每小時更新就補進字單。 */
 const stripComments=src=>src.replace(/<!--[\s\S]*?-->/g,"").replace(/\/\*[\s\S]*?\*\//g,"").replace(/(^|[^:\\"'`])\/\/[^\n]*/g,"$1");
-// 用明體（--font-brand）的元素：跟 index.html 裡 `.nav-logo,.hero-title,.loading-breathe-text{font-family:var(--font-brand)}` 一致
+// 用明體（--font-brand）的元素：跟 site.css 裡 `.nav-logo,.hero-title,.loading-breathe-text{font-family:var(--font-brand)}` 一致
 const BRAND_CLASSES=["nav-logo","hero-title","loading-breathe-text"];
 function brandText(html){
   const out=[];
@@ -436,8 +436,9 @@ async function main(){
     meta:Object.fromEntries(META_FIELDS.filter(k=>k in meta.data).map(k=>[k,meta.data[k]])),
     products:rows.map(r=>r.data).sort((a,b)=>String(a.id).localeCompare(String(b.id)))};
   if(await writeIfChanged(path.join(OUT,"data","site.json"),JSON.stringify(sortKeys(siteData))+"\n"))changed++;
-  const [shopRender,siteJs]=await Promise.all(["shop-render.js","site.js"].map(f=>readFile(path.join(ROOT,f),"utf8")));
-  const layoutText=[stripComments(sourceHome),stripComments(shopRender),stripComments(siteJs),
+  // site.css：外觀設定裡 content:"…" 也會顯示字（例如「看看這件」），一起收進字單
+  const [shopRender,siteJs,siteCss]=await Promise.all(["shop-render.js","site.js","site.css"].map(f=>readFile(path.join(ROOT,f),"utf8")));
+  const layoutText=[stripComments(sourceHome),stripComments(shopRender),stripComments(siteJs),stripComments(siteCss),
     ...allStrings(Object.fromEntries(META_FIELDS.map(k=>[k,meta.data[k]])))];
   // 明體：店名、首頁大標的字＋後台改過的首頁大標。版型改了、找不到用明體的元素：保險起見照舊收版型＋商品名稱的字
   // （檔案大一點，但店名不會缺字）

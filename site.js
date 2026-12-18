@@ -1,6 +1,6 @@
 /* ═══ site.js：前台主程式（首頁、商品頁 p/*.html、分類頁 c/*.html 共用）═══════════════════
    原本整段寫在 index.html 裡，2026-11 抽出來：每個自動產生的頁面不用再各帶一份，瀏覽器可以快取，
-   改程式也只要讀這一個檔。樣式還是留在 index.html 的 <style>（第一次打開就要有，不能晚到）。
+   改程式也只要讀這一個檔。樣式在 site.css（2026-12 從 index.html 的 <style> 搬出來）。
    規則與「改哪裡」對照見 _docs/ARCHITECTURE.md。改了這個檔案，index.html 裡引用它的 ?v= 要加一。
    HTML 上的 onclick 只能呼叫掛在 window 上的函式：新增時加進下面 Object.assign(window,{...}) 那份清單。 */
 // 價格、尺寸、商品說明、商品頁右側那一欄的顯示規則跟後台、自動產生的商品頁共用同一份：shop-render.js
@@ -673,7 +673,7 @@ function renderListingTitle(){
   syncIntroMore();
 }
 /* ══ 商品列表的體驗（2026-11 A 版「清爽型錄」）════════════════════════════════
-   樣式在 index.html <style> 最後「視覺 3.0」那段。手機、電腦是同一套功能，只差擺的位置（RWD）：
+   樣式在 site.css 最後「視覺 3.0」那段。手機、電腦是同一套功能，只差擺的位置（RWD）：
    - 篩選（特色標籤＋排序）：電腦放在左邊分類清單下面，點了馬上換；手機是畫面下方中間的「篩選」鈕，
      點了從下面滑出面板（往下捲時先收起來、往上捲再出現，不一直擋住商品）。換分類就清掉。
    - 最近看過：分類標題下面一排小照片，只記在這台裝置（localStorage），點了就打開那件。
@@ -2049,7 +2049,7 @@ function openRoutedProduct(final){
   }
 })();
 
-/* ── siteFx：視覺 2.1 的互動（樣式在 index.html <style> 最後「視覺 2.1」那段）───────────
+/* ── siteFx：視覺 2.1 的互動（樣式在 site.css 最後「視覺 2.1」那段）───────────
    跟上面的主程式透過事件溝通（不讀主程式的變數）：hs:favcount（detail＝收藏件數）、hs:favpanel（detail＝收藏清單是否打開）、
    hs:landed（開頁回到原本位置做完了，見主程式 landOnce）；siteFx 送 hs:gridall（先把商品列表畫完）。
    「3.」整頁翻頁會看首頁幾個區塊的位置和顯示狀態（#hero、#homeB2、#categories、#buyInfo、#contact 和選單的字），

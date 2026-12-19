@@ -1698,7 +1698,7 @@ body:not(.cat-landing) #homeB2{position:relative}
 .b2-end{position:absolute;left:0;bottom:0;width:1px;height:1px;pointer-events:none;scroll-snap-align:end}
 #homeB2{
   --b2-blk:calc(var(--vh) - var(--nav-small));      /* 這一塊可用的高度 */
-  --b2-pad:clamp(14px,3.4vh,40px);                   /* 上、下留白（還會再加上 --b2-extra） */
+  --b2-pad:clamp(14px,3.4vh,40px);                   /* 上、下留白的基本值（實際上下空白見下面 --b2-top） */
   --b2-headm:clamp(10px,2.2vh,24px);
   --b2-head:calc(34px + var(--b2-headm));            /* 「本月選品」標題列＋下面的間距 */
   --b2-text:57px;                                    /* 照片框下面：間距 12＋名稱 23＋間距 3＋尺寸 19 */
@@ -1708,16 +1708,23 @@ body:not(.cat-landing) #homeB2{position:relative}
   --b2-tile:clamp(110px,calc(var(--b2-blk) * .22),190px);
   --b2-colw:calc((min(100vw - var(--b2-side),var(--b2-maxw)) - (var(--b2-cols) - 1) * var(--b2-gap)) / var(--b2-cols));
   --b2-fit:calc((var(--b2-blk) - 2 * var(--b2-pad) - var(--b2-head) - var(--b2-mid) - var(--b2-tile) - (var(--b2-rows) - 1) * var(--b2-gap)) / var(--b2-rows) - var(--b2-text) - var(--b2-price));
-  --b2-img:max(72px,min(var(--b2-colw),var(--b2-fit)));
-  --b2-extra:max(0px,calc((var(--b2-blk) - 2 * var(--b2-pad) - var(--b2-head) - var(--b2-mid) - var(--b2-tile) - var(--b2-rows) * (var(--b2-img) + var(--b2-text) + var(--b2-price)) - (var(--b2-rows) - 1) * var(--b2-gap)) / 2));
+  /* 上下空白（2026-12 老闆選的 A）：先照「正方形照片框」算出原本的上方空白 --b2-edge0，新的上下空白各取它的一半 --b2-half；
+     整塊還是剛好一個畫面，空出來的高度給選品照片框（框變直一點，最多高到寬的 1.3 倍，照片本身大小不變）。
+     很大的螢幕框拉到 1.3 倍還有剩，剩的平均放回上下（--b2-top 會比一半多一點）。 */
+  --b2-img0:max(72px,min(var(--b2-colw),var(--b2-fit)));
+  --b2-edge0:calc(var(--b2-pad) + max(0px,calc((var(--b2-blk) - 2 * var(--b2-pad) - var(--b2-head) - var(--b2-mid) - var(--b2-tile) - var(--b2-rows) * (var(--b2-img0) + var(--b2-text) + var(--b2-price)) - (var(--b2-rows) - 1) * var(--b2-gap)) / 2)));
+  --b2-half:calc(var(--b2-edge0) / 2);
+  --b2-fill:calc((var(--b2-blk) - 2 * var(--b2-half) - var(--b2-head) - var(--b2-mid) - var(--b2-tile) - (var(--b2-rows) - 1) * var(--b2-gap)) / var(--b2-rows) - var(--b2-text) - var(--b2-price));
+  --b2-img:max(72px,min(var(--b2-fill),var(--b2-colw) * 1.3));
+  --b2-top:max(var(--b2-half),calc((var(--b2-blk) - var(--b2-head) - var(--b2-mid) - var(--b2-tile) - var(--b2-rows) * (var(--b2-img) + var(--b2-text) + var(--b2-price)) - (var(--b2-rows) - 1) * var(--b2-gap)) / 2));
 }
 #homeB2:has(#picksGrid .price){--b2-price:24px}     /* 價格那一行（字 18px×行高 1.2＋間距 2px），寧可多留：多的會平均放上下 */
 #homeB2.b2-no-tiles{--b2-tile:0px;--b2-mid:0px}    /* 分類磚關掉：選品照片放大填滿 */
-#picks{padding-top:calc(var(--b2-pad) + var(--b2-extra))!important}
+#picks{padding-top:var(--b2-top)!important}
 #picks .sec-head{margin-bottom:var(--b2-headm)}
 #picks .p-card__media{aspect-ratio:auto;height:var(--b2-img)}
 #picks .p-card__title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#catTiles{padding-top:var(--b2-mid)!important;padding-bottom:calc(var(--b2-pad) + var(--b2-extra))!important}
+#catTiles{padding-top:var(--b2-mid)!important;padding-bottom:var(--b2-top)!important}
 #homeB2.b2-no-picks #catTiles{padding-top:var(--b2-pad)!important}
 #catTiles .cat-tile{height:var(--b2-tile);justify-content:center;padding:8px 10px;gap:clamp(4px,calc(var(--b2-tile) * .05),10px)}
 #catTiles .cat-tile__thumb{flex:none;width:clamp(40px,calc(var(--b2-tile) * .42),80px);height:clamp(40px,calc(var(--b2-tile) * .42),80px)}

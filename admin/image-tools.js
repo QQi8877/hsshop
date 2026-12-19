@@ -41,6 +41,8 @@ const PHOTO_TARGET_W=1200,PHOTO_TARGET_H=1200;
    跟這個已知底色的色差，色差夠大的範圍就是商品主體，再統一縮放成主體
    最長邊佔畫面固定比例，商品有大有小拍出來的照片看起來就會一致大小。 */
 const SUBJECT_BG_COLOR={r:255,g:250,b:243}; // #fffaf3
+// 照片的底色（畫布先塗這個顏色再畫照片）：透明背景的 PNG（去背照）畫成 JPG 時，透明的地方才會是網站的米白，不會變黑
+const PHOTO_BG="#fffaf3";
 const SUBJECT_TARGET_FRACTION=0.72; // 主體最長邊要佔畫面的比例，愈小代表四周留白愈多
 function detectSubjectBBox(img,MAX_DIM=300,bg=SUBJECT_BG_COLOR){ // MAX_DIM：分析用的縮圖大小；愈大愈準、愈慢；bg：照片的底色（預設網站底色）
   const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
@@ -143,7 +145,7 @@ async function uniformSubject(src){
     const canvas=document.createElement("canvas");
     canvas.width=W;canvas.height=H;
     const ctx=canvas.getContext("2d");
-    ctx.fillStyle="#fffaf3";
+    ctx.fillStyle=PHOTO_BG;
     ctx.fillRect(0,0,W,H);
     ctx.imageSmoothingQuality="high";
     if(recolor){
@@ -167,7 +169,7 @@ function resizeImageToUniform(src){
       canvas.width=PHOTO_TARGET_W;
       canvas.height=PHOTO_TARGET_H;
       const ctx=canvas.getContext("2d");
-      ctx.fillStyle="#fffaf3";
+      ctx.fillStyle=PHOTO_BG;
       ctx.fillRect(0,0,PHOTO_TARGET_W,PHOTO_TARGET_H);
       const scale=Math.min(PHOTO_TARGET_W/img.width,PHOTO_TARGET_H/img.height);
       const w=img.width*scale,h=img.height*scale;
@@ -188,7 +190,7 @@ function resizeToThumb(src){
       canvas.width=THUMB_W;
       canvas.height=THUMB_H;
       const ctx=canvas.getContext("2d");
-      ctx.fillStyle="#fffaf3";
+      ctx.fillStyle=PHOTO_BG;
       ctx.fillRect(0,0,THUMB_W,THUMB_H);
       const scale=Math.min(THUMB_W/img.width,THUMB_H/img.height);
       const w=img.width*scale,h=img.height*scale;
@@ -221,7 +223,10 @@ function capOriginalDataUrl(src,maxDim,quality){
       const canvas=document.createElement("canvas");
       canvas.width=w;
       canvas.height=h;
-      canvas.getContext("2d").drawImage(img,0,0,w,h);
+      const ctx=canvas.getContext("2d");
+      ctx.fillStyle=PHOTO_BG; // 透明背景的 PNG 存成 JPG：先塗米白，不然透明的地方會變黑
+      ctx.fillRect(0,0,w,h);
+      ctx.drawImage(img,0,0,w,h);
       return canvas.toDataURL("image/jpeg",quality);
     }catch(e){
       return src;
@@ -237,7 +242,7 @@ function resizeSquareImage(src,size,quality){
       canvas.width=size;
       canvas.height=size;
       const ctx=canvas.getContext("2d");
-      ctx.fillStyle="#fffaf3";
+      ctx.fillStyle=PHOTO_BG;
       ctx.fillRect(0,0,size,size);
       const scale=Math.min(size/img.width,size/img.height);
       const w=img.width*scale,h=img.height*scale;
@@ -269,4 +274,4 @@ function normalizePhotoUrl(url){
   return url;
 }
 
-export{uniformSubject,uploadToCloudinary,loadImage,PHOTO_TARGET_W,PHOTO_TARGET_H,SUBJECT_TARGET_FRACTION,detectSubjectBBox,resizeImageToUniform,resizeToThumb,isUrl,thumbFor,capOriginalDataUrl,resizeSquareImage,convertGdriveUrl,normalizePhotoUrl};
+export{uniformSubject,uploadToCloudinary,loadImage,PHOTO_BG,PHOTO_TARGET_W,PHOTO_TARGET_H,SUBJECT_TARGET_FRACTION,detectSubjectBBox,resizeImageToUniform,resizeToThumb,isUrl,thumbFor,capOriginalDataUrl,resizeSquareImage,convertGdriveUrl,normalizePhotoUrl};

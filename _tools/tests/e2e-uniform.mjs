@@ -80,7 +80,7 @@ ok(JSON.stringify(store.get(`sitedata/hsshop-10bd9/products/${one.id}/gallery/fu
 ok(await pg.locator("#uniformUndoBox").isHidden(),"undo cleared");
 // ChatGPT 修好的去背照：純白、淺灰（帶淡淡影子）、透明底都要統一成網站的米白、72%；深灰底、一般照片不動；商品顏色不變
 const cases=await pg.evaluate(async()=>{
-  const {uniformSubject}=await import("/admin/image-tools.js?v=3");
+  const {uniformSubject}=await import("/admin/image-tools.js?v=4");
   const make=(bg,{shadow=false,noise=false}={})=>{const c=document.createElement("canvas");c.width=c.height=1000;const x=c.getContext("2d");
     if(bg){x.fillStyle=bg;x.fillRect(0,0,1000,1000)}
     if(noise){const g=x.createLinearGradient(0,0,1000,1000);g.addColorStop(0,"#d9c6a5");g.addColorStop(1,"#6b5a45");x.fillStyle=g;x.fillRect(0,0,1000,1000)}

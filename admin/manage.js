@@ -16,7 +16,7 @@ import{DIM_FIGURES,dimFigureSvg,figureDimsOf,autoDimFigureKey,hasSeatHeight}from
 // 商品說明的過濾、「前台順序」的排法跟前台用同一份規則（改了 shop-render.js 要把 ?v= 加一）
 import{catalogOrderCompare,productPageTitle,productSearchDesc,TEXT_FIELDS,categoryIntro,isListedProduct}from"../shop-render.js?v=22";
 import{escapeHTML}from"./util.js?v=1";
-import{uniformSubject,uploadToCloudinary,loadImage,PHOTO_TARGET_W,PHOTO_TARGET_H,SUBJECT_TARGET_FRACTION,detectSubjectBBox,resizeImageToUniform,resizeToThumb,isUrl,thumbFor,capOriginalDataUrl,resizeSquareImage,convertGdriveUrl,normalizePhotoUrl}from"./image-tools.js?v=3";
+import{uniformSubject,uploadToCloudinary,loadImage,PHOTO_BG,PHOTO_TARGET_W,PHOTO_TARGET_H,SUBJECT_TARGET_FRACTION,detectSubjectBBox,resizeImageToUniform,resizeToThumb,isUrl,thumbFor,capOriginalDataUrl,resizeSquareImage,convertGdriveUrl,normalizePhotoUrl}from"./image-tools.js?v=4";
 import{rteInit,richTextIsEmpty,sanitizeRichText}from"./rich-text.js?v=16";
 import{CSV_HEADERS,csvEscapeCell,parseCSV}from"./csv.js?v=1";
 
@@ -1819,7 +1819,7 @@ function updateCropTransform(){
   img.style.transform=`translate(${cropState.centerX-cropState.iw/2}px,${cropState.centerY-cropState.ih/2}px) rotate(${cropState.rotation}deg) scale(${cropState.scale})`;
 }
 // 圖片旋轉後，四個角落會凸出方框之外，要放大到「旋轉後的外接框」剛好蓋住整個
-// 視窗才不會露出黑底——這裡算的就是「目前這個旋轉角度下，最少要放大多少倍」。
+// 視窗才不會露出底色——這裡算的就是「目前這個旋轉角度下，最少要放大多少倍」。
 function minScaleForRotation(rotationDeg){
   const rad=rotationDeg*Math.PI/180;
   const cos=Math.abs(Math.cos(rad)),sin=Math.abs(Math.sin(rad));
@@ -1870,7 +1870,7 @@ function clampCropCenter(){
     if(!cropState)return;
     cropState.rotation=Number(e.target.value);
     // 換了角度之後，「最小要放大多少倍才蓋得住畫面」也會跟著變，
-    // 目前的縮放倍數如果已經不夠蓋住畫面了，要自動補上去，不然角落會露出黑底。
+    // 目前的縮放倍數如果已經不夠蓋住畫面了，要自動補上去，不然角落會露出底色。
     const newMinScale=minScaleForRotation(cropState.rotation);
     if(cropState.scale<newMinScale)cropState.scale=newMinScale;
     clampCropCenter();
@@ -1907,6 +1907,9 @@ window.applyCrop=async function(){
   const outScale=PHOTO_TARGET_W/cropState.vw; // 視窗像素 → 輸出像素 的比例（視窗跟輸出圖是同一個 1:1 正方形長寬比，可以直接套用同一個比例）
   let dataUrl;
   try{
+    // 先塗網站的照片底色：透明背景的 PNG（去背照）存成 JPG 時，透明的地方才會是米白、不會變黑（2026-12 老闆反映）
+    ctx.fillStyle=PHOTO_BG;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
     ctx.translate(cropState.centerX*outScale,cropState.centerY*outScale);
     ctx.rotate(cropState.rotation*Math.PI/180);
     ctx.scale(cropState.scale*outScale,cropState.scale*outScale);

@@ -790,7 +790,7 @@ body.quickcat-mode .quickcat-bar{display:flex}
   aspect-ratio:1/1;
   overflow:hidden;
   border-radius:10px;
-  background:#1a1917;
+  background:#fffaf3; /* 跟套用後照片的底色一樣（image-tools.js 的 PHOTO_BG）：透明背景的去背照預覽就是最後的樣子，不會看起來黑黑的 */
   cursor:grab;
   touch-action:none;
   user-select:none;

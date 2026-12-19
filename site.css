@@ -526,9 +526,17 @@ img.img-fade:not(.is-loaded){opacity:0}
   /* 桌面版排成兩欄：左邊分類選單從最上面（跟標題同一高度）開始，右邊依序是標題、篩選標籤、商品格，
      左上角不會空一塊。.cat-toolbar／.cat-layout 是手機版用的外框，這裡用 display:contents 拆開，
      讓選單、標題列、商品格直接排進 #categories 這個兩欄的格子裡。
-     間距：上方 19px、篩選標籤到商品 9+11px、選單左邊 19px、選單到商品 17px */
-  :root{--cat-sidebar-w:165px;--cat-gap:17px}
-  #categories{display:grid;grid-template-columns:var(--cat-sidebar-w) minmax(0,1fr);column-gap:var(--cat-gap);align-items:start;padding:19px 38px 20px 19px;border-top:1px solid var(--line)}
+     間距：上方 19px、篩選標籤到商品 9+11px。
+     左邊分類欄整欄鋪木色、右邊一條細線跟商品隔開（2026-12 老闆選的 C，木色比手機左欄深，跟商品照片的暖灰框分得開）：
+     分類按鈕在木色裡左右各留 19px（--cat-pad-x，置中）；細線到商品卡片＝商品卡片到畫面右邊＝38px（--cat-pad-r，
+     老闆要求左右一樣寬；右邊這 38px 也是右側小圓點 .fx-dots 的位置，不要縮）。木色畫在 #categories 的底上，跟整個列表一樣長，
+     最後 160px 往下淡掉（跟手機左欄一樣），列表捲完直接接到購買須知，不會像切開的兩塊（2026-12 老闆反映過區分感太明顯）。 */
+  :root{--cat-sidebar-w:165px;--cat-pad-x:19px;--cat-pad-r:38px;--cat-gap:calc(var(--cat-pad-x) + 1px + var(--cat-pad-r));
+    --rail-wood:#e3d5bf;--rail-line:rgba(133,117,96,.35)}
+  #categories{display:grid;grid-template-columns:var(--cat-sidebar-w) minmax(0,1fr);column-gap:var(--cat-gap);align-items:start;padding:19px var(--cat-pad-r) 20px var(--cat-pad-x);border-top:1px solid var(--line);
+    --rail-edge:calc(var(--cat-pad-x) * 2 + var(--cat-sidebar-w));
+    background:linear-gradient(180deg,transparent calc(100% - 160px),var(--bg)),
+      linear-gradient(90deg,var(--rail-wood) var(--rail-edge),var(--rail-line) var(--rail-edge),var(--rail-line) calc(var(--rail-edge) + 1px),transparent calc(var(--rail-edge) + 1px))}
   .cat-toolbar{grid-column:2;grid-row:1;padding:0;border-top:0}
   .cat-layout{display:contents}
   .cat-sidebar{grid-column:1;grid-row:1/span 2}
@@ -560,8 +568,8 @@ img.img-fade:not(.is-loaded){opacity:0}
     text-align:left;
     cursor:pointer;
   }
-  .cat-side-btn .mono{font-family:var(--font-mono);font-size:11px;color:var(--soft)}
-  .cat-side-btn:hover{background:var(--surface-hover);color:var(--tan-dark)}
+  .cat-side-btn .mono{font-family:var(--font-mono);font-size:11px;color:var(--text-secondary)} /* 木色底上用深一階的字，小數字才看得清楚 */
+  .cat-side-btn:hover{background:rgba(255,253,249,.6);color:var(--tan-dark)}
   .cat-side-btn.active{background:var(--charcoal);color:var(--white);font-weight:600}
   .cat-side-btn.active .mono{color:var(--white);opacity:.85}
   .cat-subs{display:flex;flex-direction:column;gap:1px;margin:2px 0 10px;padding-left:14px;border-left:2px solid var(--tan)}
@@ -580,7 +588,7 @@ img.img-fade:not(.is-loaded){opacity:0}
     text-align:left;
     cursor:pointer;
   }
-  .cat-sub-btn .mono{font-family:var(--font-mono);font-size:10.5px;color:var(--soft)}
+  .cat-sub-btn .mono{font-family:var(--font-mono);font-size:10.5px;color:var(--text-secondary)}
   .cat-sub-btn:hover{color:var(--tan-dark)}
   .cat-sub-btn.active{color:var(--sage);font-weight:600}
 }
@@ -1565,7 +1573,7 @@ button.cat-tile{font:inherit;width:100%}
 .side-filter,.filter-fab,.lb-dock{display:none}
 @media(min-width:761px){
   /* 電腦：篩選放在左邊分類清單下面，點了馬上換 */
-  .side-filter{display:block;margin:18px 0 6px;padding:16px 4px 0 14px;border-top:1px solid var(--line)}
+  .side-filter{display:block;margin:18px 0 6px;padding:16px 4px 0 14px;border-top:1px solid var(--rail-line)} /* 在左邊木色欄裡，線跟欄邊的細線同色 */
   .side-filter-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:15px;font-weight:600;letter-spacing:.04em;color:var(--text)}
   .filter-clear-link{padding:2px 0;border:0;background:none;color:var(--brand-text);font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
   .side-filter .filter-chip{min-height:32px;padding:0 11px;font-size:13px}

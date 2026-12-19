@@ -84,7 +84,7 @@
 | `admin/*.js`、`manage.css` | 引用它的那一行（`manage.html` 或 `admin/manage.js`） |
 
 一個檔案的 import 網址變了，它自己的內容也算改了，要再往上加一層（例如 `shop-render.js` 改版號 → `admin/rich-text.js` 內容變了 → `admin/manage.js` 裡 `rich-text.js?v=` 也要加）。
-目前版本：site.css 1、site 14、shop-render 22、dim-figures 4、manage.js 19、rich-text 16、image-tools 3、manage.css 6、csv 1、util 1。
+目前版本：site.css 2、site 14、shop-render 22、dim-figures 4、manage.js 19、rich-text 16、image-tools 3、manage.css 6、csv 1、util 1。
 
 **(5) 網站文字（後台「網站文字」）**：給客人看的固定文字都登記在 `shop-render.js` 的 `TEXT_FIELDS`（key、預設文字、後台分組）。
 HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文字；每小時更新會把根目錄 `index.html` 換成老闆的字，所以 main 上看到的可能是老闆改過的字），前台 `applyPageText` 和 `build-pages.mjs` 的 `fillPageText` 都會換成後台填的字；
@@ -93,7 +93,7 @@ HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文
 
 **(6) 每小時更新的觸發**：`.github/workflows/build-pages.yml` 的 `paths`。新增一個「產生頁面會用到」的檔案要加進去。
 
-**(7) 商品格的欄數 ↔ 照片大小**：`index.html`「視覺 3.0」的 `--grid-cols` 斷點（手機 2 欄；電腦 761／1100／1500／1900px 起 3～6 欄）
+**(7) 商品格的欄數 ↔ 照片大小**：`site.css`「視覺 3.0」的 `--grid-cols` 斷點（手機 2 欄；電腦 761／1100／1500／1900px 起 3～6 欄）
 跟 `shop-render.js` 的 `GRID_IMG_SIZES` 是一組：欄數改了沒跟著改，照片會抓太小（糊）或太大（慢）。
 
 ## 5. 常見修改要動哪裡

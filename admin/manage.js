@@ -14,10 +14,10 @@ import{getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged}from"https:
 // 尺寸示意圖跟前台共用同一份（改了那個檔案要把 ?v= 加一，見檔案開頭說明）
 import{DIM_FIGURES,dimFigureSvg,figureDimsOf,autoDimFigureKey,hasSeatHeight}from"../dim-figures.js?v=4";
 // 商品說明的過濾、「前台順序」的排法跟前台用同一份規則（改了 shop-render.js 要把 ?v= 加一）
-import{catalogOrderCompare,productPageTitle,productSearchDesc,TEXT_FIELDS,categoryIntro,isListedProduct}from"../shop-render.js?v=22";
+import{catalogOrderCompare,productPageTitle,productSearchDesc,TEXT_FIELDS,categoryIntro,isListedProduct}from"../shop-render.js?v=23";
 import{escapeHTML}from"./util.js?v=1";
 import{uniformSubject,uploadToCloudinary,loadImage,PHOTO_BG,PHOTO_TARGET_W,PHOTO_TARGET_H,SUBJECT_TARGET_FRACTION,detectSubjectBBox,resizeImageToUniform,resizeToThumb,isUrl,thumbFor,capOriginalDataUrl,resizeSquareImage,convertGdriveUrl,normalizePhotoUrl}from"./image-tools.js?v=4";
-import{rteInit,richTextIsEmpty,sanitizeRichText}from"./rich-text.js?v=16";
+import{rteInit,richTextIsEmpty,sanitizeRichText}from"./rich-text.js?v=17";
 import{CSV_HEADERS,csvEscapeCell,parseCSV}from"./csv.js?v=1";
 
 const firebaseConfig={
@@ -1444,6 +1444,7 @@ let workingPhotos=[];
 // 套用裁切／縮放時只改 workingPhotos，這個陣列維持原樣，之後才有辦法回去重新調整。
 let workingPhotosOriginal=[];
 let workingSpecs=[];
+let workingVariants=[];  // 規格：[{name,width,depth,height,price}]（前台先選規格，尺寸、價格跟著換；見 shop-render.js「規格」）
 let workingOptions=[];   // 顏色／款式：[{name,color,photo}]，編輯時 photo 是第幾格照片（從 0 開始，跟格子上的號碼一致），存檔時換成第幾張；null＝不換照片
 let productModalToken=0; // 開窗後非同步讀照片期間又開了別的商品時，舊的讀取結果不要蓋掉畫面
 let productFormBaseline=null; // 開窗時表單的內容，用來判斷有沒有還沒儲存的修改
@@ -1592,6 +1593,10 @@ function buildAiDescPrompt(){
     return bits.length?`${String(sp.part||"").trim()||"規格"}：${bits.join("、")}`:"";
   }).filter(Boolean);
   const options=workingOptions.map(o=>o.name.trim()).filter(Boolean);
+  const variants=variantNamed().map(v=>{
+    const bits=[["寬",v.width],["深",v.depth],["高",v.height]].filter(([,x])=>isSizeValue(x)).map(([k,x])=>`${k} ${String(x).trim()}`);
+    return `${v.name.trim()}${bits.length?`（${bits.join("、")} cm）`:""}`;
+  });
   const tags=getCheckedBadges().filter(k=>!AI_PROMPT_SKIP_TAGS.includes(k)).map(k=>tagDefs.find(d=>d.key===k)?.label).filter(Boolean);
   const current=richTextIsEmpty(document.getElementById("pDesc").innerHTML)?"":document.getElementById("pDesc").innerText.trim();
   const facts=[
@@ -1599,7 +1604,8 @@ function buildAiDescPrompt(){
     cat&&`分類：${cat}`,
     dims&&`尺寸：${dims} cm`,
     specs.length&&`其他尺寸：${specs.join("；")}`,
-    options.length&&`顏色／款式：${options.join("、")}`,
+    variants.length&&`規格：${variants.join("；")}`,
+    options.length&&`顏色：${options.join("、")}`,
     tags.length&&`特色：${tags.join("、")}`,
   ].filter(Boolean);
   return [
@@ -2050,6 +2056,58 @@ function scheduleFigureRefresh(){
   requestAnimationFrame(()=>{figureRefreshQueued=false;renderFigurePicker()});
 }
 
+/* ── 規格編輯（同一件商品好幾種尺寸）───────────────────────────────
+   每個規格：名稱、寬、深、高、價格（選填，沒填用商品的價格）。有規格時，上面的寬深高自動填最小的規格、不能改
+   （商品列表排序、篩選、後台表格都看那三格），前台商品頁則照客人選的規格顯示。 */
+const variantNamed=()=>workingVariants.filter(v=>String(v.name||"").trim());
+function smallestVariant(list){
+  let best=list[0],bestVol=Infinity;
+  for(const v of list){
+    const n=[v.width,v.depth,v.height].map(x=>parseFloat(String(x??"")));
+    const vol=n.reduce((a,b)=>a*(Number.isFinite(b)&&b>0?b:1),1);
+    if(n.some(x=>Number.isFinite(x)&&x>0)&&vol<bestVol){bestVol=vol;best=v}
+  }
+  return best;
+}
+function syncDimsFromVariants(){
+  const named=variantNamed(),lock=named.length>0;
+  const small=lock?smallestVariant(named):null;
+  [["pWidth","width"],["pDepth","depth"],["pHeight","height"]].forEach(([id,k])=>{
+    const el=document.getElementById(id);
+    if(lock)el.value=String(small[k]??"").trim();
+    el.readOnly=lock;
+    el.title=lock?"有填規格時，這裡自動用最小的規格；要改請改下面的規格":"";
+  });
+}
+function renderVariantEditor(){
+  const editor=document.getElementById("variantEditor");
+  if(!editor)return;
+  editor.innerHTML=workingVariants.map((v,i)=>`<div class="variant-row" data-i="${i}">
+    <input type="text" data-k="name" value="${escapeHTML(v.name||"")}" placeholder="規格名稱，例：寬 60 cm" aria-label="規格名稱">
+    <input type="text" data-k="width" value="${escapeHTML(v.width||"")}" placeholder="寬" aria-label="寬（cm）" inputmode="decimal">
+    <input type="text" data-k="depth" value="${escapeHTML(v.depth||"")}" placeholder="深" aria-label="深（cm）" inputmode="decimal">
+    <input type="text" data-k="height" value="${escapeHTML(v.height||"")}" placeholder="高" aria-label="高（cm）" inputmode="decimal">
+    <input type="text" data-k="price" value="${escapeHTML(v.price||"")}" placeholder="價格（選填）" aria-label="這個規格的價格（選填）">
+    <button type="button" class="spec-del-btn" aria-label="刪除這個規格">×</button>
+  </div>`).join("");
+  editor.querySelectorAll(".variant-row").forEach(row=>{
+    const v=workingVariants[Number(row.dataset.i)];
+    row.querySelectorAll("input").forEach(inp=>inp.addEventListener("input",()=>{v[inp.dataset.k]=inp.value;syncDimsFromVariants()}));
+    row.querySelector("button").addEventListener("click",()=>{workingVariants.splice(Number(row.dataset.i),1);renderVariantEditor()});
+  });
+  syncDimsFromVariants();
+}
+window.addVariantRow=function(){
+  // 第一次新增規格：把目前填的寬深高帶進第一個規格，不用重打
+  if(!workingVariants.length){
+    const val=id=>document.getElementById(id).value.trim();
+    if(val("pWidth")||val("pDepth")||val("pHeight"))workingVariants.push({name:"",width:val("pWidth"),depth:val("pDepth"),height:val("pHeight"),price:""});
+  }
+  workingVariants.push({name:"",width:"",depth:"",height:"",price:""});
+  renderVariantEditor();
+  document.querySelector("#variantEditor .variant-row:first-child input")?.focus();
+};
+
 /* ── 顏色／款式編輯 ─────────────────────────────────────────── */
 function renderOptionEditor(){
   const editor=document.getElementById("optionEditor");
@@ -2057,9 +2115,9 @@ function renderOptionEditor(){
   const filledSlots=workingPhotos.map((photo,k)=>photo?k:-1).filter(k=>k>=0);
   editor.innerHTML=workingOptions.map((o,i)=>`<div class="option-row" data-i="${i}">
     <input type="color" value="${/^#[0-9a-f]{6}$/i.test(o.color||"")?o.color:"#d8cbb8"}" title="顏色" aria-label="顏色">
-    <input type="text" value="${escapeHTML(o.name||"")}" placeholder="名稱，例：白橡、梧桐木紋" aria-label="顏色／款式名稱">
+    <input type="text" value="${escapeHTML(o.name||"")}" placeholder="名稱，例：白橡、梧桐木紋" aria-label="顏色名稱">
     <select aria-label="點了換成哪張照片"><option value="">不換照片</option>${filledSlots.map(k=>`<option value="${k}"${o.photo===k?" selected":""}>換成照片 ${k+1}</option>`).join("")}</select>
-    <button type="button" class="spec-del-btn" aria-label="刪除這個顏色／款式">×</button>
+    <button type="button" class="spec-del-btn" aria-label="刪除這個顏色">×</button>
   </div>`).join("");
   editor.querySelectorAll(".option-row").forEach(row=>{
     const i=Number(row.dataset.i),o=workingOptions[i];
@@ -2142,7 +2200,7 @@ function productFormState(){
   const val=id=>document.getElementById(id).value;
   return JSON.stringify([val("pMainCat"),val("pSubCat"),val("pName"),val("pPrice"),val("pSalePrice"),val("pSaleEnd"),val("pLeadTime"),
     getCheckedBadges(),val("pWidth"),val("pDepth"),val("pHeight"),workingSpecs.filter(sp=>sp.part||sp.w||sp.d||sp.h),
-    workingDimFigure,document.getElementById("pDesc").innerHTML,workingPhotos,workingOptions,val("pSeoDesc")]);
+    workingDimFigure,document.getElementById("pDesc").innerHTML,workingPhotos,workingOptions,val("pSeoDesc"),workingVariants.filter(v=>v.name||v.width||v.depth||v.height||v.price)]);
 }
 function productFormDirty(){return productFormBaseline!==null&&productFormState()!==productFormBaseline}
 window.requestCloseProductModal=function(){
@@ -2437,6 +2495,7 @@ window.openProductModal=async function(id,{copy=false}={}){
   workingPhotosOriginal=new Array(MAX_PHOTOS).fill("");
   workingSpecs=[];
   workingOptions=[];
+  workingVariants=[];
   const source=id?products.find(p=>p.id===id):null;
   document.getElementById("productModalTitle").textContent=copy?`新增商品（複製自「${source?.name||""}」）`:id?"編輯商品":"新增商品";
   const viewLink=document.getElementById("productViewLink");
@@ -2459,6 +2518,7 @@ window.openProductModal=async function(id,{copy=false}={}){
     document.getElementById("pLeadTime").value=product.leadTime||"";
     // 複製出來的新商品不帶搜尋說明：兩頁一模一樣的說明，Google 容易當成重複內容
     document.getElementById("pSeoDesc").value=copy?"":product.seoDesc||"";
+    workingVariants=(Array.isArray(product.variants)?product.variants:[]).map(v=>({name:v.name||"",width:String(v.width??""),depth:String(v.depth??""),height:String(v.height??""),price:String(v.price??"")}));
     workingOptions=(product.options||[]).map(o=>({name:o.name||"",color:o.color||"#d8cbb8",photo:Number.isInteger(o.photo)?o.photo:null}));
     // 「進階設定」平常收起來；這件商品有填交期、款式或搜尋說明就打開，免得看不到已經填的內容
     document.getElementById("advFields").open=!!(product.leadTime||workingOptions.length||(!copy&&product.seoDesc));
@@ -2510,6 +2570,7 @@ window.openProductModal=async function(id,{copy=false}={}){
     figurePickerOpen=false;
   }
   renderSpecEditor();
+  renderVariantEditor();
   renderPhotoSlots();
   document.getElementById("pSeoId").textContent=id&&!copy?id:"商品編號";
   renderSeoPreview();
@@ -2569,6 +2630,8 @@ window.saveProduct=async function({next=false}={}){
   if(slotsUploading.size){toast("還有照片正在上傳中，請稍候幾秒再儲存");return}
   const name=document.getElementById("pName").value.trim();
   if(!name){toast("請填寫商品名稱");return}
+  syncDimsFromVariants(); // 有規格時，寬深高＝最小的規格
+  const variants=variantNamed().map(v=>({name:v.name.trim(),width:String(v.width||"").trim(),depth:String(v.depth||"").trim(),height:String(v.height||"").trim(),price:priceForSave(v.price||"")}));
   const dimensions={
     width:document.getElementById("pWidth").value.trim(),
     depth:document.getElementById("pDepth").value.trim(),
@@ -2595,6 +2658,7 @@ window.saveProduct=async function({next=false}={}){
     salePrice:priceForSave(document.getElementById("pSalePrice").value),
     saleEnd:document.getElementById("pSaleEnd").value,
     leadTime:document.getElementById("pLeadTime").value.trim(),
+    variants,
     options:workingOptions.filter(o=>o.name.trim()).map(o=>({
       name:o.name.trim(),
       color:/^#[0-9a-f]{6}$/i.test(o.color)?o.color:"#d8cbb8",

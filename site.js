@@ -6,7 +6,7 @@
 // 價格、尺寸、商品說明、商品頁右側那一欄的顯示規則跟後台、自動產生的商品頁共用同一份：shop-render.js
 // （尺寸示意圖在它 import 的 dim-figures.js；改了這兩個檔案要把 ?v= 加一，見檔案開頭說明）。
 // 網址用 / 開頭：每件商品的網頁在 /p/ 底下，相對路徑會找錯地方。
-import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,priceDigits,priceHtml,productDescText,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,GRID_IMG_SIZES}from"/shop-render.js?v=22";
+import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,priceHtml,productDescText,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,GRID_IMG_SIZES}from"/shop-render.js?v=23";
 
 const firebaseConfig={
   apiKey:"AIzaSyBssTXYLERqDDcuW62MkGxdydPR_hfMBrw",
@@ -497,7 +497,8 @@ function renderProducts(animate=true){
     list=list.filter(p=>{
       const cat=`${getMainName(p.mainCat)} ${getSubName(p.mainCat,p.subCat)}`.toLowerCase();
       const descText=productDescText(p).toLowerCase();
-      return (p.name||"").toLowerCase().includes(q)||descText.includes(q)||cat.includes(q);
+      const vars=productVariants(p).map(v=>v.name).join(" ").toLowerCase(); // 規格名稱（例如「寬 60 cm」）也搜得到
+      return (p.name||"").toLowerCase().includes(q)||descText.includes(q)||cat.includes(q)||vars.includes(q);
     });
   }else if(state.activeMain!=="全部"){
     list=list.filter(p=>p.mainCat===state.activeMain);
@@ -612,11 +613,11 @@ function renderProducts(animate=true){
     card.appendChild(wrap);
     const info=document.createElement("div");
     info.className="product-info";
-    const price=priceHtml(product);
+    const price=cardPriceHtml(product,undefined,state.pageText);
     info.innerHTML=`
       <div class="product-name"><a href="${escapeHTML(productPath(product.id))}">${escapeHTML(product.name)}</a></div>
       <div class="product-meta-row">
-        <span class="product-size">${escapeHTML(getSizeShort(product))}</span>
+        <span class="product-size">${escapeHTML(getSizeShort(product,state.pageText))}</span>
       </div>
       ${price?`<span class="product-price">${price}</span>`:""}
     `;
@@ -987,12 +988,12 @@ function renderPicks(){
     card.className="p-card reveal";
     card.dataset.pid=product.id;
     card.style.transitionDelay=(idx*70)+"ms";
-    const price=priceHtml(product);
+    const price=cardPriceHtml(product,undefined,state.pageText);
     card.innerHTML=`
       <div class="p-card__media"></div>
       <div class="p-card__title"><a href="${escapeHTML(productPath(product.id))}">${escapeHTML(product.name)}</a></div>
       <div class="p-card__foot">
-        <span class="mono">${escapeHTML(getSizeShort(product))}</span>
+        <span class="mono">${escapeHTML(getSizeShort(product,state.pageText))}</span>
         ${price?`<span class="price">${price}</span>`:""}
       </div>
       <button class="p-card__fav${isFavorite(product.id)?" active":""}" type="button" data-fav-id="${escapeHTML(product.id)}" aria-label="加入收藏">
@@ -1280,11 +1281,26 @@ function toggleFavoritesPanel(force,{history:useHistory=true}={}){
   else if(canStepBack()&&history.state.fav&&!history.state.product)history.back();
   else replaceView(location.href);
 }
+// 收藏清單裡的每件商品：有記下選的規格就換成那個規格的尺寸和價格；_choice 是「寬 60 cm／白橡色」這樣的說明
 function favoriteProductsWithMeta(){
   return state.favorites.map(f=>{
     const product=state.products.find(p=>p.id===f.id);
-    return product&&product.status==="active"?{...product,_qty:f.qty||1,_note:f.note||""}:null;
+    if(!product||product.status!=="active")return null;
+    const vi=productVariants(product).findIndex(v=>v.name===f.spec);
+    const shown=vi>=0?productWithVariant(product,vi):productVariants(product).length?productWithVariant(product,0):product;
+    const color=productOptions(product).some(o=>o.name===f.color)?f.color:"";
+    const choice=[vi>=0?f.spec:productVariants(product)[0]?.name,color].filter(Boolean).join("／");
+    return {...shown,_qty:f.qty||1,_note:f.note||"",_choice:choice};
   }).filter(Boolean);
+}
+// 商品頁上收藏（或已收藏時換了規格、顏色）：把目前選的記到收藏清單
+function rememberLbChoice(){
+  const fav=lbProduct&&getFavorite(lbProduct.id);
+  if(!fav)return;
+  fav.spec=productVariants(lbProduct)[lbVariant]?.name||"";
+  fav.color=productOptions(lbProduct)[lbOption]?.name||"";
+  saveFavoritesLocal();
+  renderFavorites();
 }
 function renderFavorites(){
   const list=document.getElementById("favoritesList");
@@ -1319,6 +1335,7 @@ function renderFavorites(){
       <img src="${escapeHTML(photo)}" alt="">
       <div>
         <div class="favorite-item-name">${escapeHTML(product.name)}</div>
+        ${product._choice?`<div class="favorite-item-choice">${escapeHTML(product._choice)}</div>`:""}
         <div class="favorite-item-meta">${escapeHTML(getSizeSummary(product))} ・ ${escapeHTML(product.sku||product.id)}</div>
         <div class="favorite-item-row">
           <div class="favorite-item-qty">
@@ -1391,7 +1408,8 @@ window.addEventListener("popstate",event=>{
   if(!!s.fav!==isFavoritesOpen())toggleFavoritesPanel(!!s.fav,{history:false});
 });
 let lbImages=[],lbCurrent=0,lbScale=1,lbProduct=null,lastFocusedElement=null;
-let lbOption=-1; // 商品頁目前選的顏色／款式（-1＝沒選）
+let lbOption=-1; // 商品頁目前選的顏色（-1＝沒選）
+let lbVariant=0; // 商品頁目前選的規格（有規格的商品一打開先選第一個）
 let lbTouchStartX=0,lbTouchStartY=0;
 // ── 點商品卡片時照片從卡片飛進燈箱 ─────────────────────────────
 // 只有動畫期間會用一張照片複本（.lb-fly）代替燈箱照片；照片落定之後就是原本的
@@ -1503,7 +1521,14 @@ function openProductDetail(id,sourceWrap,{history:mode="auto"}={}){
   const flipPrep=prepareLbFlip(sourceWrap);
   lbFlipSource=flipPrep?sourceWrap:null;
   const isProductSwitch=lbProduct!==product;
-  lbOption=-1; // 每次打開都從「還沒選款式」開始，跟照片從第 1 張開始一致
+  lbOption=-1; // 每次打開都從「還沒選顏色」開始，跟照片從第 1 張開始一致
+  lbVariant=0; // 規格先選第一個，尺寸馬上看得到
+  // 已經收藏過、而且記著選了哪個規格／顏色：打開時照收藏的選好
+  const favChoice=getFavorite(product.id);
+  if(favChoice){
+    const vi=productVariants(product).findIndex(v=>v.name===favChoice.spec);if(vi>=0)lbVariant=vi;
+    const oi=productOptions(product).findIndex(o=>o.name===favChoice.color);if(oi>=0)lbOption=oi;
+  }
   lbProduct=product;
   // 跟商品列表卡片用同一個寬度（600），瀏覽器多半已經有快取，一開燈箱就能立刻
   // 顯示正確的照片，不用等網路重新抓一張沒快取過的大圖（原本預設 1600 寬）。
@@ -1623,11 +1648,13 @@ function toggleLbFavorite(){
   if(!lbProduct)return;
   // 燈箱蓋住了導覽列，不飛愛心；按鈕的字會換成「已收藏・看收藏清單」，再加上收藏提示
   toggleFavorite(lbProduct.id);
+  rememberLbChoice(); // 記下選的規格、顏色（移除收藏時找不到就不做）
   updateLbFavoriteBtn();
 }
 /* 商品頁右側那一欄（尺寸區塊、款式、說明、LINE 詢問）的內容在 shop-render.js，
    自動產生的商品靜態頁也用同一份，兩邊畫出來一樣。 */
-// 顏色／款式（後台填的 options）：點了會換到那個款式指定的照片，用 LINE 詢問時也會帶上選的款式
+// 規格（後台填的 variants）：點了尺寸跟著換；顏色（後台填的 options）：點了會換到那個顏色指定的照片。
+// 選的規格、顏色會記在收藏清單裡，用 LINE 詢問時一起帶上
 // 再按一次同一個款式就取消選取
 document.getElementById("lbInfo").addEventListener("click",e=>{
   // 同類商品：在商品頁裡換成那件商品，多記一筆瀏覽紀錄（上一頁回到原本這件）；按住 Ctrl／⌘ 照樣開新分頁
@@ -1639,12 +1666,24 @@ document.getElementById("lbInfo").addEventListener("click",e=>{
     openProductDetail(sim.dataset.similar,null,{history:"push"});
     return;
   }
+  // 規格：一定有一個選著，點了就換尺寸（和價格）
+  const vbtn=e.target.closest(".lb-var");
+  if(vbtn&&lbProduct){
+    const i=Number(vbtn.dataset.var);
+    if(!productVariants(lbProduct)[i])return;
+    lbVariant=i;
+    rememberLbChoice();
+    lbRender();
+    document.querySelector(`#lbInfo .lb-var[data-var="${i}"]`)?.focus();
+    return;
+  }
   const btn=e.target.closest(".lb-opt");
   if(!btn||!lbProduct)return;
   const i=Number(btn.dataset.opt),opt=productOptions(lbProduct)[i];
   if(!opt)return;
   lbOption=lbOption===i?-1:i;
   if(lbOption>=0&&Number.isInteger(opt.photo)&&opt.photo>=0&&opt.photo<lbImages.length)lbCurrent=opt.photo;
+  rememberLbChoice();
   lbRender();
   document.querySelector(`#lbInfo .lb-opt[data-opt="${i}"]`)?.focus();
 });
@@ -1688,7 +1727,7 @@ function lbRender(resetImage){
     });
   }
   if(lbProduct){
-    info.innerHTML=productInfoHtml(lbProduct,state,{option:lbOption,similar:similarProducts(lbProduct,listedProducts(),state.catalog)});
+    info.innerHTML=productInfoHtml(lbProduct,state,{option:lbOption,variant:lbVariant,similar:similarProducts(lbProduct,listedProducts(),state.catalog)});
     updateLbFavoriteBtn();
   }
 }
@@ -1733,7 +1772,7 @@ function wishlistLink(ids){
 }
 function buildFavoritesMessage(products,wishlistUrl){
   const lines=products.map((p,i)=>{
-    let line=`${i+1}. ${p.name} ${getSizeSummary(p)} × ${p._qty}`;
+    let line=`${i+1}. ${p.name}${p._choice?`（${p._choice}）`:""} ${getSizeSummary(p)} × ${p._qty}`;
     if(p._note)line+=`\n　　備註：${p._note}`;
     return line;
   });
@@ -1800,7 +1839,7 @@ function renderSharedWishlist(ids){
           <img src="${escapeHTML(photo)}" alt="">
           <div>
             <div class="favorite-item-name">${escapeHTML(p.name||"")}</div>
-            <div class="favorite-item-meta">${escapeHTML(getSizeSummary(p))}</div>
+            <div class="favorite-item-meta">${escapeHTML([p._choice,getSizeSummary(p)].filter(Boolean).join(" ・ "))}</div>
           </div>
           <button class="favorite-item-goto" title="查看商品">→</button>
         </div>`;

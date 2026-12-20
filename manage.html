@@ -17,7 +17,7 @@
 <link rel="preload" as="font" type="font/woff2" href="./fonts/noto-serif-tc-600.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="./fonts/noto-sans-tc-400.woff2" crossorigin>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23343331'/%3E%3Ctext x='32' y='43' font-family='Georgia,serif' font-size='34' fill='%23b99263' text-anchor='middle'%3E信%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="admin/manage.css?v=7">
+<link rel="stylesheet" href="admin/manage.css?v=8">
 </head>
 <body>
 
@@ -231,6 +231,9 @@
         <input type="text" id="pHeight" placeholder="例：75">
       </div>
     </div>
+    <label>規格（選填：同一件商品有好幾種尺寸才填，例如「寬 40 cm」「寬 60 cm」。填了之後前台先選規格，尺寸、價格跟著換；上面的寬深高會自動用最小的規格）</label>
+    <div class="variant-editor" id="variantEditor"></div>
+    <button class="add-spec-btn" type="button" onclick="addVariantRow()">＋ 新增規格</button>
     <label>詳細尺寸規格（cm，非必填，填哪個算哪個）</label>
     <div class="spec-editor" id="specEditor"></div>
     <button class="add-spec-btn" type="button" onclick="addSpecRow()">＋ 新增部位列</button>
@@ -258,7 +261,7 @@
     <div class="rte-editor" id="pDesc" contenteditable="true" data-placeholder="材質、特色說明"></div>
     <!-- 很少用到的欄位收在這裡；商品有填其中任何一項時，打開編輯會自動展開 -->
     <details class="adv-fields" id="advFields">
-      <summary>進階設定（交期、顏色／款式、Google 搜尋說明）</summary>
+      <summary>進階設定（交期、顏色、Google 搜尋說明）</summary>
     <label>交期（選填，只顯示在前台的商品頁）</label>
     <input type="text" id="pLeadTime" placeholder="例：現貨、約 2–3 週">
     <div class="quick-chips" id="leadTimeChips">
@@ -269,9 +272,9 @@
       <button type="button" onclick="setLeadTime(this.textContent)">約 1 個月</button>
       <button type="button" onclick="setLeadTime(this.textContent)">需訂製，請洽詢</button>
     </div>
-    <label>顏色／款式（選填，前台商品頁可以點選；可以指定點了換成哪張照片）</label>
+    <label>顏色（選填，前台商品頁可以點選；可以指定點了換成哪張照片）</label>
     <div class="option-editor" id="optionEditor"></div>
-    <button class="add-spec-btn" type="button" onclick="addOptionRow()">＋ 新增顏色／款式</button>
+    <button class="add-spec-btn" type="button" onclick="addOptionRow()">＋ 新增顏色</button>
     <label for="pSeoDesc">Google 搜尋說明（選填，留空就自動用商品說明的前幾句）</label>
     <textarea id="pSeoDesc" rows="2" maxlength="150" placeholder="例：台灣製鋁合金三層架，寬 39 公分，防鏽好清潔，適合廚房、浴室收納。"></textarea>
     <div class="seo-preview">
@@ -579,6 +582,6 @@
   </div>
 </div>
 
-<script type="module" src="admin/manage.js?v=20"></script>
+<script type="module" src="admin/manage.js?v=21"></script>
 </body>
 </html>

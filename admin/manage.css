@@ -685,6 +685,11 @@ body.quickcat-mode .quickcat-bar{display:flex}
 .quick-chips button{border:1px solid var(--line);border-radius:999px;background:var(--white);color:var(--muted);padding:4px 10px;font-size:12px}
 .quick-chips button:hover{border-color:var(--tan);color:var(--tan-dark)}
 /* 顏色／款式（見 renderOptionEditor） */
+/* 規格（見 renderVariantEditor）：名稱、寬、深、高、價格 */
+.variant-editor{display:grid;gap:6px;margin-top:6px}
+.variant-row{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,.7fr)) minmax(0,1fr) 30px;gap:6px;align-items:center}
+.modal .variant-row input{padding:8px 10px;min-width:0}
+.dimension-grid input[readonly]{background:var(--bg-sunken,#f3ebde);color:var(--soft,#6e6253)}
 .option-editor{display:grid;gap:6px;margin-top:6px}
 .option-row{display:grid;grid-template-columns:42px minmax(0,1fr) 120px 30px;gap:6px;align-items:center}
 .modal .option-row input[type="color"]{width:42px;height:38px;padding:3px;border:1px solid var(--line);border-radius:7px;background:var(--cream);cursor:pointer}
@@ -963,6 +968,10 @@ body.quickcat-mode .quickcat-bar{display:flex}
 @media(max-width:760px){
   .form-grid-2,.form-grid-3{grid-template-columns:1fr}
   .modal-footer{padding:12px 18px}
+  .variant-row{grid-template-columns:repeat(3,minmax(0,1fr)) 30px}
+  .variant-row input[data-k="name"]{grid-column:1/4}
+  .variant-row input[data-k="price"]{grid-column:1/4}
+  .variant-row .spec-del-btn{grid-column:4;grid-row:1}
   .option-row{grid-template-columns:42px minmax(0,1fr) 30px}
   .option-row select{grid-column:2/4}
   header{padding:14px 15px}

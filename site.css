@@ -805,6 +805,7 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
 .favorite-item img{width:78px;height:78px;object-fit:contain;border-radius:12px;background:var(--cream);cursor:pointer}
 .favorite-item-name{font-weight:600;color:var(--charcoal);font-size:14px;cursor:pointer;padding-right:26px}
 .favorite-item-meta{font-family:var(--font-mono);font-size:11px;color:var(--soft);margin-top:2px}
+.favorite-item-choice{font-size:13px;color:var(--tan-dark);font-weight:600;margin-top:1px} /* 收藏時選的規格／顏色 */
 .favorite-item-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
 .favorite-item-qty{display:flex;align-items:center;gap:8px}
 .qty-btn{
@@ -1059,7 +1060,7 @@ footer a:hover{color:var(--color-on-dark)}
 .price-now,.price-was{white-space:nowrap}
 .price-was{margin-left:6px;font-size:max(10px,calc(.75em - 4px));font-weight:400;color:var(--soft)}
 .price-until{display:block;margin-top:2px;font-family:var(--font-body);font-size:12px;font-weight:400;color:var(--soft)}
-/* 商品頁的交期、顏色／款式（卡片上不顯示） */
+/* 商品頁的交期、規格、顏色（卡片上不顯示） */
 .lb-badges{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 14px}
 .lb-badges .tag-badge{box-shadow:none}
 .lb-lead{display:flex;align-items:baseline;gap:10px;margin:0 0 14px;font-size:14px;color:var(--ink)}
@@ -1113,14 +1114,14 @@ footer a:hover{color:var(--color-on-dark)}
 .lb-dim.no-fig{grid-template-columns:minmax(0,1fr)}
 .lb-dim-fig svg{display:block;width:118px;height:auto}
 .lb-dim-rows{display:grid}
-.lb-dim-row{display:grid;grid-template-columns:2.2em minmax(0,1fr);column-gap:8px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--line)}
-.lb-dim-row:last-child{border-bottom:0}
-.lb-dim-k{font-size:12.5px;color:var(--soft)}
-.lb-dim-v{font-size:17px;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;line-height:1.35}
-.lb-dim-v small{font-size:12px;color:var(--soft);font-weight:400;margin-left:2px}
-.lb-dim-chi{display:block;font-size:12px;color:var(--muted);font-weight:400;line-height:1.3}
-.lb-dim-row.key .lb-dim-k,.lb-dim-row.key .lb-dim-v{color:var(--tan-dark);font-weight:600}
-.lb-dim-adj{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:var(--color-surface);color:var(--tan-dark);font-size:11px;font-weight:600;line-height:1.7;vertical-align:2px;white-space:nowrap}
+/* 尺寸排成一行「60 × 30 × 120 cm」（2026-12 老闆要的）：標題後面小字寫順序（寬 × 深 × 高），數字旁邊不寫寬深高 */
+.lb-spec-axes{margin-left:4px;font-size:12px;letter-spacing:0;color:var(--muted);font-weight:400}
+.lb-dim-line{font-size:22px;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;line-height:1.3;word-spacing:-1px}
+.lb-dim-line small{font-size:13px;color:var(--muted);font-weight:400;margin-left:4px;word-spacing:0}
+.lb-dim-adjline{margin-top:3px;font-size:12.5px;color:var(--tan-dark);font-weight:600}
+.lb-dim-seat{margin-top:4px;font-size:15px;color:var(--tan-dark);font-weight:600}
+.lb-dim-chi{margin-top:2px;font-size:13px;color:var(--muted);line-height:1.4}
+.price-from{margin-left:2px;font-size:.8em;font-weight:500;color:var(--muted)}
 .lb-dim-extra{margin-top:10px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg-sunken);font-size:13px;color:var(--ink)}
 .lb-dim-extra span{color:var(--soft);margin-right:6px}
 .lb-dim-note{margin-top:10px;display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--ink);line-height:1.6;text-wrap:pretty}
@@ -1131,8 +1132,6 @@ footer a:hover{color:var(--color-on-dark)}
 @media(max-width:360px){
   .lb-dim{grid-template-columns:108px minmax(0,1fr);gap:12px}
   .lb-dim-fig svg{width:108px}
-  .lb-dim-row{grid-template-columns:30px minmax(0,1fr)}
-  .lb-dim-adj{margin-left:4px;padding:1px 6px}
 }
 .lb-stage.zoomed{cursor:zoom-in}
 .lb-stage img{
@@ -1286,7 +1285,6 @@ footer a:hover{color:var(--color-on-dark)}
 /* 商品頁 */
 .lb-product-title{font-size:24px;line-height:1.35}
 .lb-product-price{font-size:26px;font-variant-numeric:tabular-nums}
-.lb-dim-v{font-size:18px}
 
 /* 購買須知、聯繫我們 */
 .buy-item summary{padding:16px 4px}
@@ -1415,7 +1413,6 @@ body.lightbox-open .fx-line,body.lightbox-open .fx-top{display:none!important}
 .lb-product-note{font-size:15.5px;font-weight:500;color:var(--ink);line-height:1.8}
 .lb-product-note b,.lb-product-note strong{font-weight:600}
 .lb-spec-title{font-size:13.5px;font-weight:600}
-.lb-dim-k{font-size:13.5px;font-weight:500;color:var(--text-secondary)}
 .lb-dim-extra,.lb-dim-note{font-size:14px;font-weight:500}
 .lb-dim-extra span{color:var(--text-secondary)}
 /* ══ 視覺 2.2（2026-11）：商品詳情從「暗色背景上的彈出視窗」改成「整頁式」═══════════

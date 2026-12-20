@@ -22,7 +22,7 @@
 import{readFile,writeFile,mkdir,readdir,unlink}from"node:fs/promises";
 import{fileURLToPath}from"node:url";
 import path from"node:path";
-import{buyInfoItems,listingTitleHtml,textHtml,SITE_ORIGIN,SITE_NAME,escapeHTML,normalizeProduct,isListedProduct,isSafeProductId,catalogOrderCompare,productInfoHtml,similarProducts,productDescText,productPageTitle,productSearchDesc,photoAlt,clipText,flattenLines,categoryPath,categoryPages,categoryPageTitle,categoryIntro,categoryNavHtml,staticProductCardHtml,contactItemsHtml,contactActionsHtml,storeJsonLd,getSizeSummary,productPath,normalizePhotoUrl,shareImageUrl,activeSalePrice,priceDigits,mainNameOf,subNameOf}from"../shop-render.js";
+import{buyInfoItems,listingTitleHtml,textHtml,SITE_ORIGIN,SITE_NAME,escapeHTML,normalizeProduct,isListedProduct,isSafeProductId,catalogOrderCompare,productInfoHtml,similarProducts,productDescText,productPageTitle,productSearchDesc,photoAlt,clipText,flattenLines,categoryPath,categoryPages,categoryPageTitle,categoryIntro,categoryNavHtml,staticProductCardHtml,contactItemsHtml,contactActionsHtml,storeJsonLd,getSizeSummary,productPath,normalizePhotoUrl,shareImageUrl,activeSalePrice,priceDigits,mainNameOf,subNameOf,productVariants,productWithVariant}from"../shop-render.js";
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const outArg=process.argv.indexOf("--out");
@@ -250,7 +250,7 @@ function categoryPage(home,page,site,listed){
   html=fillById(html,"catSidebar",nav.side);
   if(nav.sub)html=setAttrs(html,{id:"subCategoriesBar"},{style:"display:flex"},"#subCategoriesBar");
   html=fillById(html,"subCategoriesBar",nav.sub);
-  html=fillById(html,"productsGrid",`${page.products.map(p=>staticProductCardHtml(p,site.catalog)).join("")}\n    `);
+  html=fillById(html,"productsGrid",`${page.products.map(p=>staticProductCardHtml(p,site.catalog,undefined,site.pageText)).join("")}\n    `);
   return html;
 }
 
@@ -268,7 +268,9 @@ function llmsTxt(home,site,listed,pages){
     "","## 商品",
     ...listed.map(p=>{
       const price=priceDigits(activeSalePrice(p)||p.price);
-      const bits=[getSizeSummary(p),price?`NT$${Number(price).toLocaleString("en-US")}`:"價格請洽詢"].filter(Boolean);
+      // 有規格的商品把每個規格的尺寸都列出來（AI 搜尋才答得出「有沒有 60 公分的」）
+      const vars=productVariants(p).map((v,i)=>`${v.name}：${getSizeSummary(productWithVariant(p,i))}`);
+      const bits=[vars.length?vars.join("；"):getSizeSummary(p),price?`NT$${Number(price).toLocaleString("en-US")}`:"價格請洽詢"].filter(Boolean);
       return `- [${line(p.name)}](${SITE_ORIGIN}${productPath(p.id)})：${bits.join("，")}`;
     }),""];
   return out.join("\n");
@@ -280,7 +282,9 @@ function productPage(template,product,site,gallery,listed){
   const name=String(product.name||"商品");
   const title=productPageTitle(product,site.catalog);
   const descText=flattenLines(productDescText(product));
-  const sale=activeSalePrice(product),priceNumber=priceDigits(sale||product.price);
+  // 有規格的商品：商品頁一打開選的是第一個規格，給 Google 的價格也用它的（規格沒填價格就是商品本身的價格）
+  const shown=productWithVariant(product,0);
+  const sale=activeSalePrice(shown),priceNumber=priceDigits(sale||shown.price);
   const description=productSearchDesc(product,site.catalog);
   const photos=(gallery.length?gallery:(product.photos||[])).filter(isWebUrl);
   const cover=photos[0]||"";
@@ -304,7 +308,7 @@ function productPage(template,product,site,gallery,listed){
   const offers=priceNumber?{"@type":"Offer",url,priceCurrency:"TWD",price:priceNumber,
     availability:(product.badges||[]).includes("preorder")?"https://schema.org/PreOrder":"https://schema.org/InStock",
     itemCondition:"https://schema.org/NewCondition",
-    ...(sale&&product.saleEnd?{priceValidUntil:product.saleEnd}:{}),
+    ...(sale&&shown.saleEnd?{priceValidUntil:shown.saleEnd}:{}),
     seller:{"@type":"Organization",name:SITE_NAME}}:undefined;
   // 給 Google 的商品資料：Google 規定一定要有價格（或評論、評分），沒標價的商品放了只會被
   // Search Console 當成錯誤，所以有價格才放。分類不另外寫（Google 不接受「桌子 > 摺疊桌」這種

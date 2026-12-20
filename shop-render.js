@@ -47,8 +47,13 @@ export const TEXT_FIELDS=[
   {key:"filterClear",group:"商品列表",label:"篩選：清除按鈕",def:"清除"},
   {key:"filterApply",group:"商品列表",label:"篩選：看結果按鈕（手機）",def:"看 {n} 件商品",hint:"{n} 會換成符合的件數"},
   {key:"filterEmpty",group:"商品列表",label:"篩選後沒有商品時",def:"沒有符合的商品，換個條件試試看"},
+  {key:"sizeMore",group:"商品列表",label:"有好幾種規格的商品：卡片尺寸後面",def:"等 {n} 種",hint:"{n} 會換成規格的數量"},
+  {key:"priceFrom",group:"商品列表",label:"規格價格不一樣時：卡片價格後面",def:"起"},
   {key:"lbBack",group:"商品頁",label:"最上面的返回按鈕",def:"回商品列表"},
+  {key:"specOptTitle",group:"商品頁",label:"「規格」標題",def:"規格"},
+  {key:"colorOptTitle",group:"商品頁",label:"「顏色」標題",def:"顏色"},
   {key:"specTitle",group:"商品頁",label:"「尺寸」標題",def:"尺寸"},
+  {key:"sizeAxes",group:"商品頁",label:"「尺寸」標題後面的小字",def:"（寬 × 深 × 高）"},
   {key:"sizeAskTitle",group:"商品頁",label:"沒填尺寸時的標題",def:"尺寸請洽詢"},
   {key:"customNote",group:"商品頁",label:"可客製商品的說明",def:"這款可以依你家的空間訂做尺寸，收藏後在收藏清單的備註寫上需要的寬、深、高，再一起問老闆。",long:true},
   {key:"descTitle",group:"商品頁",label:"「商品說明」標題",def:"商品說明"},
@@ -284,6 +289,39 @@ export function normalizeProduct(product){
   }
   return product;
 }
+/* ── 規格（2026-12 老闆要的，像蝦皮）─────────────────────────────────
+   同一件商品有好幾種尺寸：後台在商品裡填 variants＝[{name:"寬 60 cm",width,depth,height,price}]。
+   商品頁先選規格再選顏色，選了哪個規格，尺寸（和有填的價格）就換成那個規格的；一打開先選第一個。
+   商品卡片寫最小的那個規格，後面加「等 N 種」；規格的價格不一樣時，價格後面加「起」。
+   規格沒填價格就用商品本身的價格。後台存檔時會把最小規格的寬深高也寫進商品的 dimensions，
+   排序、篩選、後台表格這些只看 dimensions 的地方照常運作。 */
+export function productVariants(product){
+  return (Array.isArray(product?.variants)?product.variants:[]).filter(v=>v&&typeof v==="object"&&String(v.name||"").trim());
+}
+// 這件商品選了第 i 個規格之後的樣子：寬深高換成規格的；規格有填價格就用規格的價格（特價只算商品本身的價格）
+export function productWithVariant(product,i){
+  const v=productVariants(product)[i];
+  if(!v)return product;
+  const own=String(v.price??"").trim();
+  return {...product,dimensions:{width:String(v.width??""),depth:String(v.depth??""),height:String(v.height??"")},
+    ...(own?{price:own,salePrice:"",saleEnd:""}:{})};
+}
+// 卡片用哪個規格：寬×深×高最小的（都沒填數字就用第一個）
+export function smallestVariantIndex(product){
+  const list=productVariants(product);
+  let best=0,bestVol=Infinity;
+  list.forEach((v,i)=>{
+    const n=[v.width,v.depth,v.height].map(x=>parseFloat(String(x??"")));
+    const vol=n.reduce((a,b)=>a*(Number.isFinite(b)&&b>0?b:1),1);
+    if(n.some(x=>Number.isFinite(x)&&x>0)&&vol<bestVol){bestVol=vol;best=i}
+  });
+  return best;
+}
+// 規格的價格有沒有不一樣（不一樣時卡片價格後面加「起」）
+function variantPricesDiffer(product){
+  const prices=new Set(productVariants(product).map(v=>String(productWithVariant(product,productVariants(product).indexOf(v)).price||"").trim()));
+  return prices.size>1;
+}
 export function productPath(id){return `/p/${encodeURIComponent(id)}`}
 // 商品網址只用得到英數字、底線、連字號（後台產生的 id 都是這樣）；其他的不產生靜態頁
 export const isSafeProductId=id=>/^[A-Za-z0-9_-]{1,64}$/.test(String(id||""));
@@ -403,7 +441,12 @@ export function getSizeSummary(product){
 // 商品卡片上的短尺寸（2026-11 A 版）：寬深高都有、而且都是數字時寫成「56×46×104 cm」（跟 IKEA 一樣照寬×深×高），
 // 一行就放得下；少了其中一個或寫了文字（例如「約 60」）就照舊寫「寬 56 x 高 104 cm」，免得看不出哪個是哪個。
 // 收藏清單、LINE 詢問訊息、商品頁還是用上面完整的寫法。
-export function getSizeShort(product){
+export function getSizeShort(product,pageText){
+  const variants=productVariants(product);
+  if(variants.length){
+    const one=getSizeShort({...productWithVariant(product,smallestVariantIndex(product)),variants:[]});
+    return variants.length>1?`${one} ${textOf(pageText,"sizeMore",{vars:{n:variants.length}})}`:one;
+  }
   const d=product.dimensions||{};
   const v=[d.width,d.depth,d.height].map(x=>String(x??"").trim());
   if(v.every(x=>/^\d+(?:\.\d+)?$/.test(x)))return `${v.join("×")} cm`;
@@ -431,6 +474,12 @@ export function formatPrice(price){
   const digits=priceDigits(text);
   return digits!=null?`$ ${digits.replace(/\B(?=(\d{3})+(?!\d))/g,",")}`:text;
 }
+// 商品卡片的價格：有規格的用最小規格的價格，規格價格不一樣時後面加「起」
+export function cardPriceHtml(product,now=new Date(),pageText){
+  if(!productVariants(product).length)return priceHtml(product,now);
+  const html=priceHtml(productWithVariant(product,smallestVariantIndex(product)),now);
+  return html&&variantPricesDiffer(product)?`${html}<span class="price-from">${textHtml(pageText,"priceFrom")}</span>`:html;
+}
 // 卡片、商品頁顯示的價格（HTML）：特價期間顯示特價＋劃掉的原價
 export function priceHtml(product,now=new Date()){
   const sale=activeSalePrice(product,now),base=String(product.price||"").trim();
@@ -450,16 +499,11 @@ function dimCmText(dim){
   const n=v=>String(Math.round(v*10)/10);
   return dim.min===dim.max?n(dim.min):`${n(dim.min)}–${n(dim.max)}`;
 }
-function dimChiText(dim){
+// 約幾尺的數字（範圍寫成 2.7–3.1），給尺寸那一行下面的「約 2 × 1 × 4 尺」用
+function dimChiNum(dim){
   const chi=cm=>String(Math.round(cm/CM_PER_CHI*10)/10);
   const a=chi(dim.min),b=chi(dim.max);
-  return a===b?`約 ${a} 尺`:`約 ${a}–${b} 尺`;
-}
-function dimRowHtml(label,dim,{chi=false,key=false,adj=""}={}){
-  if(!dim)return "";
-  const value=dim.text!==undefined?escapeHTML(dim.text)
-    :`${dimCmText(dim)}<small>cm</small>${adj&&dim.min!==dim.max?`<span class="lb-dim-adj">${adj}</span>`:""}${chi?`<span class="lb-dim-chi">${dimChiText(dim)}</span>`:""}`;
-  return `<div class="lb-dim-row${key?" key":""}"><span class="lb-dim-k">${label}</span><span class="lb-dim-v">${value}</span></div>`;
+  return a===b?a:`${a}–${b}`;
 }
 // 規格列（層板、椅面的寬深…）變成一行補充說明，例如「層板　寬 24 × 深 35 cm」
 function dimExtraHtml(label,spec,axes){
@@ -504,8 +548,20 @@ export function productSizeHtml(product,site){
   }).join("");
   const hasLine=hasLineOf(site);
   const chi=!["chair","armchair","foldchair"].includes(kind);
-  const rows=dimRowHtml("寬",W,{chi,adj:"可調整"})+dimRowHtml("深",D,{chi,adj:"可調整"})+dimRowHtml("高",H,{chi,adj:"可升降"})
-    +(hasSeatH?dimRowHtml("座高",seatH,{key:true,adj:"可升降"}):"");
+  // 尺寸排成一行「60 × 30 × 120 cm」（2026-12 老闆要的）：順序寫在標題後面的小字（寬 × 深 × 高），數字旁邊不再寫寬、深、高；
+  // 沒填的那一個寫「—」；可以調整的（81–93 這種範圍）下面註明；椅子的座高另起一行；約幾尺放最下面（椅子類不寫）
+  const axes=[W,D,H],hasAxes=axes.some(Boolean);
+  let rows="";
+  if(hasAxes||hasSeatH){
+    if(hasAxes){
+      const num=axes.every(d=>!d||d.text===undefined);
+      rows+=`<div class="lb-dim-line">${axes.map(d=>!d?"—":d.text!==undefined?escapeHTML(d.text):dimCmText(d)).join(" × ")}${num?"<small>cm</small>":""}</div>`;
+      const adj=[[W,"寬度可調整"],[D,"深度可調整"],[H,"高度可升降"]].filter(([d])=>d&&d.text===undefined&&d.min!==d.max).map(([,t])=>t);
+      if(adj.length)rows+=`<div class="lb-dim-adjline">${adj.join("、")}</div>`;
+    }
+    if(hasSeatH)rows+=`<div class="lb-dim-seat">座高 ${dimCmText(seatH)} cm${seatH.min!==seatH.max?"（可升降）":""}</div>`;
+    if(chi&&axes.every(d=>d&&d.text===undefined))rows+=`<div class="lb-dim-chi">約 ${axes.map(dimChiNum).join(" × ")} 尺</div>`;
+  }
   let body;
   if(rows){
     // 示意圖照這件商品自己的寬深高比例畫（例如寬 60、深 90 的桌子會畫成比較深）
@@ -514,19 +570,31 @@ export function productSizeHtml(product,site){
   }else if(extraHtml)body=extraHtml;
   // 沒填尺寸：只寫「尺寸請洽詢」，下面不再加說明（2026-12 老闆：收藏按鈕下面已經寫了怎麼問）
   else body=`<div class="lb-dim-ask"><strong>${textHtml(site.pageText,"sizeAskTitle")}</strong></div>`;
-  return `<div class="lb-spec-title">${textHtml(site.pageText,"specTitle")}</div>${body}${customNoteHtml(product,site,hasLine)}`;
+  const axesNote=hasAxes?`<small class="lb-spec-axes">${textHtml(site.pageText,"sizeAxes")}</small>`:"";
+  return `<div class="lb-spec-title">${textHtml(site.pageText,"specTitle")}${axesNote}</div>${body}${customNoteHtml(product,site,hasLine)}`;
 }
 
 /* ── 顏色／款式 ─────────────────────────────────────────────────
    後台填的 options：點了會換到那個款式指定的照片，用 LINE 詢問時也會帶上選的款式 */
 export function productOptions(product){return (Array.isArray(product.options)?product.options:[]).filter(o=>o&&String(o.name||"").trim())}
-export function optionsHtml(product,selected=-1){
+export function optionsHtml(product,selected=-1,pageText){
   const opts=productOptions(product);
   if(!opts.length)return "";
   const chosen=opts[selected];
   return `<div class="lb-opts">
-    <div class="lb-opts-k">顏色／款式${chosen?`<span>：${escapeHTML(chosen.name)}</span>`:""}</div>
+    <div class="lb-opts-k">${textHtml(pageText,"colorOptTitle")}${chosen?`<span>：${escapeHTML(chosen.name)}</span>`:""}</div>
     <div class="lb-opts-list">${opts.map((o,i)=>`<button type="button" class="lb-opt${i===selected?" active":""}" data-opt="${i}" aria-pressed="${i===selected}"><span class="lb-opt-dot" style="background:${/^#[0-9a-f]{6}$/i.test(o.color||"")?o.color:"#d8cbb8"}"></span>${escapeHTML(o.name)}</button>`).join("")}</div>
+  </div>`;
+}
+
+// 規格按鈕：樣式跟顏色一樣，只是沒有色點；一定有一個選著（預設第一個）
+export function variantsHtml(product,selected=0,pageText){
+  const list=productVariants(product);
+  if(!list.length)return "";
+  const chosen=list[selected];
+  return `<div class="lb-opts lb-vars">
+    <div class="lb-opts-k">${textHtml(pageText,"specOptTitle")}${chosen?`<span>：${escapeHTML(chosen.name)}</span>`:""}</div>
+    <div class="lb-opts-list">${list.map((v,i)=>`<button type="button" class="lb-opt lb-var${i===selected?" active":""}" data-var="${i}" aria-pressed="${i===selected}">${escapeHTML(v.name)}</button>`).join("")}</div>
   </div>`;
 }
 
@@ -581,18 +649,20 @@ function lbBadgesHtml(product,site){
   return html?`<div class="lb-badges">${html}</div>`:"";
 }
 // similar：同類商品（similarProducts 算好的）
-export function productInfoHtml(product,site,{option=-1,now=new Date(),similar=[]}={}){
+export function productInfoHtml(product,site,{option=-1,variant=0,now=new Date(),similar=[]}={}){
   const cat=subNameOf(site.catalog,product.mainCat,product.subCat)||mainNameOf(site.catalog,product.mainCat);
   const desc=productDescHtml(product);
-  const price=priceHtml(product,now);
+  const shown=productWithVariant(product,variant); // 選的規格：尺寸、價格用它的
+  const price=priceHtml(shown,now);
   return `
       <div class="lb-product-cat">${escapeHTML(cat)}</div>
       <h1 class="lb-product-title" id="lbTitle">${escapeHTML(product.name||"")}</h1>
-      ${price?`<div class="lb-product-price">${price}${activeSalePrice(product,now)&&product.saleEnd?`<span class="price-until">特價到 ${saleEndText(product.saleEnd)}</span>`:""}</div>`:""}
+      ${price?`<div class="lb-product-price">${price}${activeSalePrice(shown,now)&&shown.saleEnd?`<span class="price-until">特價到 ${saleEndText(shown.saleEnd)}</span>`:""}</div>`:""}
       ${lbBadgesHtml(product,site)}
       ${product.leadTime?`<div class="lb-lead"><span class="lb-lead-k">交期</span><span>${escapeHTML(product.leadTime)}</span></div>`:""}
-      ${optionsHtml(product,option)}
-      ${productSizeHtml(product,site)}
+      ${variantsHtml(product,variant,site.pageText)}
+      ${optionsHtml(product,option,site.pageText)}
+      ${productSizeHtml(shown,site)}
       ${desc?`<div class="lb-spec-title lb-desc-title">${textHtml(site.pageText,"descTitle")}</div><div class="lb-product-note">${desc}</div>`:""}
       ${askListHtml(site.pageText)}
       ${similarHtml(similar,now,site.pageText)}
@@ -700,14 +770,14 @@ const STATIC_GRID_WIDTHS=[200,280,400,500,600,800];
 // 商品格照片實際顯示多寬（給瀏覽器挑哪一張尺寸的照片）：跟 index.html「視覺 3.0」商品格的欄數一起改。
 // 手機：左邊分類欄 104px＋兩欄；電腦：左邊分類 165px＋外距，760～1099 三欄、～1499 四欄、～1899 五欄、再寬六欄
 export const GRID_IMG_SIZES="(max-width:760px) calc(50vw - 66px), (max-width:1099px) calc(33vw - 93px), (max-width:1499px) calc(25vw - 75px), (max-width:1899px) calc(20vw - 64px), calc(16.6vw - 56px)";
-export function staticProductCardHtml(product,catalog,now=new Date()){
+export function staticProductCardHtml(product,catalog,now=new Date(),pageText){
   const photo=(product.photos||[]).filter(Boolean)[0];
   const isWeb=/^https?:\/\//i.test(photo||"");
   const srcset=isWeb?STATIC_GRID_WIDTHS.map(w=>`${normalizePhotoUrl(photo,w)} ${w}w`).join(", "):"";
-  const price=priceHtml(product,now);
+  const price=cardPriceHtml(product,now,pageText);
   return `<article class="product-card"><div class="product-img-wrap">${photo?`<img class="img-primary" loading="lazy" decoding="async" src="${escapeHTML(normalizePhotoUrl(photo,600))}"${srcset?` srcset="${escapeHTML(srcset)}" sizes="${GRID_IMG_SIZES}"`:""} alt="${escapeHTML(photoAlt(product,catalog))}">`:""}</div>`
     +`<div class="product-info"><div class="product-name"><a href="${escapeHTML(productPath(product.id))}">${escapeHTML(product.name||"")}</a></div>`
-    +`<div class="product-meta-row"><span class="product-size">${escapeHTML(getSizeShort(product))}</span></div>${price?`<span class="product-price">${price}</span>`:""}</div></article>`;
+    +`<div class="product-meta-row"><span class="product-size">${escapeHTML(getSizeShort(product,pageText))}</span></div>${price?`<span class="product-price">${price}</span>`:""}</div></article>`;
 }
 
 /* ── 聯繫資訊、給 Google 看的店家資料 ─────────────────────────────── */

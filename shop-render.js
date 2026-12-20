@@ -6,7 +6,7 @@
    （分類、標籤、聯繫資訊…）一律從參數傳進來。
    ⚠ 改了這個檔案，記得把 index.html、manage.html 裡 import 網址的 ?v= 數字加一，
    不然瀏覽器可能還在用快取裡的舊版。 */
-import{dimFigureSvg,figureDimsOf,resolveDimFigureKey,autoDimFigureKey,parseDim,findSeatSpecIndex}from"./dim-figures.js?v=4";
+import{dimFigureSvg,figureDimsOf,resolveDimFigureKey,autoDimFigureKey,parseDim,findSeatSpecIndex}from"./dim-figures.js?v=5";
 
 export const SITE_ORIGIN="https://hsintong.cc";
 export const SITE_NAME="信通家俱行";

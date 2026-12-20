@@ -21,19 +21,26 @@ const G=8,T=3;            // 尺寸線離家具的距離、兩端短線的一半
 const BOX=82;             // 家具縮放到剛好塞進 82×82 的正方形
 const SIDE=29,EDGE=24;    // 左右各留 29 給「高」「座高」、上下各留 24 給「寬」；兩邊一樣寬，家具才會在正中間
 const VIEW_W=BOX+SIDE*2,VIEW_H=BOX+EDGE*2; // 每張圖的圖框都是 140×130
-const C={ink:"#201e1d",front:"#fffaf3",side:"#ece1ce",top:"#f5ecdd",dim:"#905229",label:"#8c491a"};
-const FACE=`stroke="${C.ink}" stroke-width="1.2" stroke-linejoin="round"`;
+/* 畫法（2026-12 改版，老闆嫌原本太死板）：線改細、改成深咖啡色；每個面的角都修圓；桌腳、椅腳畫成上粗下細的實心腳；
+   椅背、床頭板的上緣是弧形，藤椅的扶手是一條彎的藤管；家具底下多一片淡淡的影子，看起來是放在地上，不是飄著的線框 */
+const C={ink:"#3a2f27",front:"#fcf6ec",side:"#eadcc6",top:"#f4e8d6",wood:"#e7d4b8",dim:"#a7714a",label:"#8c491a",far:"#b3a594",shadow:"rgba(120,86,52,.12)"};
+const LINE=`stroke="${C.ink}" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"`;
 const S={
-  front:`fill="${C.front}" ${FACE}`,
-  side:`fill="${C.side}" ${FACE}`,
-  top:`fill="${C.top}" ${FACE}`,
-  leg:`stroke="${C.ink}" stroke-width="1.8" stroke-linecap="round"`,
-  farLeg:`stroke="#9a9086" stroke-width="1.5" stroke-linecap="round"`, // 後面那組腳畫淡一點，前後才分得清楚
-  thin:`stroke="${C.ink}" stroke-width="1" stroke-linecap="round"`,
-  dim:`stroke="${C.dim}" stroke-width="1.1" stroke-linecap="round"`,
-  seatDim:`stroke="${C.label}" stroke-width="1.5" stroke-linecap="round"`,
+  front:`fill="${C.front}" ${LINE}`,
+  side:`fill="${C.side}" ${LINE}`,
+  top:`fill="${C.top}" ${LINE}`,
+  wood:`fill="${C.wood}" ${LINE}`,
+  farWood:`fill="#efe4d3" stroke="${C.far}" stroke-width="1" stroke-linejoin="round"`,
+  leg:`stroke="${C.ink}" stroke-width="1.6" stroke-linecap="round" fill="none"`,
+  farLeg:`stroke="${C.far}" stroke-width="1.4" stroke-linecap="round" fill="none"`, // 後面那組腳畫淡一點，前後才分得清楚
+  thin:`stroke="${C.ink}" stroke-width=".8" stroke-linecap="round" fill="none"`,
+  farThin:`stroke="${C.far}" stroke-width=".8" stroke-linecap="round" fill="none"`,
+  knob:`fill="${C.ink}"`,
+  dim:`stroke="${C.dim}" stroke-width=".9" stroke-linecap="round"`,
+  seatDim:`stroke="${C.label}" stroke-width="1.3" stroke-linecap="round"`,
   label:`fill="${C.label}" font-size="${FONT}" font-weight="600"`
 };
+const R=1.6; // 面的圓角（圖上的長度）
 const r1=n=>Math.round(n*10)/10;
 // 水平圓上從角度 a 到 b 的一串點。照斜投影硬算圓會變成歪一邊的橢圓，看起來像盤子斜放，
 // 所以直接畫成正的扁橢圓（圓心照投影的位置放，回傳的點已經是畫面上的位置，z 固定 0）
@@ -41,6 +48,38 @@ function ring(cx,y,cz,r,a,b,n=28){
   const u=cx+KX*cz,v=y+KY*cz,pts=[];
   for(let i=0;i<=n;i++){const t=a+(b-a)*i/n;pts.push([u+r*1.06*Math.cos(t),v+r*.32*Math.sin(t),0])}
   return pts;
+}
+// 畫面上的折線 → 每個角修圓的路徑（rad 是圓角大小，邊太短就跟著縮小）
+function roundedPath(pts,rad,closed=true){
+  const n=pts.length;
+  if(n<3||rad<=0)return `M${pts.map(p=>p.map(r1).join(",")).join("L")}${closed?"Z":""}`;
+  const at=(a,b,d)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1;return [a[0]+dx/L*d,a[1]+dy/L*d]};
+  let d="";
+  for(let i=0;i<n;i++){
+    const p=pts[i];
+    if(!closed&&(i===0||i===n-1)){d+=(i?"L":"M")+p.map(r1).join(",");continue}
+    const prev=pts[(i-1+n)%n],next=pts[(i+1)%n];
+    const rr=Math.min(rad,Math.hypot(p[0]-prev[0],p[1]-prev[1])/2,Math.hypot(next[0]-p[0],next[1]-p[1])/2);
+    const a=at(p,prev,rr),b=at(p,next,rr);
+    d+=(d?"L":"M")+a.map(r1).join(",")+"Q"+p.map(r1).join(",")+" "+b.map(r1).join(",");
+  }
+  return d+(closed?"Z":"");
+}
+// 穿過每一點的平滑曲線（Catmull-Rom 換成貝茲曲線）；smoothSegs 只回傳從第一點接下去的那幾段
+function smoothSegs(pts,closed=false){
+  const P=i=>pts[closed?(i+pts.length)%pts.length:Math.max(0,Math.min(pts.length-1,i))];
+  let d="";
+  const last=closed?pts.length:pts.length-1;
+  for(let i=0;i<last;i++){
+    const p0=P(i-1),p1=P(i),p2=P(i+1),p3=P(i+2);
+    const c1=[p1[0]+(p2[0]-p0[0])/6,p1[1]+(p2[1]-p0[1])/6],c2=[p2[0]-(p3[0]-p1[0])/6,p2[1]-(p3[1]-p1[1])/6];
+    d+=`C${c1.map(r1).join(",")} ${c2.map(r1).join(",")} ${p2.map(r1).join(",")}`;
+  }
+  return d;
+}
+function smoothPath(pts,closed=false){
+  if(pts.length<3)return `M${pts.map(p=>p.map(r1).join(",")).join("L")}`;
+  return `M${pts[0].map(r1).join(",")}${smoothSegs(pts,closed)}${closed?"Z":""}`;
 }
 
 // k：家具的縮放比例（見 buildFigure）；只縮放座標，線的粗細、字的大小不變
@@ -50,19 +89,41 @@ function createScene(k=1){
   const grow=(x,y)=>{minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)};
   const P=([x,y,z])=>{const p=[k*(x+KX*z),-k*(y+KY*z)];grow(...p);return p};
   const s={
-    poly(points,style){parts.push(`<polygon points="${points.map(p=>P(p).map(r1).join(",")).join(" ")}" ${style}/>`)},
+    k,
+    poly(points,style,rad=R){parts.push(`<path d="${roundedPath(points.map(P),rad)}" ${style}/>`)},
     line(a,b,style){const [x1,y1]=P(a),[x2,y2]=P(b);parts.push(`<line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(x2)}" y2="${r1(y2)}" ${style}/>`)},
-    // 實心方塊：只畫看得到的正面、右側、頂面
-    box(x,y,z,w,h,d){
-      s.poly([[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z]],S.front);
-      s.poly([[x+w,y,z],[x+w,y,z+d],[x+w,y+h,z+d],[x+w,y+h,z]],S.side);
-      s.poly([[x,y+h,z],[x+w,y+h,z],[x+w,y+h,z+d],[x,y+h,z+d]],S.top);
+    // 平滑曲線（扶手、椅背上緣、橫撐）；closed＋style 有 fill 就是平滑的面
+    curve(points,style,closed=false){parts.push(`<path d="${smoothPath(points.map(P),closed)}" ${style}/>`)},
+    // 下面是直邊、上面是弧線的板子（椅背、床頭板）：bottom 兩點（左、右），top 是從右到左的上緣點
+    arch(bottom,top,style){
+      const B=bottom.map(P),Tp=top.map(P),f=p=>p.map(r1).join(",");
+      parts.push(`<path d="M${f(B[0])}L${f(B[1])}L${f(Tp[0])}${smoothSegs(Tp)}Z" ${style}/>`);
+    },
+    // 藤管、圓管：同一條曲線先畫粗的深色、再畫細的木色，看起來像有外框的一根管子
+    tube(points,w=3.4){const d=smoothPath(points.map(P));parts.push(`<path d="${d}" fill="none" stroke="${C.ink}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${C.wood}" stroke-width="${w-1.8}" stroke-linecap="round" stroke-linejoin="round"/>`)},
+    // 上粗下細的實心腳（桌腳、椅腳）：a 是上端、b 是落地點，w0／w1 是上下的粗細（圖上的長度）
+    taper(a,b,w0=3,w1=1.9,far=false){
+      const [x1,y1]=P(a),[x2,y2]=P(b),dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1,nx=-dy/L,ny=dx/L;
+      const pts=[[x1+nx*w0/2,y1+ny*w0/2],[x2+nx*w1/2,y2+ny*w1/2],[x2-nx*w1/2,y2-ny*w1/2],[x1-nx*w0/2,y1-ny*w0/2]];
+      parts.push(`<path d="${roundedPath(pts,.7)}" ${far?S.farWood:S.wood}/>`);
+    },
+    dot(at,r=1.1,style=S.knob){const [x,y]=P(at);parts.push(`<circle cx="${r1(x)}" cy="${r1(y)}" r="${r}" ${style}/>`)},
+    // 地上的淡影子：腳底那一圈（cx,cz 是中心、rw,rd 是寬深方向的半徑）；不算進家具的範圍
+    shadow(cx,cz,rw,rd){
+      const pts=[];for(let i=0;i<24;i++){const t=i/24*Math.PI*2;pts.push([k*(cx+rw*Math.cos(t)+KX*(cz+rd*Math.sin(t))),-k*(KY*(cz+rd*Math.sin(t)))])}
+      parts.unshift(`<path d="${smoothPath(pts,true)}" fill="${C.shadow}"/>`);
+    },
+    // 實心方塊：只畫看得到的正面、右側、頂面；rad 是圓角
+    box(x,y,z,w,h,d,rad=R){
+      s.poly([[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z]],S.front,rad);
+      s.poly([[x+w,y,z],[x+w,y,z+d],[x+w,y+h,z+d],[x+w,y+h,z]],S.side,rad);
+      s.poly([[x,y+h,z],[x+w,y+h,z],[x+w,y+h,z+d],[x,y+h,z+d]],S.top,rad);
     },
     // 圓盤（圓椅面、圓底座的頂面）：水平的圓，圓心 (cx,y,cz)、半徑 r
-    disc(cx,y,cz,r,style=S.top){s.poly(ring(cx,y,cz,r,0,Math.PI*2),style)},
+    disc(cx,y,cz,r,style=S.top){parts.push(`<path d="${smoothPath(ring(cx,y,cz,r,0,Math.PI*2,24).slice(0,24).map(P),true)}" ${style}/>`)},
     // 圓柱：側面只畫看得到的前半圈，再蓋上頂面
     cyl(cx,y,cz,r,h){
-      s.poly([...ring(cx,y,cz,r,Math.PI,Math.PI*2),...ring(cx,y+h,cz,r,0,-Math.PI)],S.front);
+      s.poly([...ring(cx,y,cz,r,Math.PI,Math.PI*2),...ring(cx,y+h,cz,r,0,-Math.PI)],S.front,.6);
       s.disc(cx,y+h,cz,r);
     },
     label(at,dx,dy,text,anchor){
@@ -105,133 +166,174 @@ function addDims(s,{W,D,H,seatY},k){
   }
 }
 
+// 地上的影子：照家具的寬深畫一片淡淡的橢圓
+const groundShadow=(s,W,D)=>s.shadow(W/2,D/2,W*.58,D*.62);
+// 弧形上緣的板子（椅背、床頭板）：正面一片，上緣中間比兩邊高 arc
+function archPanel(s,x,y,z,w,h,arc,style=S.front){
+  const top=[];
+  for(let i=10;i>=0;i--){const u=i/10;top.push([x+w*u,y+h-arc+arc*Math.sin(Math.PI*u),z])}
+  s.arch([[x,y,z],[x+w,y,z]],top,style);
+}
+
 // 鋁架：四支立柱＋層板，中間夾著有拉門的箱子；boxes 是每個箱子的 [底, 頂]（佔總高的比例）
 function boxRack(s,{W,D,H},boxes){
-  const t=Math.max(H*.025,1),e=Math.min(W,D)*.02;
-  for(const x of [e,W-e])s.line([x,0,D-e],[x,H,D-e],S.leg);
-  if(boxes[0][0]>.2)s.box(0,H*.06,0,W,t,D);
+  const t=Math.max(H*.022,1),e=Math.min(W,D)*.03;
+  groundShadow(s,W,D);
+  for(const x of [e,W-e])s.line([x,0,D-e],[x,H,D-e],S.farLeg);
+  if(boxes[0][0]>.2)s.box(0,H*.06,0,W,t,D,.8);
   for(const [a,b] of boxes){
-    s.box(0,H*a,0,W,H*(b-a),D);
-    s.line([W/2,H*a,0],[W/2,H*b,0],S.thin);
-    for(const x of [W*.44,W*.56])s.line([x,H*(a+b)/2-H*.03,0],[x,H*(a+b)/2+H*.03,0],S.thin);
+    s.box(0,H*a,0,W,H*(b-a),D,2.2);
+    s.line([W/2,H*a+H*.02,0],[W/2,H*b-H*.02,0],S.thin);
+    for(const x of [W*.42,W*.58])s.dot([x,H*(a+b)/2,0],1);
   }
-  s.box(0,H-t,0,W,t,D);
+  s.box(0,H-t,0,W,t,D,.8);
   for(const x of [e,W-e])s.line([x,0,e],[x,H,e],S.leg);
   return {W,D,H};
 }
 
 const FIGURES=[
   {key:"table",label:"桌子",size:{W:120,D:60,H:75},draw(s,{W,D,H}){
-    const t=Math.max(H*.045,1.5),i=Math.min(W,D)*.05;
-    for(const [x,z] of [[i,D-i],[W-i,D-i],[i,i],[W-i,i]])s.line([x,0,z],[x,H-t,z],S.leg);
-    s.box(0,H-t,0,W,t,D);
+    // 桌面有厚度、四邊稍微超出桌腳；桌面下一圈牙板；腳上粗下細
+    const t=Math.max(H*.045,1.6),i=Math.min(W,D)*.07,a=Math.max(H*.08,2);
+    groundShadow(s,W,D);
+    for(const [x,z] of [[i,D-i],[W-i,D-i]])s.taper([x,H-t,z],[x,0,z],2.6,1.6,true);
+    s.box(i,H-t-a,i,W-2*i,a,D-2*i,1);
+    for(const [x,z] of [[i,i],[W-i,i]])s.taper([x,H-t-a,z],[x,0,z],3,1.9);
+    s.box(0,H-t,0,W,t,D,2.2);
     return {W,D,H};
   }},
   {key:"folding",label:"摺疊桌",size:{W:90,D:60,H:75},draw(s,{W,D,H}){
-    // 剪刀腳：前後各一組交叉（畫在正面最容易看出是交叉腳），中間一根橫桿連起來；後面那組畫淡一點
-    const t=Math.max(H*.045,1.5),i=Math.min(W,D)*.06,y=H-t;
+    // 剪刀腳：前後各一組交叉、腳底一根橫桿；後面那組畫淡一點
+    const t=Math.max(H*.045,1.6),i=Math.min(W,D)*.07,y=H-t;
+    groundShadow(s,W,D);
     s.line([i,0,D-i],[W-i,y,D-i],S.farLeg);s.line([W-i,0,D-i],[i,y,D-i],S.farLeg);
+    s.line([i,0,i],[i,0,D-i],S.farThin);s.line([W-i,0,i],[W-i,0,D-i],S.thin);
     s.line([W/2,y/2,D-i],[W/2,y/2,i],S.thin);
     s.line([i,0,i],[W-i,y,i],S.leg);s.line([W-i,0,i],[i,y,i],S.leg);
-    s.box(0,y,0,W,t,D);
+    s.dot([W/2,y/2,i],1.3);
+    s.box(0,y,0,W,t,D,2.2);
     return {W,D,H};
   }},
   {key:"chair",label:"椅子",seat:true,size:{W:44,D:46,H:85,SH:45},draw(s,{W,D,H,SH}){
-    const t=Math.max(H*.045,1.5),i=W*.05,bt=Math.max(D*.07,1.5),b0=SH+(H-SH)*.38;
-    for(const x of [i,W-i])s.line([x,0,D-i],[x,H-t,D-i],S.leg); // 後腳往上延伸成椅背立柱
-    for(const x of [i,W-i])s.line([x,0,i],[x,SH-t,i],S.leg);
-    s.box(0,SH-t,0,W,t,D);
-    s.box(0,b0,D-bt,W,H-b0,bt);
+    // 椅背：後腳往上延伸成立柱，上面一片弧形靠背；腳之間有橫撐；椅面厚一點、角修圓
+    const t=Math.max(H*.05,1.8),i=W*.07,bt=Math.max(D*.05,1.2),b0=SH+(H-SH)*.42,y=SH*.28;
+    groundShadow(s,W,D);
+    for(const x of [i,W-i])s.taper([x,H-(H-SH)*.05,D-i],[x,0,D-i],2.4,1.7,true);
+    s.line([i,y,D-i],[W-i,y,D-i],S.farThin);
+    archPanel(s,i*.4,b0,D-i,W-i*.8,H-b0,(H-b0)*.18);
+    s.line([i,y,i],[i,y,D-i],S.thin);s.line([W-i,y,i],[W-i,y,D-i],S.thin);
+    for(const x of [i,W-i])s.taper([x,SH-t,i],[x,0,i],2.8,1.9);
+    s.box(0,SH-t,0,W,t,D,2.6);
     return {W,D,H,seatY:SH};
   }},
   {key:"armchair",label:"扶手椅",seat:true,size:{W:60,D:62,H:100,SH:42},draw(s,{W,D,H,SH}){
-    const t=Math.max(H*.05,1.5),i=W*.045,bt=Math.max(D*.08,2),A=SH+(H-SH)*.4,aw=Math.max(W*.08,2),ah=Math.max(H*.035,1.5);
-    for(const x of [i,W-i])s.line([x,0,D-i],[x,H-t,D-i],S.leg);
-    for(const x of [i,W-i])s.line([x,0,i],[x,SH-t,i],S.leg);
-    s.box(0,SH-t,0,W,t,D);
-    s.box(0,SH+(H-SH)*.08,D-bt,W,(H-SH)*.92,bt);
-    for(const x of [0,W-aw]){
-      s.line([x+aw/2,SH,D*.12],[x+aw/2,A-ah,D*.12],S.leg);
-      s.box(x,A-ah,D*.05,aw,ah,D*.83);
-    }
+    // 藤椅：高的弧形靠背、兩側一條從靠背彎下來接到前腳的藤管扶手、椅面厚一點
+    const t=Math.max(H*.055,2),i=W*.06,A=SH+(H-SH)*.38,zb=D*.86;
+    groundShadow(s,W,D);
+    for(const x of [i,W-i])s.taper([x,SH,D-i],[x,0,D-i],2.6,1.8,true);
+    archPanel(s,W*.04,SH+(H-SH)*.04,zb,W*.92,(H-SH)*.96,(H-SH)*.16);
+    s.tube([[i,A,zb],[i,A+(H-SH)*.02,D*.45],[i,A-(H-SH)*.02,D*.12],[i,SH+(A-SH)*.45,D*.04],[i,SH,D*.06]]);
+    for(const x of [i,W-i])s.taper([x,SH-t,i],[x,0,i],3,2);
+    s.box(0,SH-t,0,W,t,D,3);
+    s.tube([[W-i,A,zb],[W-i,A+(H-SH)*.02,D*.45],[W-i,A-(H-SH)*.02,D*.12],[W-i,SH+(A-SH)*.45,D*.04],[W-i,SH,D*.06]]);
     return {W,D,H,seatY:SH};
   }},
   {key:"foldchair",label:"折疊椅",seat:true,size:{W:42,D:46,H:78,SH:45},draw(s,{W,D,H,SH,noBack,round}){
     // 左右兩側各一組交叉腳（從側面看是 X）：上端接在椅面底下、下端落地；左邊那組被椅子擋在後面，畫淡一點。
     // 沒有椅背的折疊椅（總高跟座高一樣）不畫椅背；品名有「圓」的畫圓椅面
-    const t=Math.max(H*.045,1.5),top=noBack?H:SH,y=top-t,bh=(H-SH)*.6;
+    const t=Math.max(H*.05,1.8),top=noBack?H:SH,y=top-t,bh=(H-SH)*.55;
+    groundShadow(s,W,D);
     if(round){
       // 圓椅面：腳往內縮，上端才會落在椅面的圓裡面
-      const r=Math.min(W,D)/2,cx=W/2,cz=D/2,q=r*.65,bt=Math.max(D*.07,1.5);
+      const r=Math.min(W,D)/2,cx=W/2,cz=D/2,q=r*.65,bt=Math.max(D*.06,1.2);
       const e=D*.06; // 腳落地的位置照商品的深度張開（深比椅面大的折疊椅，腳本來就往前後撐開）
       const cross=(x,style)=>{s.line([x,0,e],[x,y,cz+q],style);s.line([x,0,D-e],[x,y,cz-q],style)};
       cross(cx-r*.4,S.farLeg);
       if(!noBack){
         const zb=cz+r*.55; // 椅背立柱接在椅面後緣的圓裡面
         for(const x of [cx-r*.6,cx+r*.6])s.line([x,SH,zb],[x,H-t,zb],S.leg);
-        s.box(cx-r*.7,H-bh,zb-bt/2,r*1.4,bh,bt);
+        archPanel(s,cx-r*.72,H-bh,zb,r*1.44,bh,bh*.22);
       }
       cross(cx+r*.4,S.leg);
+      s.dot([cx+r*.4,y*.5,cz],1.2);
       s.cyl(cx,y,cz,r,t);
       return {W,D,H,seatY:top};
     }
-    const i=W*.06,bt=Math.max(D*.07,1.5);
+    const i=W*.07;
     const cross=(x,style)=>{s.line([x,0,i],[x,y,D-i],style);s.line([x,0,D-i],[x,y,i],style)};
     cross(i,S.farLeg);
-    s.box(0,y,0,W,t,D);
-    cross(W-i,S.leg);
     if(!noBack){
       for(const x of [i,W-i])s.line([x,SH,D-i],[x,H-t,D-i],S.leg);
-      s.box(0,H-bh,D-bt,W,bh,bt);
+      archPanel(s,0,H-bh,D-i,W,bh,bh*.22);
     }
+    s.box(0,y,0,W,t,D,2.4);
+    cross(W-i,S.leg);
+    s.dot([W-i,y*.5,D/2],1.2);
     return {W,D,H,seatY:top};
   }},
   {key:"roundstool",label:"圓凳",seat:true,size:{W:30,D:30,H:50},draw(s,{W,D,H}){
-    // 圓椅面＋四支直腳：腳直接接在椅面的圓邊底下（照椅面畫出來的橢圓找位置，才不會對不上）
-    const t=Math.max(H*.08,2),r=Math.min(W,D)/2,cx=W/2,cz=D/2;
-    const leg=(deg,style)=>{const [top]=ring(cx,H-t,cz,r*.8,deg*Math.PI/180,deg*Math.PI/180,1);s.line([top[0],top[1]-(H-t),0],top,style)};
-    leg(60,S.farLeg);leg(120,S.farLeg);
+    // 圓椅面＋四支往外張開的腳，腳中間一圈橫撐
+    const t=Math.max(H*.08,2),r=Math.min(W,D)/2,cx=W/2,cz=D/2,yr=H*.32;
+    groundShadow(s,W*.9,D*.9);
+    const at=(rad,deg,y)=>ring(cx,y,cz,rad,deg*Math.PI/180,deg*Math.PI/180,1)[0];
+    const leg=(deg,far)=>{const top=at(r*.62,deg,H-t),foot=at(r*.98,deg,0);s.taper([top[0],top[1],0],[foot[0],foot[1],0],far?2.2:2.6,far?1.6:1.8,far)};
+    leg(60,true);leg(120,true);
+    s.curve(ring(cx,yr,cz,r*.8,Math.PI*1.05,Math.PI*1.95,16),S.farThin);
+    leg(212);leg(328);
+    s.curve(ring(cx,yr,cz,r*.8,Math.PI*.05,Math.PI*.95,16),S.thin);
     s.cyl(cx,H-t,cz,r,t);
-    leg(212,S.leg);leg(328,S.leg);
     return {W,D,H,seatY:H};
   }},
   {key:"stool",label:"板凳",seat:true,size:{W:36,D:27,H:45},draw(s,{W,D,H}){
-    const t=Math.max(H*.1,2),i=Math.min(W,D)*.08,y=H*.3;
-    for(const [x,z] of [[i,D-i],[W-i,D-i]])s.line([x,0,z],[x,H-t,z],S.leg);
-    s.line([i,y,D-i],[W-i,y,D-i],S.thin);s.line([i,y,i],[i,y,D-i],S.thin);s.line([W-i,y,i],[W-i,y,D-i],S.thin);
-    for(const [x,z] of [[i,i],[W-i,i]])s.line([x,0,z],[x,H-t,z],S.leg);
-    s.line([i,y,i],[W-i,y,i],S.thin);
-    s.box(0,H-t,0,W,t,D);
+    // 板凳：厚的凳面、四支往外張開的腳、腳之間有橫撐
+    const t=Math.max(H*.09,2),i=Math.min(W,D)*.14,sp=Math.min(W,D)*.08,y=H*.3;
+    groundShadow(s,W*1.05,D);
+    for(const [x,z,fx] of [[i,D-i,-sp],[W-i,D-i,sp]])s.taper([x,H-t,z],[x+fx,0,z+sp*.5],2.4,1.7,true);
+    s.line([i-sp*.7,y,D-i],[W-i+sp*.7,y,D-i],S.farThin);
+    s.line([i-sp*.7,y,i],[i-sp*.7,y,D-i],S.thin);s.line([W-i+sp*.7,y,i],[W-i+sp*.7,y,D-i],S.thin);
+    for(const [x,z,fx] of [[i,i,-sp],[W-i,i,sp]])s.taper([x,H-t,z],[x+fx,0,z-sp*.5],2.8,1.9);
+    s.line([i-sp*.7,y,i],[W-i+sp*.7,y,i],S.thin);
+    s.box(0,H-t,0,W,t,D,2.6);
     return {W,D,H,seatY:H};
   }},
   {key:"rack",label:"層架",size:{W:60,D:35,H:120},draw(s,{W,D,H}){
-    const t=Math.max(H*.025,1),e=Math.min(W,D)*.02;
-    for(const x of [e,W-e])s.line([x,0,D-e],[x,H,D-e],S.leg);
-    for(const y of [H*.06,H*.37,H*.68,H-t])s.box(0,y,0,W,t,D);
+    const t=Math.max(H*.02,1),e=Math.min(W,D)*.03;
+    groundShadow(s,W,D);
+    for(const x of [e,W-e])s.line([x,0,D-e],[x,H,D-e],S.farLeg);
+    for(const y of [H*.06,H*.37,H*.68,H-t])s.box(0,y,0,W,t,D,.8);
     for(const x of [e,W-e])s.line([x,0,e],[x,H,e],S.leg);
     return {W,D,H};
   }},
   {key:"rackbox",label:"單箱架",size:{W:57,D:38,H:86},draw(s,p){return boxRack(s,p,[[.44,.8]])}},
   {key:"rackbox2",label:"雙箱架",size:{W:39,D:40,H:84},draw(s,p){return boxRack(s,p,[[.1,.42],[.5,.82]])}},
   {key:"cabinet",label:"櫃子",size:{W:80,D:40,H:90},draw(s,{W,D,H}){
-    const top=H*.2,m=W/2,hw=Math.min(W*.13,H*.15),hl=(H-top)*.2,hy=H-top-(H-top)*.2;
-    s.box(0,0,0,W,H,D);
-    s.line([0,H-top,0],[W,H-top,0],S.thin);
-    s.line([m,0,0],[m,H-top,0],S.thin);
-    s.line([m-hw,H-top/2,0],[m+hw,H-top/2,0],S.leg);
-    for(const x of [m-W*.08,m+W*.08])s.line([x,hy,0],[x,hy-hl,0],S.leg);
+    // 櫃子：最上面一層抽屜、下面兩片門，圓把手；頂板稍微超出櫃身、底下四支短腳
+    const f=Math.max(H*.05,1.5),ov=Math.min(W,D)*.02,top=Math.max(H*.035,1.2),body=H-f-top,dr=body*.22,m=W/2;
+    groundShadow(s,W,D);
+    for(const x of [W*.05,W*.95])s.taper([x,f,D*.9],[x,0,D*.9],2.2,1.6,true);
+    s.box(0,f,0,W,body,D,1.4);
+    s.box(-ov,H-top,-ov,W+ov*2,top,D+ov*2,1.6);
+    s.line([W*.03,H-top-dr,0],[W*.97,H-top-dr,0],S.thin);
+    s.line([m,f+body*.03,0],[m,H-top-dr-body*.03,0],S.thin);
+    s.dot([m,H-top-dr/2,0],1.2);
+    for(const x of [m-W*.07,m+W*.07])s.dot([x,f+(body-dr)*.55,0],1.2);
+    for(const x of [W*.05,W*.95])s.taper([x,f,D*.1],[x,0,D*.1],2.4,1.7);
     return {W,D,H};
   }},
   {key:"bed",label:"床",size:{W:150,D:190,H:90},draw(s,{W,D,H}){
-    const hb=Math.max(D*.05,3),base=Math.min(H*.35,D*.2),m=Math.min(H*.2,base*.7);
-    s.box(0,0,D-hb,W,H,hb);                       // 床頭板
-    s.box(0,0,0,W,base,D-hb);                     // 床架
-    s.box(W*.03,base,D*.02,W*.94,m,D-hb-D*.04);    // 床墊
-    s.box(W*.15,base+m,D-hb-D*.2,W*.7,m*.6,D*.15); // 枕頭
+    // 床：弧形床頭板、床架、厚床墊（角修得比較圓）、兩顆枕頭
+    const hb=Math.max(D*.04,3),base=Math.min(H*.3,D*.18),m=Math.min(H*.22,base*.8);
+    groundShadow(s,W,D);
+    archPanel(s,0,0,D-hb,W,H,H*.12,S.side);
+    archPanel(s,0,0,D-hb*.2,W,H,H*.12,S.front);
+    s.box(0,0,0,W,base,D-hb,1.4);
+    s.box(W*.02,base,D*.01,W*.96,m,D-hb-D*.02,4);
+    for(const x of [W*.1,W*.53])s.box(x,base+m,D-hb-D*.17,W*.37,m*.55,D*.13,3.4);
     return {W,D,H};
   }},
   {key:"box",label:"方塊",size:{W:60,D:40,H:60},draw(s,{W,D,H}){
-    s.box(0,0,0,W,H,D);
+    groundShadow(s,W,D);
+    s.box(0,0,0,W,H,D,2.4);
     return {W,D,H};
   }}
 ];

@@ -23,7 +23,7 @@ export function escapeHTML(str=""){
    程式畫出來的字用 textOf()／textHtml() 取。換行、**粗體** 在兩種地方都有效。
    新增一項：這裡加一筆、HTML 或程式改用它，後台表單會自動多一格。分類介紹不在這裡，在「分類管理」每個分類裡。 */
 export const TEXT_FIELDS=[
-  {key:"heroPlace",group:"首頁大圖",label:"最上面的小字（在地資訊）",def:"台北市大安區・文昌街 184 號"},
+  {key:"heroTag",group:"首頁大圖",label:"英文小標",def:"HSIN TONG FURNITURE"},
   {key:"heroTitle",group:"首頁大圖",label:"大標題",def:"信通家俱行"},
   {key:"heroSub",group:"首頁大圖",label:"副標",def:"讓家，更有溫度"},
   {key:"heroDesc",group:"首頁大圖",label:"說明文字",def:"用心挑選每一件家具，陪伴您每一個家的日常。溫潤、可靠、實用、美學、安心。",long:true},
@@ -73,8 +73,9 @@ export const TEXT_FIELDS=[
   {key:"favCopyFailed",group:"收藏清單",label:"複製的清單連結沒存好時的提示",def:"清單連結沒存好，請再按一次「複製清單連結」。"},
   {key:"buyTitle",group:"購買須知",label:"標題",def:"購買須知"},
   {key:"contactTitle",group:"聯繫我們",label:"標題",def:"聯繫我們"},
+  {key:"contactSub",group:"聯繫我們",label:"英文小標",def:"CONTACT US"},
   {key:"contactLead",group:"聯繫我們",label:"標題下面那句",def:"歡迎來門市看實品，或用下面的方式聯絡我們。",long:true},
-  {key:"footerBrand",group:"頁尾",label:"第一行",def:"信通家俱行｜台北市大安區文昌街 184 號"},
+  {key:"footerBrand",group:"頁尾",label:"第一行",def:"HSIN TONG FURNITURE｜信通家俱行｜讓家更有溫度"},
   {key:"footerCopy",group:"頁尾",label:"版權那行",def:"© 2026 信通家俱行"},
   {key:"statusOpen",group:"營業狀態（首頁大圖、聯繫我們；照「營業時間」自動算）",label:"營業中",def:"營業中・今天開到 {time}",hint:"{time} 會換成打烊時間"},
   {key:"statusLater",group:"營業狀態（首頁大圖、聯繫我們；照「營業時間」自動算）",label:"今天還沒開門",def:"今天 {time} 開門",hint:"{time} 會換成開門時間"},

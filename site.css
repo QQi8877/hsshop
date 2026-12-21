@@ -263,7 +263,7 @@ nav.nav--scrolled .nav-logo{font-size:16px}
 .open-status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--open-dot,#9a8f80);flex:none}
 .open-status.is-open{--open-dot:#4f8a4b}
 .open-status.is-open::before{box-shadow:0 0 0 3px rgba(79,138,75,.18)}
-.open-status--dark{margin:10px 0 0;color:var(--inverse-text-secondary)}
+.open-status--dark{margin:12px 0 0;color:var(--inverse-text-secondary)}
 .open-status--dark.is-open{--open-dot:#7cc576}
 .open-status--dark.is-open::before{box-shadow:0 0 0 3px rgba(124,197,118,.2)}
 @keyframes open-status-in{from{opacity:0}}
@@ -816,6 +816,7 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
   color:var(--white);
   font-weight:600;
 }
+.contact-sub{margin:6px 0 0}
 .contact-lead{color:var(--inverse-text-secondary);font-size:15px;line-height:1.8;margin:18px 0 26px}
 .contact-actions{display:flex;flex-wrap:wrap;gap:10px}
 .contact-btn{
@@ -1130,7 +1131,7 @@ footer a:hover{color:var(--color-on-dark)}
 .nav-links a:hover{color:var(--brand-text)}
 
 /* 首頁主視覺 */
-.hero-tag{font-family:var(--font-body);letter-spacing:.12em;color:var(--brand-text)} /* 在地資訊（地址）：中文字距 .12em，比原本英文小標的 .24em 收一點 */
+.hero-tag{font-family:var(--font-body);letter-spacing:.24em;color:var(--brand-text)}
 .hero-title{line-height:1.12}
 .hero-sub{color:var(--brand-text)}
 .hero-desc{line-height:1.8;}
@@ -1225,6 +1226,7 @@ footer a:hover{color:var(--color-on-dark)}
 .buy-a{color:var(--text-secondary);line-height:1.85}
 #contact{background:var(--inverse-bg)}
 .contact-heading{font-size:30px;line-height:1.3}
+.contact-sub{color:var(--inverse-accent);font-size:12px;font-weight:600;letter-spacing:.24em}
 .contact-row dd{color:var(--inverse-text)}
 
 @media(max-width:760px){
@@ -1262,7 +1264,7 @@ h2.brand-heading{letter-spacing:.06em}
 .hero-title{font-size:58px;letter-spacing:.04em}
 .hero-sub{font-size:19px;font-weight:600;letter-spacing:.1em}
 .hero-desc{font-size:16px;color:var(--text-secondary)}
-.hero-tag{font-size:13px;font-weight:600}
+.hero-tag{font-size:12px;font-weight:600}
 
 /* 區塊標題：加粗放大，前面一小段木色短線，進到畫面時短線拉長 */
 .sec-head h2,.listing-title{font-size:26px;font-weight:600;letter-spacing:.04em;display:flex;align-items:center;gap:12px}

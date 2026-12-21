@@ -1,5 +1,5 @@
-// 2026-12「不像套版網站」那批（B1、B2、B4、B5、B6、B7、B8、B10）：
-// 營業中／幾點開門、在地資訊取代英文小標、三個大標題用明體、紙紋底、捲動進場、收藏愛心彈一下、
+// 2026-12「不像套版網站」那批（B1、B4、B5、B6、B7、B8、B10；B2 老闆決定不改）：
+// 營業中／幾點開門、三個大標題用明體、紙紋底、捲動進場、收藏愛心彈一下、
 // 換分類時商品滑到新位置、購買須知平滑展開
 import {launch,setup,ORIGIN,checker,ROOT} from "./lib.mjs";
 import path from "node:path";
@@ -19,7 +19,7 @@ ok(R.openStatus("每天 18:00-02:00",tpe(1))?.open===true&&R.openStatus("每天 
 ok(R.openStatus("週一至週五 10:00-18:00",tpe(13))===null&&R.openStatus("每天 10:00-21:00，週二公休",tpe(13))===null,"unreadable hours → nothing shown");
 ok(R.openStatus(H,tpe(13),{statusOpen:"開門囉，{time} 打烊"})?.text==="開門囉，21:00 打烊","owner's own wording from 網站文字");
 ok(JSON.stringify(R.storeJsonLd({hours:H}).openingHoursSpecification)==='[{"@type":"OpeningHoursSpecification","dayOfWeek":["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"],"opens":"10:00","closes":"21:00"}]',"Google opening hours unchanged");
-ok(!R.TEXT_FIELDS.some(f=>/HSIN|TONG|FURNITURE|CONTACT/.test(f.def)),"no English all-caps labels left in the site texts");
+ok(R.TEXT_FIELDS.some(f=>f.key==="heroTag")&&R.TEXT_FIELDS.some(f=>f.key==="contactSub"),"English small labels stay editable (老闆決定 B2 不改)");
 
 const b=await launch();
 async function open(w,h,{at,reduce=false,url="/"}={}){
@@ -33,7 +33,7 @@ async function open(w,h,{at,reduce=false,url="/"}={}){
 }
 const statusOf=pg=>pg.$$eval("[data-open-status]",els=>els.map(e=>({hidden:e.hidden,text:e.textContent,open:e.classList.contains("is-open")})));
 
-// 2. 首頁：營業狀態、在地資訊、明體大標題、紙紋
+// 2. 首頁：營業狀態、明體大標題、紙紋（英文小標保留）
 {
   let {ctx,pg}=await open(1366,860,{at:tpe(13)});
   let st=await statusOf(pg);
@@ -41,8 +41,9 @@ const statusOf=pg=>pg.$$eval("[data-open-status]",els=>els.map(e=>({hidden:e.hid
   const page=await pg.evaluate(()=>({tag:document.querySelector(".hero-tag").textContent,text:document.body.innerText,
     heads:[...document.querySelectorAll("h2.brand-heading")].map(h=>[h.textContent,getComputedStyle(h).fontFamily]),
     grain:getComputedStyle(document.body).backgroundImage}));
-  ok(/文昌街/.test(page.tag),"hero small line is the address: "+page.tag);
-  ok(!/HSIN TONG|CONTACT US/.test(page.text),"no English labels on the page");
+  ok(/HSIN TONG/.test(page.tag)&&/CONTACT US/.test(page.text),"English small labels kept (B2 不改)");
+  const order=await pg.evaluate(()=>{const s=document.querySelector("#contact .contact-sub"),st=document.querySelector("#contact [data-open-status]");return !!(s&&st&&s.compareDocumentPosition(st)&Node.DOCUMENT_POSITION_FOLLOWING)});
+  ok(order,"contact: open status sits under CONTACT US");
   ok(page.heads.length===3&&page.heads.every(([,f])=>/^"?HS Serif/.test(f)),"本月選品／購買須知／聯繫我們 use the serif "+JSON.stringify(page.heads));
   ok(page.grain.includes("data:image/svg+xml"),"page background has the paper grain");
   await ctx.close();

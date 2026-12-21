@@ -14,10 +14,11 @@ import{getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged}from"https:
 // 尺寸示意圖跟前台共用同一份（改了那個檔案要把 ?v= 加一，見檔案開頭說明）
 import{DIM_FIGURES,dimFigureSvg,figureDimsOf,autoDimFigureKey,hasSeatHeight}from"../dim-figures.js?v=5";
 // 商品說明的過濾、「前台順序」的排法跟前台用同一份規則（改了 shop-render.js 要把 ?v= 加一）
-import{catalogOrderCompare,productPageTitle,productSearchDesc,TEXT_FIELDS,categoryIntro,isListedProduct}from"../shop-render.js?v=24";
+import{catalogOrderCompare,productPageTitle,productSearchDesc,TEXT_FIELDS,categoryIntro,isListedProduct,
+  priceDigits,groupThousands,formatPrice,smallestVariantIndex,getSizeSummary}from"../shop-render.js?v=25";
 import{escapeHTML}from"./util.js?v=1";
 import{uniformSubject,uploadToCloudinary,loadImage,PHOTO_BG,PHOTO_TARGET_W,PHOTO_TARGET_H,SUBJECT_TARGET_FRACTION,detectSubjectBBox,resizeImageToUniform,resizeToThumb,isUrl,thumbFor,capOriginalDataUrl,resizeSquareImage,convertGdriveUrl,normalizePhotoUrl}from"./image-tools.js?v=4";
-import{rteInit,richTextIsEmpty,sanitizeRichText}from"./rich-text.js?v=18";
+import{rteInit,richTextIsEmpty,sanitizeRichText}from"./rich-text.js?v=19";
 import{CSV_HEADERS,csvEscapeCell,parseCSV}from"./csv.js?v=1";
 
 const firebaseConfig={
@@ -2060,18 +2061,9 @@ function scheduleFigureRefresh(){
    每個規格：名稱、寬、深、高、價格（選填，沒填用商品的價格）。有規格時，上面的寬深高自動填最小的規格、不能改
    （商品列表排序、篩選、後台表格都看那三格），前台商品頁則照客人選的規格顯示。 */
 const variantNamed=()=>workingVariants.filter(v=>String(v.name||"").trim());
-function smallestVariant(list){
-  let best=list[0],bestVol=Infinity;
-  for(const v of list){
-    const n=[v.width,v.depth,v.height].map(x=>parseFloat(String(x??"")));
-    const vol=n.reduce((a,b)=>a*(Number.isFinite(b)&&b>0?b:1),1);
-    if(n.some(x=>Number.isFinite(x)&&x>0)&&vol<bestVol){bestVol=vol;best=v}
-  }
-  return best;
-}
 function syncDimsFromVariants(){
   const named=variantNamed(),lock=named.length>0;
-  const small=lock?smallestVariant(named):null;
+  const small=lock?named[smallestVariantIndex({variants:named})]:null; // 哪個最小跟前台卡片同一套算法（shop-render.js）
   [["pWidth","width"],["pDepth","depth"],["pHeight","height"]].forEach(([id,k])=>{
     const el=document.getElementById(id);
     if(lock)el.value=String(small[k]??"").trim();
@@ -2144,19 +2136,10 @@ function remapOptionPhotos(mapIndex){
 window.setLeadTime=function(text){document.getElementById("pLeadTime").value=text};
 
 /* ── 價格：自動加「$」和千分位 ───────────────────────────────── */
-// 純金額（可以已經打了 $／NT$、千分位逗號、空格、全形數字或「元」）→ 只留數字；
-// 「洽詢」這類文字 → null，照原樣存、照原樣顯示
-function priceDigits(text){
-  const t=String(text??"").replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/[\s,，]/g,"");
-  const m=/^(?:NT\$|\$|＄)?(\d+)元?$/i.exec(t);
-  return m?m[1].replace(/^0+(?=\d)/,""):null;
-}
-const groupThousands=digits=>digits.replace(/\B(?=(\d{3})+(?!\d))/g,",");
+// 金額怎麼認、怎麼寫跟前台同一份（shop-render.js 的 priceDigits／groupThousands／formatPrice）：
+// 純金額（可以已經打了 $／NT$、千分位逗號、空格、全形數字或「元」）存成只有數字，「洽詢」這類文字照原樣存、照原樣顯示。
 // 表格、匯入預覽顯示用：「100000」→「$ 100,000」（跟前台一樣），文字原樣
-function priceLabel(text){
-  const t=String(text??"").trim(),digits=priceDigits(t);
-  return digits!=null?`$ ${groupThousands(digits)}`:t;
-}
+const priceLabel=formatPrice;
 // 存檔用：金額只存數字（「100,000」→「100000」），文字原樣
 function priceForSave(text){
   const t=String(text??"").trim(),digits=priceDigits(t);
@@ -2603,12 +2586,11 @@ function renderSeoPreview(){
 });
 document.getElementById("pDesc").addEventListener("input",renderSeoPreview);
 
-function getSizeSummary(dimensions,size){
-  const parts=[];
-  if(dimensions.width)parts.push(`寬 ${dimensions.width}`);
-  if(dimensions.depth)parts.push(`深 ${dimensions.depth}`);
-  if(dimensions.height)parts.push(`高 ${dimensions.height}`);
-  return parts.length?`${parts.join(" x ")} cm`:(size||"");
+// 存檔、匯入比對用的尺寸文字：寫法跟前台同一份（shop-render.js 的 getSizeSummary）；
+// 寬深高都沒填時用原本的文字（可以是空的，前台才會顯示「尺寸洽詢」）
+function sizeTextOf(dimensions,size=""){
+  const d=dimensions||{};
+  return [d.width,d.depth,d.height].some(v=>String(v??"").trim())?getSizeSummary({dimensions:d}):String(size||"");
 }
 
 // 提醒：前台的標題字型只收網站用得到的字（每小時自動更新時 _tools/subset-fonts.py 重新瘦身）。
@@ -2638,7 +2620,7 @@ window.saveProduct=async function({next=false}={}){
     height:document.getElementById("pHeight").value.trim()
   };
   // 尺寸文字跟著寬深高走（前台卡片、收藏清單、LINE 訊息用）；寬深高清空就跟著清空，不會留下舊尺寸
-  const size=getSizeSummary(dimensions,"");
+  const size=sizeTextOf(dimensions,"");
   const rawDesc=document.getElementById("pDesc").innerHTML.trim();
   const data={
     mainCat:document.getElementById("pMainCat").value,
@@ -3372,8 +3354,8 @@ window.handleCSVImport=async function(event){
     const newHeight=(heightCell||"").trim();
     const dimsChanged=newWidth!==(d.width||"")||newDepth!==(d.depth||"")||newHeight!==(d.height||"");
     if(dimsChanged){
-      const oldSize=getSizeSummary(d,product.size)||"（空白）";
-      const newSize=getSizeSummary({width:newWidth,depth:newDepth,height:newHeight},"")||"（空白）";
+      const oldSize=sizeTextOf(d,product.size)||"（空白）";
+      const newSize=sizeTextOf({width:newWidth,depth:newDepth,height:newHeight},"")||"（空白）";
       fieldChanges.push({key:"dims",label:"尺寸",oldVal:oldSize,newVal:newSize});
     }
 
@@ -3450,7 +3432,7 @@ window.confirmCSVImport=async function(){
         c.product.dimensions.width=c.newWidth;
         c.product.dimensions.depth=c.newDepth;
         c.product.dimensions.height=c.newHeight;
-        c.product.size=getSizeSummary(c.product.dimensions,""); // 跟編輯商品一樣，尺寸文字跟著寬深高走
+        c.product.size=sizeTextOf(c.product.dimensions,""); // 跟編輯商品一樣，尺寸文字跟著寬深高走
       }
       if(c.priceChanged)c.product.price=c.newPrice;
       if(c.statusChanged)c.product.status=c.newStatus;

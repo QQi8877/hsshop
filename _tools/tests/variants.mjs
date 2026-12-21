@@ -50,10 +50,37 @@ const choice=await pg.evaluate(()=>document.querySelector("#favoritesList .favor
 ok(choice==="寬 60 cm／梧桐色","favorites list shows the choice: "+choice);
 const meta=await pg.evaluate(()=>document.querySelector("#favoritesList .favorite-item-meta")?.textContent||"");
 ok(meta.includes("寬 60")&&meta.includes("高 120"),"favorites list shows the chosen spec's size: "+meta);
+// 分享連結（客人送出時附的清單連結）也記下數量、備註、規格和顏色，老闆打開看到的跟客人選的一樣
+await pg.click('#lbInfo .lb-var[data-var="1"]');await pg.waitForTimeout(200); // 換回寬 40（不是第一個規格）
+await pg.evaluate(()=>toggleFavoritesPanel(true));await pg.waitForTimeout(400);
+await pg.click('#favoritesList .qty-btn[data-dir="1"]');await pg.waitForTimeout(150);
+await pg.fill("#favoritesList .favorite-item-note","想看實品");await pg.waitForTimeout(150);
+await pg.evaluate(()=>{window.__copied=null;Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>{window.__copied=t}}})});
+const copyCode=async()=>{await pg.click(".favorites-copy-btn");await pg.waitForTimeout(1000);return((await pg.evaluate(()=>window.__copied)||"").match(/#w=([a-z0-9]+)$/)||[])[1]};
+const code=await copyCode();
+const doc=code&&store.get(`${SITE}/wishlists/${code}`);
+ok(doc&&doc.ids?.[0]===ID&&doc.items?.[0]?.qty===2&&doc.items[0].note==="想看實品"&&doc.items[0].spec==="寬 40 cm"&&doc.items[0].color==="梧桐色",
+  "shared link stores qty, note, spec, colour: "+JSON.stringify(doc));
+const shared=async c=>{const p2=await ctx.newPage();p2.on("pageerror",e=>errs.push(e.message));await p2.goto(`${ORIGIN}/#w=${c}`);
+  await p2.waitForSelector("#wishlistModal.open #wishlistItems .favorite-item",{timeout:8000});
+  const r=await p2.evaluate(()=>{const it=document.querySelector("#wishlistItems .favorite-item");return {name:it.querySelector(".favorite-item-name")?.textContent,
+    choice:it.querySelector(".favorite-item-choice")?.textContent||"",meta:it.querySelector(".favorite-item-meta")?.textContent||"",note:it.querySelector(".favorite-item-shared-note")?.textContent||""}});
+  await p2.close();return r};
+let sh=await shared(code);
+ok(sh.name.includes("× 2")&&sh.choice==="寬 40 cm／梧桐色"&&sh.meta.includes("寬 40")&&sh.note==="備註：想看實品","opening the shared link shows what the customer chose: "+JSON.stringify(sh));
+// 資料庫權限只收 {ids, createdAt}：退回只存商品，連結照樣能用
+ctx.__rejectWishlistItems=true;
+const code2=await copyCode();
+const doc2=code2&&store.get(`${SITE}/wishlists/${code2}`);
+ok(doc2&&doc2.ids?.[0]===ID&&!("items" in doc2)&&(await pg.textContent("#toast")).includes("已複製"),"rules that only allow ids: still saves a working link "+JSON.stringify(doc2));
+sh=await shared(code2);
+ok(sh.name&&!sh.name.includes("×")&&sh.choice==="","old-style link (ids only) still opens: "+JSON.stringify(sh));
+ctx.__rejectWishlistItems=false;
+await pg.evaluate(()=>toggleFavoritesPanel(false));
 // 重新打開：照收藏的選好
 await pg.goto(ORIGIN+"/p/"+ID);await pg.waitForSelector("#lightbox.open");await pg.waitForTimeout(1500);
 s=await info();
-ok(s.label==="規格：寬 60 cm","reopening a favorited product restores its spec");
+ok(s.label==="規格：寬 40 cm","reopening a favorited product restores its spec: "+s.label); // 上面分享連結那段換回了寬 40
 // 列表卡片
 await pg.goto(ORIGIN+"/c/cat-storage");await pg.waitForTimeout(1500);
 const card=await pg.evaluate(name=>{const c=[...document.querySelectorAll("#productsGrid .product-card")].find(c=>c.querySelector(".product-name")?.textContent.trim()===name);

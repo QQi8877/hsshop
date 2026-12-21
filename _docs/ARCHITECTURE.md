@@ -72,6 +72,12 @@
 `hs:landed`（主程式送給 siteFx：開頁第一次畫好商品，重新整理／上一頁回到原本位置也做完了，siteFx 這時才打開整頁對齊；
 位置記在 sessionStorage 的 `hs_scroll_v1`）。siteFx 不要去讀主程式的變數；例外是「3. 整頁翻頁」要看首頁幾個區塊
 （`#hero`、`#homeB2`、`#categories`、`#buyInfo`、`#contact`）的位置和選單的字（小圓點的名稱），改這些 id 時要一起改。
+捲動時要做的事（主程式和 siteFx 都一樣）一律用 `site.js` 的 `onScrollFrame(fn)` 登記，整份只有一個 scroll 監聽、每個畫面跑一次；
+不要再自己 `addEventListener("scroll")`（2026-12 從五組整合成一組）。
+
+**收藏清單的分享連結**：`sitedata/{SITE_DOC}/wishlists/{短碼}` 存 `{ids, items, createdAt}`，`items` 是每件的
+`{id, qty, note, spec, color}`（打開連結時照客人選的規格、顏色、數量、備註顯示）；後台「詢價熱度」只看 `ids`。
+資料庫權限擋掉 `items` 時前台會退回只存 `{ids, createdAt}`，連結照樣能開。
 
 **(4) 版本號 `?v=`**：瀏覽器會快取，改了檔案就要把「引用它的地方」的數字加一：
 
@@ -84,7 +90,7 @@
 | `admin/*.js`、`manage.css` | 引用它的那一行（`manage.html` 或 `admin/manage.js`） |
 
 一個檔案的 import 網址變了，它自己的內容也算改了，要再往上加一層（例如 `shop-render.js` 改版號 → `admin/rich-text.js` 內容變了 → `admin/manage.js` 裡 `rich-text.js?v=` 也要加）。
-目前版本：site.css 4、site 16、shop-render 24、dim-figures 5、manage.js 22、rich-text 18、image-tools 4、manage.css 8、csv 1、util 1。
+目前版本：site.css 5、site 17、shop-render 25、dim-figures 5、manage.js 23、rich-text 19、image-tools 4、manage.css 9、csv 1、util 1。
 
 **(5) 網站文字（後台「網站文字」）**：給客人看的固定文字都登記在 `shop-render.js` 的 `TEXT_FIELDS`（key、預設文字、後台分組）。
 HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文字；每小時更新會把根目錄 `index.html` 換成老闆的字，所以 main 上看到的可能是老闆改過的字），前台 `applyPageText` 和 `build-pages.mjs` 的 `fillPageText` 都會換成後台填的字；

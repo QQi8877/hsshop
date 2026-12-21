@@ -467,12 +467,14 @@ export function priceDigits(text){
   const m=/^(?:NT\$|\$|＄)?(\d+)元?$/i.exec(t);
   return m?m[1].replace(/^0+(?=\d)/,""):null;
 }
+// 數字加千分位逗號："100000" → "100,000"（後台輸入價格時也用這個）
+export const groupThousands=digits=>String(digits).replace(/\B(?=(\d{3})+(?!\d))/g,",");
 export function formatPrice(price){
   const text=String(price||"").trim();
   if(!text)return "";
   // 金額一律顯示成「$ 3,200」（自動補 $ 和千分位），其他文字（例如「洽詢」）原樣顯示
   const digits=priceDigits(text);
-  return digits!=null?`$ ${digits.replace(/\B(?=(\d{3})+(?!\d))/g,",")}`:text;
+  return digits!=null?`$ ${groupThousands(digits)}`:text;
 }
 // 商品卡片的價格：有規格的用最小規格的價格，規格價格不一樣時後面加「起」
 export function cardPriceHtml(product,now=new Date(),pageText){
@@ -767,9 +769,10 @@ export function categoryNavHtml(catalog,listed,activeMain="全部",activeSub=nul
 // 分類頁一開始就畫好的商品格（沒跑程式的時候看得到、Google 也找得到每件商品的連結）。
 // 前台程式載入後會用自己的版本（愛心、第二張照片…）整個換掉，所以這裡只要長得一樣就好。
 const STATIC_GRID_WIDTHS=[200,280,400,500,600,800];
-// 商品格照片實際顯示多寬（給瀏覽器挑哪一張尺寸的照片）：跟 index.html「視覺 3.0」商品格的欄數一起改。
-// 手機：左邊分類欄 104px＋兩欄；電腦：左邊分類 165px＋外距，760～1099 三欄、～1499 四欄、～1899 五欄、再寬六欄
-export const GRID_IMG_SIZES="(max-width:760px) calc(50vw - 66px), (max-width:1099px) calc(33vw - 93px), (max-width:1499px) calc(25vw - 75px), (max-width:1899px) calc(20vw - 64px), calc(16.6vw - 56px)";
+// 商品格照片實際顯示多寬（給瀏覽器挑哪一張尺寸的照片）：跟 site.css「視覺 3.0」商品格的欄數、左邊分類欄的寬度和空隙一起改。
+// 手機：左邊分類欄 104px＋兩欄；電腦：左邊木色分類欄（含兩邊一樣寬的空隙），760～1099 三欄、～1499 四欄、～1899 五欄、再寬六欄。
+// 數字是實際量出來的（2026-12 分類欄改成木色、加寬之後重量）：照片寬＝這裡算的寬，誤差 1px 內。
+export const GRID_IMG_SIZES="(max-width:760px) calc(50vw - 66px), (max-width:1099px) calc(33.4vw - 107px), (max-width:1499px) calc(25vw - 87px), (max-width:1899px) calc(20vw - 74px), calc(16.67vw - 65px)";
 export function staticProductCardHtml(product,catalog,now=new Date(),pageText){
   const photo=(product.photos||[]).filter(Boolean)[0];
   const isWeb=/^https?:\/\//i.test(photo||"");

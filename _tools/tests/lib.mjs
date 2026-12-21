@@ -72,6 +72,9 @@ export async function setup(context,{store,blockSiteJson=false}={}){
         stats.reads+=Math.max(1,result.length); // 正式資料庫查到 0 筆也算 1 次讀取
       }else if(op==="set"){
         if(context.__failWrites)return route.fulfill({contentType:"application/json",body:JSON.stringify({error:"simulated write failure"})});
+        // 模擬資料庫權限只收收藏清單的 {ids, createdAt}（多存 items 會被擋）
+        if(context.__rejectWishlistItems&&body.writes.some(w=>/\/wishlists\//.test(w.path)&&w.data&&"items" in w.data))
+          return route.fulfill({contentType:"application/json",body:JSON.stringify({error:"permission-denied: Missing or insufficient permissions."})});
         for(const w of body.writes){
           stats.writes++;stats.log.push("write:"+w.path);
           if(w.data==null)store.delete(w.path);

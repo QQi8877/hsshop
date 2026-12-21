@@ -77,6 +77,9 @@ export const TEXT_FIELDS=[
   {key:"contactLead",group:"聯繫我們",label:"標題下面那句",def:"歡迎來門市看實品，或用下面的方式聯絡我們。",long:true},
   {key:"footerBrand",group:"頁尾",label:"第一行",def:"HSIN TONG FURNITURE｜信通家俱行｜讓家更有溫度"},
   {key:"footerCopy",group:"頁尾",label:"版權那行",def:"© 2026 信通家俱行"},
+  {key:"statusOpen",group:"營業狀態（首頁大圖、聯繫我們；照「營業時間」自動算）",label:"營業中",def:"營業中・今天開到 {time}",hint:"{time} 會換成打烊時間"},
+  {key:"statusLater",group:"營業狀態（首頁大圖、聯繫我們；照「營業時間」自動算）",label:"今天還沒開門",def:"今天 {time} 開門",hint:"{time} 會換成開門時間"},
+  {key:"statusClosed",group:"營業狀態（首頁大圖、聯繫我們；照「營業時間」自動算）",label:"已經打烊",def:"已打烊・明天 {time} 開門",hint:"{time} 會換成開門時間"},
 ];
 const TEXT_DEFAULTS=Object.fromEntries(TEXT_FIELDS.map(f=>[f.key,f.def]));
 // 店家沒設定 LINE 時（收藏清單送不出去），這幾句的預設改成請客人直接聯絡（店家自己改過就照店家的）
@@ -467,12 +470,14 @@ export function priceDigits(text){
   const m=/^(?:NT\$|\$|＄)?(\d+)元?$/i.exec(t);
   return m?m[1].replace(/^0+(?=\d)/,""):null;
 }
+// 數字加千分位逗號："100000" → "100,000"（後台輸入價格時也用這個）
+export const groupThousands=digits=>String(digits).replace(/\B(?=(\d{3})+(?!\d))/g,",");
 export function formatPrice(price){
   const text=String(price||"").trim();
   if(!text)return "";
   // 金額一律顯示成「$ 3,200」（自動補 $ 和千分位），其他文字（例如「洽詢」）原樣顯示
   const digits=priceDigits(text);
-  return digits!=null?`$ ${digits.replace(/\B(?=(\d{3})+(?!\d))/g,",")}`:text;
+  return digits!=null?`$ ${groupThousands(digits)}`:text;
 }
 // 商品卡片的價格：有規格的用最小規格的價格，規格價格不一樣時後面加「起」
 export function cardPriceHtml(product,now=new Date(),pageText){
@@ -767,9 +772,10 @@ export function categoryNavHtml(catalog,listed,activeMain="全部",activeSub=nul
 // 分類頁一開始就畫好的商品格（沒跑程式的時候看得到、Google 也找得到每件商品的連結）。
 // 前台程式載入後會用自己的版本（愛心、第二張照片…）整個換掉，所以這裡只要長得一樣就好。
 const STATIC_GRID_WIDTHS=[200,280,400,500,600,800];
-// 商品格照片實際顯示多寬（給瀏覽器挑哪一張尺寸的照片）：跟 index.html「視覺 3.0」商品格的欄數一起改。
-// 手機：左邊分類欄 104px＋兩欄；電腦：左邊分類 165px＋外距，760～1099 三欄、～1499 四欄、～1899 五欄、再寬六欄
-export const GRID_IMG_SIZES="(max-width:760px) calc(50vw - 66px), (max-width:1099px) calc(33vw - 93px), (max-width:1499px) calc(25vw - 75px), (max-width:1899px) calc(20vw - 64px), calc(16.6vw - 56px)";
+// 商品格照片實際顯示多寬（給瀏覽器挑哪一張尺寸的照片）：跟 site.css「視覺 3.0」商品格的欄數、左邊分類欄的寬度和空隙一起改。
+// 手機：左邊分類欄 104px＋兩欄；電腦：左邊木色分類欄（含兩邊一樣寬的空隙），760～1099 三欄、～1499 四欄、～1899 五欄、再寬六欄。
+// 數字是實際量出來的（2026-12 分類欄改成木色、加寬之後重量）：照片寬＝這裡算的寬，誤差 1px 內。
+export const GRID_IMG_SIZES="(max-width:760px) calc(50vw - 66px), (max-width:1099px) calc(33.4vw - 107px), (max-width:1499px) calc(25vw - 87px), (max-width:1899px) calc(20vw - 74px), calc(16.67vw - 65px)";
 export function staticProductCardHtml(product,catalog,now=new Date(),pageText){
   const photo=(product.photos||[]).filter(Boolean)[0];
   const isWeb=/^https?:\/\//i.test(photo||"");
@@ -824,16 +830,38 @@ function intlPhone(phone){
   if(d.startsWith("+"))return d;
   return d.startsWith("0")?`+886-${String(phone).trim().replace(/^0/,"").replace(/\s+/g,"-")}`:String(phone).trim();
 }
-// 營業時間：看得懂「全年無休／每天／每日 10:00-21:00」這種寫法才給 Google 結構化的時間；
-// 看不懂（例如每天時間不一樣）就不放，不要給錯的
-function openingHoursSpec(hours){
+// 營業時間：看得懂「全年無休／每天／每日 10:00-21:00」這種每天都一樣的寫法才回傳 {open:"10:00",close:"21:00"}；
+// 看不懂（例如每天時間不一樣、有公休日）回傳 null。給 Google 的時間、網站上的「營業中」都用這一份，看不懂就都不放，不要給錯的
+export function dailyHours(hours){
   const text=String(hours||"");
   const t=text.match(/(\d{1,2})[:：](\d{2})\s*[-–—~～至到]\s*(\d{1,2})[:：](\d{2})/);
-  if(!t||!/全年無休|每天|每日|天天/.test(text))return undefined;
-  const hm=(h,m)=>`${String(h).padStart(2,"0")}:${m}`;
+  if(!t||!/全年無休|每天|每日|天天/.test(text)||/休(?!.*無休)|公休|店休/.test(text.replace(/全年無休/g,"")))return null;
+  const [h1,m1,h2,m2]=t.slice(1).map(Number);
+  if(h1>24||h2>24||m1>59||m2>59)return null;
+  const hm=(h,m)=>`${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}`;
+  return {open:hm(h1,m1),close:hm(h2,m2)};
+}
+function openingHoursSpec(hours){
+  const d=dailyHours(hours);
+  if(!d)return undefined;
   return [{"@type":"OpeningHoursSpecification",
     dayOfWeek:["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"],
-    opens:hm(t[1],t[2]),closes:hm(t[3],t[4])}];
+    opens:d.open,closes:d.close}];
+}
+// 現在有沒有開（照台北時間算，客人在國外看也一樣）：回傳 {open:true/false, text:"營業中・今天開到 21:00"}；
+// 營業時間看不懂就回傳 null（網站上就不顯示）。開到半夜過後（例如 10:00-02:00）也算得對
+export function openStatus(hours,now=new Date(),pageText){
+  const d=dailyHours(hours);
+  if(!d)return null;
+  const toMin=t=>{const [h,m]=t.split(":").map(Number);return h*60+m};
+  const tw=new Date(now.getTime()+8*3600e3); // 台北是 UTC+8，沒有日光節約時間
+  const cur=tw.getUTCHours()*60+tw.getUTCMinutes();
+  const o=toMin(d.open),c=toMin(d.close);
+  if(o===c)return {open:true,text:textOf(pageText,"statusOpen",{vars:{time:d.close}})}; // 24 小時
+  const isOpen=o<c?cur>=o&&cur<c:cur>=o||cur<c;
+  if(isOpen)return {open:true,text:textOf(pageText,"statusOpen",{vars:{time:d.close}})};
+  // 沒開：還沒到今天的開門時間＝「今天幾點開門」；已經過了打烊時間＝「明天幾點開門」
+  return {open:false,text:textOf(pageText,cur<o?"statusLater":"statusClosed",{vars:{time:d.open}})};
 }
 // 門市在地圖上的位置（Google 地圖上對著店按右鍵拿到的經緯度）。搬家的話記得改這裡
 const STORE_GEO={latitude:25.032357,longitude:121.554016};

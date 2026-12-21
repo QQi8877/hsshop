@@ -6,7 +6,7 @@
 // 價格、尺寸、商品說明、商品頁右側那一欄的顯示規則跟後台、自動產生的商品頁共用同一份：shop-render.js
 // （尺寸示意圖在它 import 的 dim-figures.js；改了這兩個檔案要把 ?v= 加一，見檔案開頭說明）。
 // 網址用 / 開頭：每件商品的網頁在 /p/ 底下，相對路徑會找錯地方。
-import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,priceHtml,productDescText,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,GRID_IMG_SIZES}from"/shop-render.js?v=24";
+import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,priceHtml,productDescText,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,openStatus,GRID_IMG_SIZES}from"/shop-render.js?v=26";
 
 const firebaseConfig={
   apiKey:"AIzaSyBssTXYLERqDDcuW62MkGxdydPR_hfMBrw",
@@ -38,13 +38,31 @@ function firestore(){
 }
 const siteDoc=({fs,db},...path)=>fs.doc(db,"sitedata",SITE_DOC,...path);
 const WISHLIST_TTL_MS=30*24*60*60*1000; // 心願清單短碼超過 30 天視為過期
+// 清單裡的一件（存進資料庫、從資料庫或網址讀回來都過一次）：只留認得的欄位、限制長度，數量 1～99
+function wishlistItem(raw){
+  if(!raw||typeof raw!=="object")return null;
+  const id=String(raw.id??"").trim().slice(0,64);
+  if(!id)return null;
+  const str=(v,max)=>String(v??"").trim().slice(0,max);
+  const qty=Math.min(99,Math.max(1,parseInt(raw.qty,10)||1));
+  return {id,qty,note:str(raw.note,200),spec:str(raw.spec,60),color:str(raw.color,60)};
+}
 const Storage={
-  // 心願清單打包連結：把收藏的商品 id 存成一筆短碼文件，網址只要帶短碼，
+  // 心願清單打包連結：把收藏清單存成一筆短碼文件，網址只要帶短碼，
   // 不管收藏幾件商品，連結長度都固定很短。短碼由呼叫的地方先產生（見 wishlistLink）。
-  async saveWishlist(code,ids){
+  // 文件內容：ids（商品 id，後台「詢價熱度」看這個）＋ items（每件的數量、備註、選的規格和顏色，打開連結時照客人選的顯示）。
+  // 資料庫的權限設定如果只收 ids、createdAt（items 被擋）：退回只存 ids，連結照樣能用，只是看不到數量那些。
+  async saveWishlist(code,items){
     const f=await firestore();
-    await f.fs.setDoc(siteDoc(f,"wishlists",code),{ids,createdAt:Date.now()});
+    const ref=siteDoc(f,"wishlists",code),ids=items.map(i=>i.id);
+    try{
+      await f.fs.setDoc(ref,{ids,items,createdAt:Date.now()});
+    }catch(e){
+      if(!/permission/i.test(`${e.code||""} ${e.message||""}`))throw e;
+      await f.fs.setDoc(ref,{ids,createdAt:Date.now()});
+    }
   },
+  // 回傳 [{id,qty,note,spec,color}]（舊的清單只有 ids：數量當 1、其他空白）；過期或找不到回傳 null
   async getWishlist(code){
     try{
       const f=await firestore();
@@ -52,7 +70,8 @@ const Storage={
       if(!snap.exists())return null;
       const data=snap.data();
       if(!data.createdAt||Date.now()-data.createdAt>WISHLIST_TTL_MS)return null;
-      return Array.isArray(data.ids)?data.ids:null;
+      if(Array.isArray(data.items)&&data.items.length)return data.items.map(wishlistItem).filter(Boolean);
+      return Array.isArray(data.ids)?data.ids.map(id=>wishlistItem({id})).filter(Boolean):null;
     }catch(e){
       console.warn("心願清單讀取失敗",e);
       return null;
@@ -402,21 +421,31 @@ function toggleMobileNav(force){
   menu.classList.toggle("open",open);
   btn.setAttribute("aria-expanded",String(open));
 }
+/* ── 捲動：整份程式只有這一組在聽（2026-12 整合，原本五個地方各聽各的）──────────────
+   導覽列變色、手機「篩選」鈕、進度條／回到頂端／收藏長條、首頁整頁對齊、右邊小圓點都用 onScrollFrame 登記，
+   每個畫面最多一起跑一次（requestAnimationFrame），不會每個 scroll 事件都去改畫面造成掉幀。
+   之後加新的捲動效果也在這裡登記，不要再自己 addEventListener("scroll")。
+   onScrollFrame(fn,{resize:true})：視窗大小改變時也跑。某一個出錯不會讓其他的停掉。 */
+const scrollJobs=[];
+let scrollPending=false,resizePending=false,scrollFrame=0;
+function flushScrollJobs(){
+  scrollFrame=0;
+  const scrolled=scrollPending,resized=resizePending;
+  scrollPending=resizePending=false;
+  for(const job of scrollJobs){
+    if(!scrolled&&!(resized&&job.resize))continue;
+    try{job.fn()}catch(e){console.warn("捲動效果出錯",e)}
+  }
+}
+const queueScrollJobs=()=>{if(!scrollFrame)scrollFrame=requestAnimationFrame(flushScrollJobs)};
+addEventListener("scroll",()=>{scrollPending=true;queueScrollJobs()},{passive:true});
+addEventListener("resize",()=>{resizePending=true;queueScrollJobs()});
+function onScrollFrame(fn,{resize=false}={}){scrollJobs.push({fn,resize})}
 // 導覽列捲動效果：往下捲超過一點距離就縮小、加深陰影，回到頂部時恢復原狀。
-// 用 requestAnimationFrame 節流，避免每個 scroll 事件都直接操作 DOM 造成掉幀。
 (function initNavScrollEffect(){
   const navEl=document.querySelector("nav");
   if(!navEl)return;
-  let ticking=false;
-  const update=()=>{
-    navEl.classList.toggle("nav--scrolled",window.scrollY>40);
-    ticking=false;
-  };
-  window.addEventListener("scroll",()=>{
-    if(ticking)return;
-    ticking=true;
-    requestAnimationFrame(update);
-  },{passive:true});
+  onScrollFrame(()=>navEl.classList.toggle("nav--scrolled",scrollY>40));
 })();
 /* 商品格分批畫：一次只先畫前 GRID_FIRST_BATCH 件，捲到接近最後一件時（還差約兩個畫面高）再畫下
    一批。全部 58 件一次畫出來有一千多個網頁元素，手機光是算版面就要花上半秒以上；客人通常只會看
@@ -479,7 +508,67 @@ function scrollToListingTop(){
   if(!head)return;
   const navBottom=document.querySelector("nav")?.getBoundingClientRect().bottom||0;
   const top=head.getBoundingClientRect().top;
-  if(top<navBottom)scrollTo({top:scrollY+top-navBottom,behavior:"instant"});
+  // 標題在畫面上面（往下逛到一半）、或被擠到畫面下面去了（分類頁換回「全部」，上面多出首頁的大圖那幾塊）：帶回標題
+  if(top<navBottom||top>innerHeight*.6)scrollTo({top:scrollY+top-navBottom,behavior:"instant"});
+}
+/* ── 換分類的轉場（2026-12 B8）：換分類、搜尋、篩選時，以前整個商品格淡入一次（像整片閃一下）；現在
+   同一件商品還在的，從原本的位置滑到新位置；不見的留在原位淡出；新出現的在自己的位置長出來（淡入、從 94% 放大）。
+   只算畫面上看得到的卡片（最多 36 張）。換完當下就把動畫排好（不等下一個畫面，免得先閃一格沒動畫的新畫面）；
+   呼叫的地方接著捲到列表開頭的話，下一個畫面再把起點補上捲動的距離，滑動的起點仍是客人眼睛看到的位置。
+   客人設定「減少動態效果」時不播 */
+const GRID_MORPH_MAX=36;
+function gridSnapshot(){
+  const grid=document.getElementById("productsGrid");
+  if(prefersReducedMotion()||!grid||!grid.offsetParent)return null;
+  const snap=new Map();
+  for(const card of grid.querySelectorAll(".product-card[data-pid]")){
+    const r=card.getBoundingClientRect();
+    if(r.top>=innerHeight)break; // 照順序排，後面的都在畫面下面了
+    if(r.bottom<=0||!r.width)continue;
+    snap.set(card.dataset.pid,{rect:r,node:card});
+    if(snap.size>=GRID_MORPH_MAX)break;
+  }
+  return snap;
+}
+function playGridMorph(before){
+  const grid=document.getElementById("productsGrid");
+  const ease="cubic-bezier(.2,.8,.2,1)",stay=new Set(),moves=[],ghosts=[];
+  const y0=scrollY;
+  let born=0;
+  const slide=(card,dx,dy)=>card.animate([{translate:`${dx}px ${dy}px`},{translate:"0 0"}],{duration:420,easing:ease});
+  for(const card of grid.querySelectorAll(".product-card[data-pid]")){
+    const r=card.getBoundingClientRect();
+    if(r.top>=innerHeight)break;
+    if(r.bottom<=0)continue;
+    const old=before.get(card.dataset.pid);
+    if(old){
+      stay.add(card.dataset.pid);
+      const dx=old.rect.left-r.left,dy=old.rect.top-r.top;
+      if(Math.abs(dx)>1||Math.abs(dy)>1)moves.push({card,dx,dy,anim:slide(card,dx,dy)});
+    }else{
+      card.animate([{opacity:0,scale:.94},{opacity:1,scale:1}],{duration:320,delay:Math.min(born++,8)*30,easing:ease,fill:"backwards"});
+    }
+  }
+  // 不見的：把原本那張卡片放回原位（疊在上面、不佔位置），淡出後拿掉
+  const g=grid.getBoundingClientRect();
+  for(const [pid,{rect,node}] of before){
+    if(stay.has(pid))continue;
+    node.classList.add("grid-ghost");
+    node.setAttribute("aria-hidden","true");
+    const top=rect.top-g.top;
+    Object.assign(node.style,{left:rect.left-g.left+"px",top:top+"px",width:rect.width+"px",height:rect.height+"px"});
+    grid.appendChild(node);
+    ghosts.push({node,top});
+    node.animate([{opacity:1,scale:1},{opacity:0,scale:.96}],{duration:200,easing:"ease-out",fill:"forwards"})
+      .finished.catch(()=>{}).then(()=>node.remove());
+  }
+  // 呼叫的地方接著捲動了（換分類後回到列表開頭）：起點補上捲動的距離
+  requestAnimationFrame(()=>{
+    const shift=scrollY-y0;
+    if(!shift)return;
+    for(const m of moves){m.anim.cancel();slide(m.card,m.dx,m.dy+shift)}
+    for(const gh of ghosts)gh.node.style.top=gh.top+shift+"px";
+  });
 }
 function renderProducts(animate=true){
   applyRouteCategory();
@@ -487,6 +576,7 @@ function renderProducts(animate=true){
   // 不然客人已經捲到後面（或剛回到重新整理前的位置），重畫只剩第一批，頁面變短、位置跳掉
   const keep=animate?0:gridShown;
   const grid=document.getElementById("productsGrid");
+  const before=animate?gridSnapshot():null; // 換之前畫面上的卡片在哪（轉場用）
   grid.innerHTML="";
   gridMoreObserver?.disconnect();
   gridMoreObserver=null;gridRenderRest=null;
@@ -601,12 +691,6 @@ function renderProducts(animate=true){
       hint.className="img-zoom-hint";
       hint.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6M8 11h6"/></svg>';
       wrap.appendChild(hint);
-      if(totalCount>1){
-        const count=document.createElement("div");
-        count.className="img-count-badge";
-        count.textContent=totalCount+" 張";
-        wrap.appendChild(count);
-      }
     }else{
       wrap.innerHTML=placeholderMarkup("尚無圖片");
     }
@@ -647,18 +731,11 @@ function renderProducts(animate=true){
       while(next<list.length)renderMore();
     }
   }
-  // 切換分類／搜尋時，整個商品區塊淡入＋輕微上移一下，讓「內容換了」這件事
-  // 更明顯，比整頁瞬間換掉生硬。強制重排（offsetWidth）是刻意的，用來讓瀏覽器
-  // 重新套用動畫，不然拿掉又馬上加回同一個 class，瀏覽器會當作沒變化而不重播。
-  // animate=false 只給開頁自動執行的那兩次呼叫用（先畫本機快取、Firebase資料
-  // 回來後再畫一次真正的資料）——這兩次都不是使用者主動切換，不需要、也不該
-  // 播放淡入動畫，不然這兩次自動重繪會讓整個商品區塊在開頁的一兩秒內閃兩次。
+  // 切換分類／搜尋／篩選時播轉場（見上面「換分類的轉場」）。
+  // animate=false 只給開頁自動執行的那兩次呼叫用（先畫本機快取、Firebase 資料回來後再畫一次真正的資料）——
+  // 這兩次都不是客人主動切換，不該播，不然開頁的一兩秒內商品區塊會動兩次。
   renderRecent();
-  if(animate){
-    grid.classList.remove("grid-transition-in");
-    void grid.offsetWidth;
-    grid.classList.add("grid-transition-in");
-  }
+  if(before)playGridMorph(before);
 }
 function renderListingTitle(){
   const el=document.getElementById("listingTitle");
@@ -818,7 +895,7 @@ function filterFab(){
   else inGrid=true;
   const listSec=document.getElementById("categories");
   const atListTop=()=>!!listSec&&listSec.getBoundingClientRect().top>-innerHeight*.3;
-  addEventListener("scroll",()=>{const y=scrollY;if(Math.abs(y-lastY)<10)return;away=y>lastY&&y>300&&!atListTop();lastY=y;sync()},{passive:true});
+  onScrollFrame(()=>{const y=scrollY;if(Math.abs(y-lastY)<10)return;away=y>lastY&&y>300&&!atListTop();lastY=y;sync()});
   sync();
   return fabEl;
 }
@@ -952,8 +1029,11 @@ function fadeInOnLoad(img,host){
 const revealObserver=("IntersectionObserver" in window)?new IntersectionObserver(entries=>{
   entries.forEach(entry=>{
     if(entry.isIntersecting){
-      entry.target.classList.add("is-visible");
-      revealObserver.unobserve(entry.target);
+      const el=entry.target;
+      el.classList.add("is-visible");
+      revealObserver.unobserve(el);
+      // 播完就回到平常的樣子（拿掉進場用的 class），按下、滑過的動畫才不會被進場的延遲拖慢
+      setTimeout(()=>el.classList.remove("will-reveal","is-visible"),1400);
     }
   });
 },{threshold:.2,rootMargin:"0px 0px -40px 0px"}):null;
@@ -987,7 +1067,7 @@ function renderPicks(){
     const card=document.createElement("article");
     card.className="p-card reveal";
     card.dataset.pid=product.id;
-    card.style.transitionDelay=(idx*70)+"ms";
+    card.style.setProperty("--i",idx); // 一張接一張出現（site.css「捲動進場動畫」）
     const price=cardPriceHtml(product,undefined,state.pageText);
     card.innerHTML=`
       <div class="p-card__media"></div>
@@ -1067,7 +1147,7 @@ function renderCategoryTiles(){
     const thumbSrc=thumbUrl&&normalizePhotoUrl(thumbUrl,200);
     const thumbSet=buildSrcset(thumbUrl,[120,200]);
     return `
-      <a class="cat-tile reveal" href="${escapeHTML(categoryPath(cat.id))}" data-cat="${escapeHTML(cat.id)}" style="transition-delay:${i*60}ms">
+      <a class="cat-tile reveal" href="${escapeHTML(categoryPath(cat.id))}" data-cat="${escapeHTML(cat.id)}" style="--i:${i}">
         <span class="cat-tile__thumb">${thumbSrc?`<img loading="lazy" decoding="async" src="${escapeHTML(thumbSrc)}"${thumbSet?` srcset="${escapeHTML(thumbSet)}" sizes="56px"`:""} alt="">`:""}</span>
         <span class="cat-tile__name">${escapeHTML(cat.name)}</span>
         <span class="cat-tile__count">${mainCount(cat.id)} 件</span>
@@ -1289,8 +1369,9 @@ function favoriteProductsWithMeta(){
     const vi=productVariants(product).findIndex(v=>v.name===f.spec);
     const shown=vi>=0?productWithVariant(product,vi):productVariants(product).length?productWithVariant(product,0):product;
     const color=productOptions(product).some(o=>o.name===f.color)?f.color:"";
-    const choice=[vi>=0?f.spec:productVariants(product)[0]?.name,color].filter(Boolean).join("／");
-    return {...shown,_qty:f.qty||1,_note:f.note||"",_choice:choice};
+    const spec=vi>=0?f.spec:productVariants(product)[0]?.name||"";
+    const choice=[spec,color].filter(Boolean).join("／");
+    return {...shown,_qty:f.qty||1,_note:f.note||"",_choice:choice,_spec:spec,_color:color};
   }).filter(Boolean);
 }
 // 商品頁上收藏（或已收藏時換了規格、顏色）：把目前選的記到收藏清單
@@ -1647,9 +1728,17 @@ function favSnack(){
 function toggleLbFavorite(){
   if(!lbProduct)return;
   // 燈箱蓋住了導覽列，不飛愛心；按鈕的字會換成「已收藏・看收藏清單」，再加上收藏提示
+  const adding=!isFavorite(lbProduct.id);
   toggleFavorite(lbProduct.id);
   rememberLbChoice(); // 記下選的規格、顏色（移除收藏時找不到就不做）
   updateLbFavoriteBtn();
+  if(adding){bounceHeart(document.getElementById("lbAskBtn"));bounceHeart(dockEl?.querySelector(".lb-dock-btn"))}
+}
+// 商品頁的收藏大按鈕（手機底部收藏列也是）：收藏時按鈕裡的愛心彈一下（B5；卡片上的愛心另有 popFavoriteButton）
+function bounceHeart(btn){
+  const svg=btn?.querySelector("svg");
+  if(!svg||prefersReducedMotion())return;
+  svg.animate([{transform:"scale(1)"},{transform:"scale(1.34)",offset:.35},{transform:"scale(.9)",offset:.7},{transform:"scale(1)"}],{duration:440,easing:"ease-out"});
 }
 /* 商品頁右側那一欄（尺寸區塊、款式、說明、LINE 詢問）的內容在 shop-render.js，
    自動產生的商品靜態頁也用同一份，兩邊畫出來一樣。 */
@@ -1756,14 +1845,15 @@ document.addEventListener("click",event=>{
 /* 收藏清單的分享連結。短碼在這裡當場產生、網址馬上就有，存進資料庫放到背後做：
    開 LINE、複製到剪貼簿都要在客人按下去的當下做，先等資料庫存好再開，手機（特別是 iPhone）
    會把晚開的 LINE 當成彈出視窗擋掉、剪貼簿也會拒絕。
-   存失敗的話（網路斷了、資料庫不能用）：之後改用不需要資料庫的完整網址。
-   回傳 {url, saved}：saved 存好是 true、失敗是 false。 */
+   存失敗的話（網路斷了、資料庫不能用）：之後改用不需要資料庫的完整網址（只帶得了商品，數量、規格這些看 LINE 訊息）。
+   products 是 favoriteProductsWithMeta() 的結果；回傳 {url, saved}：saved 存好是 true、失敗是 false。 */
 let wishlistCodeBroken=false;
-function wishlistLink(ids){
-  const fullUrl=`${location.origin}/#wishlist=${ids.join(",")}`;
+function wishlistLink(products){
+  const items=products.map(p=>wishlistItem({id:p.id,qty:p._qty,note:p._note,spec:p._spec,color:p._color})).filter(Boolean);
+  const fullUrl=`${location.origin}/#wishlist=${items.map(i=>i.id).join(",")}`;
   if(wishlistCodeBroken)return {url:fullUrl,fullUrl,saved:Promise.resolve(true)};
   const code=uid().slice(0,6);
-  const saved=Storage.saveWishlist(code,ids).then(()=>true,e=>{
+  const saved=Storage.saveWishlist(code,items).then(()=>true,e=>{
     console.warn("心願清單短碼建立失敗，之後改用完整網址",e);
     wishlistCodeBroken=true;
     return false;
@@ -1783,7 +1873,7 @@ function inquireAllFavorites(){
   if(!lineId){toast("店家尚未設定 LINE");return}
   const products=favoriteProductsWithMeta();
   if(!products.length){toast("收藏清單是空的");return}
-  const link=wishlistLink(products.map(p=>p.id));
+  const link=wishlistLink(products);
   const msg=buildFavoritesMessage(products,link.url);
   // 按下去的當下就開 LINE（不能先等資料庫，原因見 wishlistLink 上面）
   window.open(`https://line.me/R/oaMessage/${encodeURIComponent(lineId)}/?${encodeURIComponent(msg)}`,"_blank","noopener");
@@ -1809,7 +1899,7 @@ function resetFavoritesPreview(){
 async function copyFavoritesLink(){
   const products=favoriteProductsWithMeta();
   if(!products.length){toast("收藏清單是空的");return}
-  const link=wishlistLink(products.map(p=>p.id));
+  const link=wishlistLink(products);
   try{
     // 按下去的當下就複製（不能先等資料庫，原因見 wishlistLink 上面）
     await navigator.clipboard.writeText(link.url);
@@ -1821,25 +1911,36 @@ async function copyFavoritesLink(){
   if(await link.saved)toast("清單連結已複製");
   else toast(textOf(state.pageText,"favCopyFailed"),5000);
 }
-function renderSharedWishlist(ids){
+// 打開客人傳來的清單連結：items 是 [{id,qty,note,spec,color}]（見 Storage.getWishlist），照客人選的規格顯示尺寸
+function renderSharedWishlist(items){
   const container=document.getElementById("wishlistItems");
-  if(!ids){
+  if(!items){
     container.innerHTML='<div class="favorites-empty">這個連結已經失效了（超過 30 天，或連結有誤）。</div>';
     openModal("wishlistModal");
     return;
   }
-  const products=ids.map(id=>state.products.find(p=>p.id===id)).filter(p=>p&&p.status==="active");
+  const products=items.map(it=>{
+    const product=state.products.find(p=>p.id===it.id);
+    if(!product||product.status!=="active")return null;
+    const vi=it.spec?productVariants(product).findIndex(v=>v.name===it.spec):-1;
+    const color=it.color&&productOptions(product).some(o=>o.name===it.color)?it.color:"";
+    return {...(vi>=0?productWithVariant(product,vi):product),_qty:it.qty||1,_note:it.note||"",
+      _choice:[vi>=0?it.spec:"",color].filter(Boolean).join("／")};
+  }).filter(Boolean);
   if(!products.length){
     container.innerHTML='<div class="favorites-empty">找不到這些商品，可能已下架。</div>';
   }else{
+    // 數量、備註的寫法跟 LINE 詢問訊息一樣（buildFavoritesMessage）
     container.innerHTML=products.map(p=>{
       const photo=normalizePhotoUrl((p.photos||[])[0]||"",200);
       return `
         <div class="favorite-item" data-id="${escapeHTML(p.id)}" style="cursor:pointer">
           <img src="${escapeHTML(photo)}" alt="">
           <div>
-            <div class="favorite-item-name">${escapeHTML(p.name||"")}</div>
-            <div class="favorite-item-meta">${escapeHTML([p._choice,getSizeSummary(p)].filter(Boolean).join(" ・ "))}</div>
+            <div class="favorite-item-name">${escapeHTML(p.name||"")}${p._qty>1?` <span class="favorite-item-times">× ${p._qty}</span>`:""}</div>
+            ${p._choice?`<div class="favorite-item-choice">${escapeHTML(p._choice)}</div>`:""}
+            <div class="favorite-item-meta">${escapeHTML(getSizeSummary(p))}</div>
+            ${p._note?`<div class="favorite-item-shared-note">備註：${escapeHTML(p._note)}</div>`:""}
           </div>
           <button class="favorite-item-goto" title="查看商品">→</button>
         </div>`;
@@ -1917,6 +2018,31 @@ function renderBuyInfo(){
   section.hidden=!items.length;
   document.querySelectorAll(".nav-buy").forEach(li=>{li.hidden=!items.length}); // 選單的「購買須知」跟著這一區
 }
+/* 購買須知點問題：答案平滑往下展開、收起（2026-12 B10），右邊的「＋」轉成「－」（樣式在 site.css .buy-item）。
+   每小時產生的頁面也是同一份 HTML（<details>），沒有這段程式也照樣點得開，只是沒有動畫 */
+document.getElementById("buyInfoList")?.addEventListener("click",event=>{
+  const summary=event.target.closest(".buy-item>summary");
+  if(!summary||prefersReducedMotion())return;
+  const item=summary.parentElement,answer=item.querySelector(".buy-a");
+  if(!answer||!answer.animate)return;
+  event.preventDefault();
+  // 動畫還在跑的時候又點：從現在的高度接著往回走，不會跳一下
+  const running=item._anim,from=answer.getBoundingClientRect().height;
+  running?.cancel();
+  const closing=item.open&&!item.classList.contains("is-closing");
+  const pad=getComputedStyle(answer).paddingBottom; // 答案底下的留白也一起收，收到 0 才不會剩一條空白
+  if(closing){
+    item.classList.add("is-closing");
+    const anim=item._anim=answer.animate([{height:from+"px",paddingBottom:pad,opacity:1},{height:"0px",paddingBottom:"0px",opacity:0}],{duration:260,easing:"cubic-bezier(.4,0,.2,1)"});
+    anim.onfinish=()=>{item.open=false;item.classList.remove("is-closing");item._anim=null};
+  }else{
+    item.classList.remove("is-closing");
+    item.open=true;
+    const to=answer.scrollHeight;
+    const anim=item._anim=answer.animate([{height:(running?from:0)+"px",paddingBottom:running?pad:"0px",opacity:running?1:0},{height:to+"px",paddingBottom:pad,opacity:1}],{duration:320,easing:"cubic-bezier(.2,.8,.2,1)"});
+    anim.onfinish=()=>{item._anim=null};
+  }
+});
 function renderContact(){
   renderBuyInfo();
   const c=state.contact;
@@ -1929,6 +2055,22 @@ function renderContact(){
   // 兩次資料通常相同）。
   const contactItemsEl=document.getElementById("contactItems");
   if(contactItemsEl.innerHTML!==contactHtml)contactItemsEl.innerHTML=contactHtml;
+  renderOpenStatus();
+}
+/* ── 營業中／幾點開門（2026-12 B1）：首頁大圖按鈕旁、聯繫我們標題下（[data-open-status]）。
+   照聯繫資訊的「營業時間」用台北時間算（shop-render.js 的 openStatus）；看不懂營業時間就不顯示。
+   每分鐘重算一次，開著網頁跨過開門、打烊時間也會換。字可以在後台「網站文字」的「營業狀態」改 */
+let openStatusTimer=0;
+function renderOpenStatus(){
+  const st=openStatus(state.contact?.hours,new Date(),state.pageText);
+  document.querySelectorAll("[data-open-status]").forEach(el=>{
+    el.hidden=!st;
+    if(!st)return;
+    if(el.textContent!==st.text)el.textContent=st.text;
+    el.classList.toggle("is-open",st.open);
+  });
+  clearTimeout(openStatusTimer);
+  if(st)openStatusTimer=setTimeout(renderOpenStatus,60000-Date.now()%60000+50); // 對齊到整分鐘
 }
 document.querySelectorAll(".modal-overlay").forEach(overlay=>{
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.classList.remove("open")});
@@ -2083,8 +2225,8 @@ function openRoutedProduct(final){
     renderSharedWishlist(await wishlistPromise);
   }else if(wishlistMatch){
     // 舊格式的完整網址（短碼功能上線前分享出去的連結），繼續支援
-    const ids=wishlistMatch[1].split(",").filter(Boolean);
-    if(ids.length)renderSharedWishlist(ids);
+    const items=wishlistMatch[1].split(",").map(id=>wishlistItem({id})).filter(Boolean);
+    if(items.length)renderSharedWishlist(items);
   }
 })();
 
@@ -2106,9 +2248,7 @@ function openRoutedProduct(final){
   line.addEventListener("click",()=>document.querySelector(".favorites-fab")?.click());
   let favCount=0,favPanelOpen=false;
   const hero=document.getElementById("hero"),contact=document.getElementById("contact"),list=document.getElementById("categories");
-  let ticking=false;
   const onScroll=()=>{
-    ticking=false;
     const max=document.documentElement.scrollHeight-innerHeight;
     bar.style.setProperty("--p",max>0?Math.min(1,scrollY/max):0);
     // 商品列表還在畫面下半以下（大圖、本月選品＋分類磚那兩個整頁）：這兩顆浮動鈕先不出現，
@@ -2124,8 +2264,7 @@ function openRoutedProduct(final){
   };
   document.addEventListener("hs:favcount",e=>{favCount=e.detail;onScroll()});
   document.addEventListener("hs:favpanel",e=>{favPanelOpen=e.detail;onScroll()});
-  addEventListener("scroll",()=>{if(!ticking){ticking=true;requestAnimationFrame(onScroll)}},{passive:true});
-  addEventListener("resize",onScroll);onScroll();
+  onScrollFrame(onScroll,{resize:true});onScroll();
 
   // 2. 首頁大圖跟著滑鼠微動
   const photo=document.getElementById("heroPhoto");
@@ -2182,8 +2321,10 @@ function openRoutedProduct(final){
     scrollTo({top:target,behavior:reduce?"auto":"smooth"});
   };
   const whenIdle=()=>{clearTimeout(idleTimer);idleTimer=setTimeout(()=>{if(!touching)syncSnap()},160)};
-  addEventListener("scroll",()=>{const y=scrollY;if(y!==lastY){dirY=y>lastY?1:-1;lastY=y}whenIdle()},{passive:true});
-  if("onscrollend" in window)addEventListener("scrollend",()=>{if(!touching){clearTimeout(idleTimer);syncSnap()}});
+  // 往哪個方向捲：每個畫面記一次；捲動停下（scrollend）可能比下一個畫面早到，那裡先補記一次再判斷，才不會用到上一次的方向
+  const trackDir=()=>{const y=scrollY;if(y!==lastY){dirY=y>lastY?1:-1;lastY=y}};
+  onScrollFrame(()=>{trackDir();whenIdle()});
+  if("onscrollend" in window)addEventListener("scrollend",()=>{trackDir();if(!touching){clearTimeout(idleTimer);syncSnap()}});
   addEventListener("touchstart",e=>{touching=e.touches.length},{passive:true});
   for(const t of ["touchend","touchcancel"])addEventListener(t,e=>{touching=e.touches.length;whenIdle()},{passive:true});
   // 商品頁、篩選面板關掉之後再判斷一次（開著的時候不判斷）
@@ -2228,8 +2369,7 @@ function openRoutedProduct(final){
   };
   let dotsTicking=false;
   const onDots=()=>{if(!dotsTicking){dotsTicking=true;requestAnimationFrame(()=>{dotsTicking=false;updateDots()})}};
-  addEventListener("scroll",onDots,{passive:true});
-  addEventListener("resize",onDots);
+  onScrollFrame(updateDots,{resize:true});
   // 從分類頁換回「全部」、後台關掉本月選品或分類磚、購買須知有沒有內容、選單的字換成後台寫的：哪幾塊看得到、說明會變
   new MutationObserver(onDots).observe(document.body,{attributes:true,attributeFilter:["class"]});
   ["homeB2","picks","catTiles","buyInfo"].forEach(id=>{const n=byId(id);if(n)new MutationObserver(onDots).observe(n,{attributes:true,attributeFilter:["style","hidden","class"]})});

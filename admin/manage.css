@@ -815,18 +815,6 @@ body.quickcat-mode .quickcat-bar{display:flex}
   box-sizing:border-box;
   border-radius:10px;
 }
-.crop-badge-zone{
-  position:absolute;top:0;left:0;z-index:3;pointer-events:none;
-  width:34%;height:22%;
-  background:repeating-linear-gradient(45deg,rgba(198,113,57,.28) 0 6px,rgba(198,113,57,.14) 6px 12px);
-  border-right:1px dashed rgba(52,51,49,.85);
-  border-bottom:1px dashed rgba(52,51,49,.85);
-  border-radius:10px 0 0 0;
-  display:flex;align-items:flex-start;justify-content:flex-start;
-  padding:6px;
-  font-size:10px;color:#fff;font-weight:600;letter-spacing:.05em;
-  text-shadow:0 1px 3px rgba(0,0,0,.6);
-}
 .crop-viewport img{
   position:absolute;
   top:0;left:0;

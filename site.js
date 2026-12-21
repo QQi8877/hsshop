@@ -6,7 +6,7 @@
 // 價格、尺寸、商品說明、商品頁右側那一欄的顯示規則跟後台、自動產生的商品頁共用同一份：shop-render.js
 // （尺寸示意圖在它 import 的 dim-figures.js；改了這兩個檔案要把 ?v= 加一，見檔案開頭說明）。
 // 網址用 / 開頭：每件商品的網頁在 /p/ 底下，相對路徑會找錯地方。
-import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,priceHtml,productDescText,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,GRID_IMG_SIZES}from"/shop-render.js?v=25";
+import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,priceHtml,productDescText,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,openStatus,GRID_IMG_SIZES}from"/shop-render.js?v=26";
 
 const firebaseConfig={
   apiKey:"AIzaSyBssTXYLERqDDcuW62MkGxdydPR_hfMBrw",
@@ -508,7 +508,67 @@ function scrollToListingTop(){
   if(!head)return;
   const navBottom=document.querySelector("nav")?.getBoundingClientRect().bottom||0;
   const top=head.getBoundingClientRect().top;
-  if(top<navBottom)scrollTo({top:scrollY+top-navBottom,behavior:"instant"});
+  // 標題在畫面上面（往下逛到一半）、或被擠到畫面下面去了（分類頁換回「全部」，上面多出首頁的大圖那幾塊）：帶回標題
+  if(top<navBottom||top>innerHeight*.6)scrollTo({top:scrollY+top-navBottom,behavior:"instant"});
+}
+/* ── 換分類的轉場（2026-12 B8）：換分類、搜尋、篩選時，以前整個商品格淡入一次（像整片閃一下）；現在
+   同一件商品還在的，從原本的位置滑到新位置；不見的留在原位淡出；新出現的在自己的位置長出來（淡入、從 94% 放大）。
+   只算畫面上看得到的卡片（最多 36 張）。換完當下就把動畫排好（不等下一個畫面，免得先閃一格沒動畫的新畫面）；
+   呼叫的地方接著捲到列表開頭的話，下一個畫面再把起點補上捲動的距離，滑動的起點仍是客人眼睛看到的位置。
+   客人設定「減少動態效果」時不播 */
+const GRID_MORPH_MAX=36;
+function gridSnapshot(){
+  const grid=document.getElementById("productsGrid");
+  if(prefersReducedMotion()||!grid||!grid.offsetParent)return null;
+  const snap=new Map();
+  for(const card of grid.querySelectorAll(".product-card[data-pid]")){
+    const r=card.getBoundingClientRect();
+    if(r.top>=innerHeight)break; // 照順序排，後面的都在畫面下面了
+    if(r.bottom<=0||!r.width)continue;
+    snap.set(card.dataset.pid,{rect:r,node:card});
+    if(snap.size>=GRID_MORPH_MAX)break;
+  }
+  return snap;
+}
+function playGridMorph(before){
+  const grid=document.getElementById("productsGrid");
+  const ease="cubic-bezier(.2,.8,.2,1)",stay=new Set(),moves=[],ghosts=[];
+  const y0=scrollY;
+  let born=0;
+  const slide=(card,dx,dy)=>card.animate([{translate:`${dx}px ${dy}px`},{translate:"0 0"}],{duration:420,easing:ease});
+  for(const card of grid.querySelectorAll(".product-card[data-pid]")){
+    const r=card.getBoundingClientRect();
+    if(r.top>=innerHeight)break;
+    if(r.bottom<=0)continue;
+    const old=before.get(card.dataset.pid);
+    if(old){
+      stay.add(card.dataset.pid);
+      const dx=old.rect.left-r.left,dy=old.rect.top-r.top;
+      if(Math.abs(dx)>1||Math.abs(dy)>1)moves.push({card,dx,dy,anim:slide(card,dx,dy)});
+    }else{
+      card.animate([{opacity:0,scale:.94},{opacity:1,scale:1}],{duration:320,delay:Math.min(born++,8)*30,easing:ease,fill:"backwards"});
+    }
+  }
+  // 不見的：把原本那張卡片放回原位（疊在上面、不佔位置），淡出後拿掉
+  const g=grid.getBoundingClientRect();
+  for(const [pid,{rect,node}] of before){
+    if(stay.has(pid))continue;
+    node.classList.add("grid-ghost");
+    node.setAttribute("aria-hidden","true");
+    const top=rect.top-g.top;
+    Object.assign(node.style,{left:rect.left-g.left+"px",top:top+"px",width:rect.width+"px",height:rect.height+"px"});
+    grid.appendChild(node);
+    ghosts.push({node,top});
+    node.animate([{opacity:1,scale:1},{opacity:0,scale:.96}],{duration:200,easing:"ease-out",fill:"forwards"})
+      .finished.catch(()=>{}).then(()=>node.remove());
+  }
+  // 呼叫的地方接著捲動了（換分類後回到列表開頭）：起點補上捲動的距離
+  requestAnimationFrame(()=>{
+    const shift=scrollY-y0;
+    if(!shift)return;
+    for(const m of moves){m.anim.cancel();slide(m.card,m.dx,m.dy+shift)}
+    for(const gh of ghosts)gh.node.style.top=gh.top+shift+"px";
+  });
 }
 function renderProducts(animate=true){
   applyRouteCategory();
@@ -516,6 +576,7 @@ function renderProducts(animate=true){
   // 不然客人已經捲到後面（或剛回到重新整理前的位置），重畫只剩第一批，頁面變短、位置跳掉
   const keep=animate?0:gridShown;
   const grid=document.getElementById("productsGrid");
+  const before=animate?gridSnapshot():null; // 換之前畫面上的卡片在哪（轉場用）
   grid.innerHTML="";
   gridMoreObserver?.disconnect();
   gridMoreObserver=null;gridRenderRest=null;
@@ -670,18 +731,11 @@ function renderProducts(animate=true){
       while(next<list.length)renderMore();
     }
   }
-  // 切換分類／搜尋時，整個商品區塊淡入＋輕微上移一下，讓「內容換了」這件事
-  // 更明顯，比整頁瞬間換掉生硬。強制重排（offsetWidth）是刻意的，用來讓瀏覽器
-  // 重新套用動畫，不然拿掉又馬上加回同一個 class，瀏覽器會當作沒變化而不重播。
-  // animate=false 只給開頁自動執行的那兩次呼叫用（先畫本機快取、Firebase資料
-  // 回來後再畫一次真正的資料）——這兩次都不是使用者主動切換，不需要、也不該
-  // 播放淡入動畫，不然這兩次自動重繪會讓整個商品區塊在開頁的一兩秒內閃兩次。
+  // 切換分類／搜尋／篩選時播轉場（見上面「換分類的轉場」）。
+  // animate=false 只給開頁自動執行的那兩次呼叫用（先畫本機快取、Firebase 資料回來後再畫一次真正的資料）——
+  // 這兩次都不是客人主動切換，不該播，不然開頁的一兩秒內商品區塊會動兩次。
   renderRecent();
-  if(animate){
-    grid.classList.remove("grid-transition-in");
-    void grid.offsetWidth;
-    grid.classList.add("grid-transition-in");
-  }
+  if(before)playGridMorph(before);
 }
 function renderListingTitle(){
   const el=document.getElementById("listingTitle");
@@ -975,8 +1029,11 @@ function fadeInOnLoad(img,host){
 const revealObserver=("IntersectionObserver" in window)?new IntersectionObserver(entries=>{
   entries.forEach(entry=>{
     if(entry.isIntersecting){
-      entry.target.classList.add("is-visible");
-      revealObserver.unobserve(entry.target);
+      const el=entry.target;
+      el.classList.add("is-visible");
+      revealObserver.unobserve(el);
+      // 播完就回到平常的樣子（拿掉進場用的 class），按下、滑過的動畫才不會被進場的延遲拖慢
+      setTimeout(()=>el.classList.remove("will-reveal","is-visible"),1400);
     }
   });
 },{threshold:.2,rootMargin:"0px 0px -40px 0px"}):null;
@@ -1010,7 +1067,7 @@ function renderPicks(){
     const card=document.createElement("article");
     card.className="p-card reveal";
     card.dataset.pid=product.id;
-    card.style.transitionDelay=(idx*70)+"ms";
+    card.style.setProperty("--i",idx); // 一張接一張出現（site.css「捲動進場動畫」）
     const price=cardPriceHtml(product,undefined,state.pageText);
     card.innerHTML=`
       <div class="p-card__media"></div>
@@ -1090,7 +1147,7 @@ function renderCategoryTiles(){
     const thumbSrc=thumbUrl&&normalizePhotoUrl(thumbUrl,200);
     const thumbSet=buildSrcset(thumbUrl,[120,200]);
     return `
-      <a class="cat-tile reveal" href="${escapeHTML(categoryPath(cat.id))}" data-cat="${escapeHTML(cat.id)}" style="transition-delay:${i*60}ms">
+      <a class="cat-tile reveal" href="${escapeHTML(categoryPath(cat.id))}" data-cat="${escapeHTML(cat.id)}" style="--i:${i}">
         <span class="cat-tile__thumb">${thumbSrc?`<img loading="lazy" decoding="async" src="${escapeHTML(thumbSrc)}"${thumbSet?` srcset="${escapeHTML(thumbSet)}" sizes="56px"`:""} alt="">`:""}</span>
         <span class="cat-tile__name">${escapeHTML(cat.name)}</span>
         <span class="cat-tile__count">${mainCount(cat.id)} 件</span>
@@ -1671,9 +1728,17 @@ function favSnack(){
 function toggleLbFavorite(){
   if(!lbProduct)return;
   // 燈箱蓋住了導覽列，不飛愛心；按鈕的字會換成「已收藏・看收藏清單」，再加上收藏提示
+  const adding=!isFavorite(lbProduct.id);
   toggleFavorite(lbProduct.id);
   rememberLbChoice(); // 記下選的規格、顏色（移除收藏時找不到就不做）
   updateLbFavoriteBtn();
+  if(adding){bounceHeart(document.getElementById("lbAskBtn"));bounceHeart(dockEl?.querySelector(".lb-dock-btn"))}
+}
+// 商品頁的收藏大按鈕（手機底部收藏列也是）：收藏時按鈕裡的愛心彈一下（B5；卡片上的愛心另有 popFavoriteButton）
+function bounceHeart(btn){
+  const svg=btn?.querySelector("svg");
+  if(!svg||prefersReducedMotion())return;
+  svg.animate([{transform:"scale(1)"},{transform:"scale(1.34)",offset:.35},{transform:"scale(.9)",offset:.7},{transform:"scale(1)"}],{duration:440,easing:"ease-out"});
 }
 /* 商品頁右側那一欄（尺寸區塊、款式、說明、LINE 詢問）的內容在 shop-render.js，
    自動產生的商品靜態頁也用同一份，兩邊畫出來一樣。 */
@@ -1953,6 +2018,31 @@ function renderBuyInfo(){
   section.hidden=!items.length;
   document.querySelectorAll(".nav-buy").forEach(li=>{li.hidden=!items.length}); // 選單的「購買須知」跟著這一區
 }
+/* 購買須知點問題：答案平滑往下展開、收起（2026-12 B10），右邊的「＋」轉成「－」（樣式在 site.css .buy-item）。
+   每小時產生的頁面也是同一份 HTML（<details>），沒有這段程式也照樣點得開，只是沒有動畫 */
+document.getElementById("buyInfoList")?.addEventListener("click",event=>{
+  const summary=event.target.closest(".buy-item>summary");
+  if(!summary||prefersReducedMotion())return;
+  const item=summary.parentElement,answer=item.querySelector(".buy-a");
+  if(!answer||!answer.animate)return;
+  event.preventDefault();
+  // 動畫還在跑的時候又點：從現在的高度接著往回走，不會跳一下
+  const running=item._anim,from=answer.getBoundingClientRect().height;
+  running?.cancel();
+  const closing=item.open&&!item.classList.contains("is-closing");
+  const pad=getComputedStyle(answer).paddingBottom; // 答案底下的留白也一起收，收到 0 才不會剩一條空白
+  if(closing){
+    item.classList.add("is-closing");
+    const anim=item._anim=answer.animate([{height:from+"px",paddingBottom:pad,opacity:1},{height:"0px",paddingBottom:"0px",opacity:0}],{duration:260,easing:"cubic-bezier(.4,0,.2,1)"});
+    anim.onfinish=()=>{item.open=false;item.classList.remove("is-closing");item._anim=null};
+  }else{
+    item.classList.remove("is-closing");
+    item.open=true;
+    const to=answer.scrollHeight;
+    const anim=item._anim=answer.animate([{height:(running?from:0)+"px",paddingBottom:running?pad:"0px",opacity:running?1:0},{height:to+"px",paddingBottom:pad,opacity:1}],{duration:320,easing:"cubic-bezier(.2,.8,.2,1)"});
+    anim.onfinish=()=>{item._anim=null};
+  }
+});
 function renderContact(){
   renderBuyInfo();
   const c=state.contact;
@@ -1965,6 +2055,22 @@ function renderContact(){
   // 兩次資料通常相同）。
   const contactItemsEl=document.getElementById("contactItems");
   if(contactItemsEl.innerHTML!==contactHtml)contactItemsEl.innerHTML=contactHtml;
+  renderOpenStatus();
+}
+/* ── 營業中／幾點開門（2026-12 B1）：首頁大圖按鈕旁、聯繫我們標題下（[data-open-status]）。
+   照聯繫資訊的「營業時間」用台北時間算（shop-render.js 的 openStatus）；看不懂營業時間就不顯示。
+   每分鐘重算一次，開著網頁跨過開門、打烊時間也會換。字可以在後台「網站文字」的「營業狀態」改 */
+let openStatusTimer=0;
+function renderOpenStatus(){
+  const st=openStatus(state.contact?.hours,new Date(),state.pageText);
+  document.querySelectorAll("[data-open-status]").forEach(el=>{
+    el.hidden=!st;
+    if(!st)return;
+    if(el.textContent!==st.text)el.textContent=st.text;
+    el.classList.toggle("is-open",st.open);
+  });
+  clearTimeout(openStatusTimer);
+  if(st)openStatusTimer=setTimeout(renderOpenStatus,60000-Date.now()%60000+50); // 對齊到整分鐘
 }
 document.querySelectorAll(".modal-overlay").forEach(overlay=>{
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.classList.remove("open")});

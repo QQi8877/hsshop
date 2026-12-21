@@ -26,6 +26,9 @@
      顏色對比都檢查過：文字在所有底色上 ≥4.5:1，控制項外框 ≥3:1。 */
   --bg:#faf6ef;
   --bg-sunken:#f3ebde;
+  /* 米色底上一層很淡的紙張紋理（2026-12 B6）：平塗的米色看起來太「乾淨得像假的」。
+     是一小塊 180px 的雜訊圖重複鋪，透明度很低，幾乎看不出來；用在頁面底色和首頁大圖的底 */
+  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85 .62' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .27 0 0 0 0 .18 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --surface:#fffdf9;
   --surface-hover:#ebe0cf;
   --photo-bg:#fffaf3; /* 跟後台上傳流程烤進照片裡的白底色一致(manage.html resizeImageToUniform)，避免照片邊緣出現色塊 */
@@ -108,7 +111,7 @@ html{scroll-behavior:smooth}
 }
 body{
   font-family:var(--font-body);
-  background:var(--cream);
+  background:var(--cream) var(--grain);
   color:var(--ink);
   font-size:15px;
   line-height:1.75;
@@ -191,7 +194,7 @@ nav.nav--scrolled .nav-logo{font-size:16px}
 #hero{
   margin-top:62px;
   position:relative;
-  background:var(--color-surface);
+  background:var(--color-surface) var(--grain);
 }
 .hero-inner{
   max-width:1200px;
@@ -252,7 +255,18 @@ nav.nav--scrolled .nav-logo{font-size:16px}
   max-width:450px;
   margin-bottom:34px;
 }
-.hero-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hero-actions{display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap}
+/* 營業中／幾點開門（B1）：首頁大圖按鈕旁邊、聯繫我們標題下面。綠點＝營業中，灰點＝沒開。
+   字由 site.js 算好才放進去，所以一開始是 hidden；出現時淡入，不會把旁邊的東西推開（按鈕靠左、它在右邊） */
+.open-status{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:500;color:var(--text-secondary);font-variant-numeric:tabular-nums;animation:open-status-in .5s ease both}
+.open-status[hidden]{display:none}
+.open-status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--open-dot,#9a8f80);flex:none}
+.open-status.is-open{--open-dot:#4f8a4b}
+.open-status.is-open::before{box-shadow:0 0 0 3px rgba(79,138,75,.18)}
+.open-status--dark{margin:10px 0 0;color:var(--inverse-text-secondary)}
+.open-status--dark.is-open{--open-dot:#7cc576}
+.open-status--dark.is-open::before{box-shadow:0 0 0 3px rgba(124,197,118,.2)}
+@keyframes open-status-in{from{opacity:0}}
 .hero-line-cta{
   display:inline-flex;
   align-items:center;
@@ -267,17 +281,24 @@ nav.nav--scrolled .nav-logo{font-size:16px}
 
 #categories{padding-bottom:64px;scroll-margin-top:var(--nav-small)} /* 跟 #homeRest 的對齊位置一樣：選單「商品」跳過來停在列表開頭（整頁對齊在列表裡是關著的，見 site.js siteFx「3.」） */
 
-/* ── 捲動進場動畫：只加在區塊標題／卡片，不碰 #productsGrid 既有的
-   grid-transition-in（篩選/搜尋切換動畫），兩者觸發時機不同、互不影響。
-   預設就是可見（.reveal），JS 確認元素一開始就在畫面外才會加 will-reveal
-   讓它變透明，避免 JS 失效或還沒執行完時整塊內容變成空白。 */
-.reveal{opacity:1;transform:none}
+/* ── 捲動進場動畫（2026-12 B4 改版）：只加在區塊標題、本月選品／分類磚的卡片、聯繫我們，不碰商品格
+   （商品格換分類的轉場見 site.js「換分類的轉場」）。
+   - 區塊（標題列、聯繫我們）：只淡入，不再整塊滑上來；標題前的短線從左畫出來（見下面「區塊標題」）
+   - 卡片：一張接一張很快出現（--i＝第幾張，site.js 設），只往上 8px
+   - 聯繫我們：資料一行接一行出現
+   預設就是可見（.reveal），JS 確認元素一開始就在畫面外才會加 will-reveal 讓它變透明，
+   避免 JS 失效或還沒執行完時整塊內容變成空白；播完 JS 會拿掉 will-reveal，按下、滑過的動畫才不會被這裡的延遲拖慢。 */
+.reveal{opacity:1}
 @media(prefers-reduced-motion:no-preference){
-  .reveal.will-reveal{opacity:0;transform:translateY(26px)}
-  .reveal.will-reveal.is-visible{
-    opacity:1;transform:translateY(0);
-    transition:opacity .6s cubic-bezier(.16,.84,.44,1),transform .6s cubic-bezier(.16,.84,.44,1);
-  }
+  .reveal.will-reveal{opacity:0}
+  .reveal.will-reveal.is-visible{opacity:1;transition:opacity .5s ease}
+  .p-card.reveal.will-reveal,.cat-tile.reveal.will-reveal{translate:0 8px}
+  .p-card.reveal.will-reveal.is-visible,.cat-tile.reveal.will-reveal.is-visible{translate:none;
+    transition:opacity .42s ease calc(var(--i,0) * 55ms),translate .42s cubic-bezier(.2,.8,.2,1) calc(var(--i,0) * 55ms)}
+  .contact-inner.will-reveal .contact-row{opacity:0;translate:0 6px}
+  .contact-inner.will-reveal.is-visible .contact-row{opacity:1;translate:none;transition:opacity .4s ease var(--row-delay,0s),translate .4s cubic-bezier(.2,.8,.2,1) var(--row-delay,0s)}
+  .contact-row:nth-child(2){--row-delay:.06s}.contact-row:nth-child(3){--row-delay:.12s}.contact-row:nth-child(4){--row-delay:.18s}
+  .contact-row:nth-child(5){--row-delay:.24s}.contact-row:nth-child(n+6){--row-delay:.3s}
 }
 
 /* ── 本月選品／分類磚（Phase 2）───────────────────────────── */
@@ -425,11 +446,9 @@ img.img-fade:not(.is-loaded){opacity:0}
   border-top:1px solid var(--line);
   border-left:1px solid var(--line);
 }
-@keyframes gridFadeIn{
-  from{opacity:0;transform:translateY(10px)}
-  to{opacity:1;transform:translateY(0)}
-}
-.products-grid.grid-transition-in{animation:gridFadeIn .32s ease}
+/* 換分類時淡出的舊卡片（site.js「換分類的轉場」）：疊在原位、不佔位置、點不到，淡出後就拿掉 */
+.products-grid{position:relative}
+.products-grid>.grid-ghost{position:absolute;z-index:1;margin:0;pointer-events:none}
 /* 改用 Flexbox（不用 Grid）是刻意的：分類數量常常不是欄數的倍數，最後一列
    缺角的話，Grid 還是會保留空的格線位置（沒有商品卡的地方缺了邊框，看起來
    像斷掉），Flexbox 換行後多出來的空間單純留白，不會有缺邊框的視覺問題。 */
@@ -479,7 +498,6 @@ img.img-fade:not(.is-loaded){opacity:0}
   .p-card__media img{transition:opacity .22s ease}
   .p-card:hover .p-card__media img{transform:translate(-50%,-50%)}
   nav,.nav-logo{transition:none}
-  .products-grid.grid-transition-in{animation:none}
 }
 @media(min-width:761px){
   /* 桌面版排成兩欄：左邊分類選單從最上面（跟標題同一高度）開始，右邊依序是標題、篩選標籤、商品格，
@@ -772,7 +790,7 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
 .favorites-inquire-btn svg{flex-shrink:0}
 .favorites-copy-btn{
   width:100%;padding:11px 16px;background:transparent;border:1px solid var(--color-line-strong);
-  border-radius:var(--radius-pill);color:var(--charcoal);font-size:13px;cursor:pointer;
+  border-radius:12px;color:var(--charcoal);font-size:13px;cursor:pointer;
 }
 .favorites-copy-btn:hover{border-color:var(--tan);color:var(--tan-dark)}
 .favorites-preview{padding:24px 22px;overflow:auto;flex:1}
@@ -798,7 +816,6 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
   color:var(--white);
   font-weight:600;
 }
-.contact-sub{margin:6px 0 0}
 .contact-lead{color:var(--inverse-text-secondary);font-size:15px;line-height:1.8;margin:18px 0 26px}
 .contact-actions{display:flex;flex-wrap:wrap;gap:10px}
 .contact-btn{
@@ -809,6 +826,7 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
 }
 .contact-btn:hover{border-color:var(--inverse-text);background:rgba(255,255,255,.06)}
 .contact-btn--primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.contact-btn:not(.contact-btn--primary){border-radius:12px} /* 主要按鈕（LINE 詢問）圓的，次要的（打電話、地圖）方一點，一眼分得出主次（B5） */
 .contact-btn--primary:hover{background:var(--brand-hover);border-color:var(--brand-hover)}
 .contact-btn .contact-icon{width:18px;height:18px}
 .contact-list{margin:0;border-top:1px solid rgba(255,255,255,.12)}
@@ -999,10 +1017,13 @@ footer a:hover{color:var(--color-on-dark)}
 .buyinfo-inner{max-width:760px;margin:0 auto}
 .buyinfo-title{font-family:var(--font-heading);font-weight:600;color:var(--charcoal);margin-bottom:14px;text-align:center}
 .buy-item{border-bottom:1px solid var(--line)}
-.buy-item summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:600;color:var(--ink)}
+.buy-item summary{position:relative;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:600;color:var(--ink)}
 .buy-item summary::-webkit-details-marker{display:none}
-.buy-item summary::after{content:"+";font-size:18px;line-height:1;color:var(--tan-dark);flex:none;transition:transform .2s ease}
-.buy-item[open] summary::after{transform:rotate(45deg)}
+/* 右邊的「＋」用兩條短線畫：打開時直的那條轉成橫的，變成「－」；收起時轉回來（B10，展開動畫在 site.js「購買須知」） */
+.buy-item summary::before,.buy-item summary::after{content:"";position:absolute;right:8px;top:50%;width:13px;height:2px;margin-top:-1px;border-radius:1px;background:var(--tan-dark);transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+.buy-item summary::after{transform:rotate(90deg)}
+.buy-item[open]:not(.is-closing) summary::after{transform:rotate(0deg)}
+.buy-a{overflow:hidden}
 .buy-item summary:focus-visible{outline:2px solid var(--tan);outline-offset:2px;border-radius:4px}
 .buy-a{padding:0 2px 14px;}
 /* 同類商品：商品頁最下面，點了換成那件商品（上一頁會回到原本這件） */
@@ -1109,7 +1130,7 @@ footer a:hover{color:var(--color-on-dark)}
 .nav-links a:hover{color:var(--brand-text)}
 
 /* 首頁主視覺 */
-.hero-tag{font-family:var(--font-body);letter-spacing:.24em;color:var(--brand-text)}
+.hero-tag{font-family:var(--font-body);letter-spacing:.12em;color:var(--brand-text)} /* 在地資訊（地址）：中文字距 .12em，比原本英文小標的 .24em 收一點 */
 .hero-title{line-height:1.12}
 .hero-sub{color:var(--brand-text)}
 .hero-desc{line-height:1.8;}
@@ -1200,11 +1221,10 @@ footer a:hover{color:var(--color-on-dark)}
 .lb-product-price{font-size:26px;font-variant-numeric:tabular-nums}
 
 /* 購買須知、聯繫我們 */
-.buy-item summary{padding:16px 4px}
+.buy-item summary{padding:16px 34px 16px 4px} /* 右邊 34px 給「＋／－」 */
 .buy-a{color:var(--text-secondary);line-height:1.85}
 #contact{background:var(--inverse-bg)}
 .contact-heading{font-size:30px;line-height:1.3}
-.contact-sub{color:var(--inverse-accent);font-size:12px;font-weight:600;letter-spacing:.24em}
 .contact-row dd{color:var(--inverse-text)}
 
 @media(max-width:760px){
@@ -1235,11 +1255,14 @@ footer a:hover{color:var(--color-on-dark)}
 /* 店名、首頁大標的明體 1.5 秒內還沒下載完：先用裝置內建的明體（宋體／新細明體），不然要空白到瀏覽器放棄（約 3 秒）。
    不寫 "Noto Serif TC"：那是 1MB 的完整明體，網路慢的時候更不該去下載。 */
 :root.brand-late{--font-brand:"Songti TC","STSong","Noto Serif CJK TC","Source Han Serif TC","PMingLiU","MingLiU",serif}
-.nav-logo,.hero-title,.loading-breathe-text{font-family:var(--font-brand)}
+/* 明體：店名、首頁大標、載入中的店名，和「本月選品」「購買須知」「聯繫我們」三個大標題（h2.brand-heading，2026-12 B7）。
+   字型檔只收這些元素的字（_tools/build-pages.mjs 的 BRAND_CLASSES），新增用明體的元素要一起加 */
+.nav-logo,.hero-title,.loading-breathe-text,h2.brand-heading{font-family:var(--font-brand)}
+h2.brand-heading{letter-spacing:.06em}
 .hero-title{font-size:58px;letter-spacing:.04em}
 .hero-sub{font-size:19px;font-weight:600;letter-spacing:.1em}
 .hero-desc{font-size:16px;color:var(--text-secondary)}
-.hero-tag{font-size:12px;font-weight:600}
+.hero-tag{font-size:13px;font-weight:600}
 
 /* 區塊標題：加粗放大，前面一小段木色短線，進到畫面時短線拉長 */
 .sec-head h2,.listing-title{font-size:26px;font-weight:600;letter-spacing:.04em;display:flex;align-items:center;gap:12px}
@@ -1278,9 +1301,14 @@ footer a:hover{color:var(--color-on-dark)}
   .product-card:hover .product-name,.p-card:hover .p-card__title{color:var(--brand)}
 }
 .product-name,.p-card__title{transition:color .18s ease}
-/* 按下去有回饋 */
-.hero-line-cta,.contact-btn,.cat-tile,.favorites-fab{transition:transform .14s ease,background .15s,border-color .15s,color .15s,box-shadow .2s}
-.hero-line-cta:active,.contact-btn:active,.cat-tile:active,.favorites-fab:active,.product-card:active,.p-card:active{transform:scale(.97)}
+/* 按下去有回饋（2026-12 B5）：按鈕往下沉 1px、稍微縮一點點，放開彈回。用 translate／scale 這兩個獨立屬性，
+   不會蓋掉元素本來的 transform（例如手機「篩選」鈕置中用的 translateX(-50%)、愛心彈跳的動畫） */
+.hero-line-cta,.contact-btn,.cat-tile,.favorites-fab{transition:transform .14s ease,translate .1s ease,scale .1s ease,background .15s,border-color .15s,color .15s,box-shadow .2s}
+.hero-line-cta:active,.contact-btn:active,.favorites-fab:active,.favorites-inquire-btn:active,.favorites-copy-btn:active,
+.filter-chip:active,.filter-clear:active,.filter-apply:active,.filter-fab:active,.grid-empty-clear:active,.lb-dock-btn:active,
+.lb-var:active,.lb-opt:active,.lb-ask-btn:active,.cat-tab:active,.sub-tab:active{translate:0 1px;scale:.97}
+.hero-line-cta:active,.contact-btn--primary:active,.lb-ask-btn:active,.favorites-inquire-btn:active{box-shadow:none}
+.cat-tile:active,.product-card:active,.p-card:active{scale:.98}
 @media(hover:hover){.cat-tile:hover{transform:translateY(-3px);box-shadow:var(--shadow-md)}}
 
 /* 首頁大圖：後面多一圈細線圓，跟著滑鼠往反方向微動 */
@@ -1367,7 +1395,6 @@ body.lightbox-open .fx-line,body.lightbox-open .fx-top{display:none!important}
 .lb-ask-btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:var(--control-lg);padding:0 18px;border:0;border-radius:6px;background:var(--brand);color:#fff;font-size:16px;font-weight:600;letter-spacing:.04em;transition:background .15s,transform .14s}
 .lb-ask-btn svg{width:19px;height:19px;flex:none}
 .lb-ask-btn:hover{background:var(--brand-hover,#743a1b)}
-.lb-ask-btn:active{transform:scale(.98)}
 .lb-ask-btn.is-added{background:#fff;color:var(--brand);box-shadow:inset 0 0 0 1.5px var(--brand)}
 .lb-ask-btn.is-added svg path{fill:currentColor}
 .lb-ask-btn.is-added:hover{background:var(--brand-subtle)}
@@ -1509,7 +1536,7 @@ html.sheet-lock,html.sheet-lock body{overflow:hidden}
 }
 .filter-actions{display:flex;gap:10px;margin-top:24px}
 .filter-clear,.filter-apply{min-height:48px;padding:0 18px;border:1px solid var(--brand);border-radius:999px;font-size:15px;font-weight:600;cursor:pointer}
-.filter-clear{background:var(--bg);color:var(--brand-text)}
+.filter-clear{background:var(--bg);color:var(--brand-text);border-radius:12px} /* 次要按鈕方一點（B5） */
 .filter-clear:disabled{opacity:.45;cursor:default}
 .filter-apply{flex:1;background:var(--brand);color:#fff}
 

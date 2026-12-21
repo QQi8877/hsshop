@@ -23,6 +23,10 @@ ok(chars.size>500,"site-chars.txt lists the site's characters ("+chars.size+")")
 const brandChars=new Set(readFileSync(F("heading-chars.txt"),"utf8"));
 const heroTitle=JSON.parse(readFileSync(path.join(ROOT,"data/site.json"),"utf8")).meta?.pageText?.heroTitle||"";
 ok([..."信通家俱行"+heroTitle].every(c=>brandChars.has(c)),"heading-chars.txt has the shop name and the hero title");
+// 「本月選品」「購買須知」「聯繫我們」三個大標題也用明體（2026-12 B7），字要在字單裡（老闆改過標題就用他的字）
+const pt=JSON.parse(readFileSync(path.join(ROOT,"data/site.json"),"utf8")).meta?.pageText||{};
+const heads=(pt.picksTitle||"本月選品")+(pt.buyTitle||"購買須知")+(pt.contactTitle||"聯繫我們");
+ok([...heads].every(c=>brandChars.has(c)),"heading-chars.txt has the three section headings ("+heads+")");
 const missing=text=>[...new Set([...text].filter(c=>!/\s/.test(c)&&!chars.has(c)))].join("");
 
 const b=await launch();const errs=[];
@@ -113,7 +117,7 @@ for(const [name,url] of [["desk","/"],["desk","/c/cat-chair"],["desk",prod],["mo
   await pg.goto(ORIGIN+"/",{waitUntil:"commit"});
   const at=async ms=>{await pg.waitForFunction(t=>performance.now()>t,ms,{timeout:15000});
     return pg.evaluate(()=>({late:document.documentElement.classList.contains("fonts-late"),hero:document.documentElement.classList.contains("hero-pending"),
-      body:getComputedStyle(document.body).fontFamily,title:getComputedStyle(document.querySelector(".sec-head h2")||document.body).fontFamily}))};
+      body:getComputedStyle(document.body).fontFamily,title:getComputedStyle(document.querySelector(".listing-title")||document.body).fontFamily}))}; // 用黑體的標題（「本月選品」2026-12 起改用明體）
   const early=await at(900);
   ok(!early.late,"slow network: still waiting for 思源黑體 before 1.5 s (no device font yet)");
   const mid=await at(1900);

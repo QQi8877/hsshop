@@ -23,7 +23,7 @@ export function escapeHTML(str=""){
    程式畫出來的字用 textOf()／textHtml() 取。換行、**粗體** 在兩種地方都有效。
    新增一項：這裡加一筆、HTML 或程式改用它，後台表單會自動多一格。分類介紹不在這裡，在「分類管理」每個分類裡。 */
 export const TEXT_FIELDS=[
-  {key:"heroTag",group:"首頁大圖",label:"英文小標",def:"HSIN TONG FURNITURE"},
+  {key:"heroPlace",group:"首頁大圖",label:"最上面的小字（在地資訊）",def:"台北市大安區・文昌街 184 號"},
   {key:"heroTitle",group:"首頁大圖",label:"大標題",def:"信通家俱行"},
   {key:"heroSub",group:"首頁大圖",label:"副標",def:"讓家，更有溫度"},
   {key:"heroDesc",group:"首頁大圖",label:"說明文字",def:"用心挑選每一件家具，陪伴您每一個家的日常。溫潤、可靠、實用、美學、安心。",long:true},
@@ -73,10 +73,12 @@ export const TEXT_FIELDS=[
   {key:"favCopyFailed",group:"收藏清單",label:"複製的清單連結沒存好時的提示",def:"清單連結沒存好，請再按一次「複製清單連結」。"},
   {key:"buyTitle",group:"購買須知",label:"標題",def:"購買須知"},
   {key:"contactTitle",group:"聯繫我們",label:"標題",def:"聯繫我們"},
-  {key:"contactSub",group:"聯繫我們",label:"英文小標",def:"CONTACT US"},
   {key:"contactLead",group:"聯繫我們",label:"標題下面那句",def:"歡迎來門市看實品，或用下面的方式聯絡我們。",long:true},
-  {key:"footerBrand",group:"頁尾",label:"第一行",def:"HSIN TONG FURNITURE｜信通家俱行｜讓家更有溫度"},
+  {key:"footerBrand",group:"頁尾",label:"第一行",def:"信通家俱行｜台北市大安區文昌街 184 號"},
   {key:"footerCopy",group:"頁尾",label:"版權那行",def:"© 2026 信通家俱行"},
+  {key:"statusOpen",group:"營業狀態（首頁大圖、聯繫我們；照「營業時間」自動算）",label:"營業中",def:"營業中・今天開到 {time}",hint:"{time} 會換成打烊時間"},
+  {key:"statusLater",group:"營業狀態（首頁大圖、聯繫我們；照「營業時間」自動算）",label:"今天還沒開門",def:"今天 {time} 開門",hint:"{time} 會換成開門時間"},
+  {key:"statusClosed",group:"營業狀態（首頁大圖、聯繫我們；照「營業時間」自動算）",label:"已經打烊",def:"已打烊・明天 {time} 開門",hint:"{time} 會換成開門時間"},
 ];
 const TEXT_DEFAULTS=Object.fromEntries(TEXT_FIELDS.map(f=>[f.key,f.def]));
 // 店家沒設定 LINE 時（收藏清單送不出去），這幾句的預設改成請客人直接聯絡（店家自己改過就照店家的）
@@ -827,16 +829,38 @@ function intlPhone(phone){
   if(d.startsWith("+"))return d;
   return d.startsWith("0")?`+886-${String(phone).trim().replace(/^0/,"").replace(/\s+/g,"-")}`:String(phone).trim();
 }
-// 營業時間：看得懂「全年無休／每天／每日 10:00-21:00」這種寫法才給 Google 結構化的時間；
-// 看不懂（例如每天時間不一樣）就不放，不要給錯的
-function openingHoursSpec(hours){
+// 營業時間：看得懂「全年無休／每天／每日 10:00-21:00」這種每天都一樣的寫法才回傳 {open:"10:00",close:"21:00"}；
+// 看不懂（例如每天時間不一樣、有公休日）回傳 null。給 Google 的時間、網站上的「營業中」都用這一份，看不懂就都不放，不要給錯的
+export function dailyHours(hours){
   const text=String(hours||"");
   const t=text.match(/(\d{1,2})[:：](\d{2})\s*[-–—~～至到]\s*(\d{1,2})[:：](\d{2})/);
-  if(!t||!/全年無休|每天|每日|天天/.test(text))return undefined;
-  const hm=(h,m)=>`${String(h).padStart(2,"0")}:${m}`;
+  if(!t||!/全年無休|每天|每日|天天/.test(text)||/休(?!.*無休)|公休|店休/.test(text.replace(/全年無休/g,"")))return null;
+  const [h1,m1,h2,m2]=t.slice(1).map(Number);
+  if(h1>24||h2>24||m1>59||m2>59)return null;
+  const hm=(h,m)=>`${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}`;
+  return {open:hm(h1,m1),close:hm(h2,m2)};
+}
+function openingHoursSpec(hours){
+  const d=dailyHours(hours);
+  if(!d)return undefined;
   return [{"@type":"OpeningHoursSpecification",
     dayOfWeek:["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"],
-    opens:hm(t[1],t[2]),closes:hm(t[3],t[4])}];
+    opens:d.open,closes:d.close}];
+}
+// 現在有沒有開（照台北時間算，客人在國外看也一樣）：回傳 {open:true/false, text:"營業中・今天開到 21:00"}；
+// 營業時間看不懂就回傳 null（網站上就不顯示）。開到半夜過後（例如 10:00-02:00）也算得對
+export function openStatus(hours,now=new Date(),pageText){
+  const d=dailyHours(hours);
+  if(!d)return null;
+  const toMin=t=>{const [h,m]=t.split(":").map(Number);return h*60+m};
+  const tw=new Date(now.getTime()+8*3600e3); // 台北是 UTC+8，沒有日光節約時間
+  const cur=tw.getUTCHours()*60+tw.getUTCMinutes();
+  const o=toMin(d.open),c=toMin(d.close);
+  if(o===c)return {open:true,text:textOf(pageText,"statusOpen",{vars:{time:d.close}})}; // 24 小時
+  const isOpen=o<c?cur>=o&&cur<c:cur>=o||cur<c;
+  if(isOpen)return {open:true,text:textOf(pageText,"statusOpen",{vars:{time:d.close}})};
+  // 沒開：還沒到今天的開門時間＝「今天幾點開門」；已經過了打烊時間＝「明天幾點開門」
+  return {open:false,text:textOf(pageText,cur<o?"statusLater":"statusClosed",{vars:{time:d.open}})};
 }
 // 門市在地圖上的位置（Google 地圖上對著店按右鍵拿到的經緯度）。搬家的話記得改這裡
 const STORE_GEO={latitude:25.032357,longitude:121.554016};

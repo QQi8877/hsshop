@@ -37,17 +37,17 @@
      模組一定會用 CORS 抓，要加 crossorigin 才能讓這條 preconnect 真的被瀏覽器接著使用。 -->
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-firestore-lite.js">
-<link rel="modulepreload" href="/site.js?v=16">
-<link rel="modulepreload" href="/shop-render.js?v=24">
+<link rel="modulepreload" href="/site.js?v=18">
+<link rel="modulepreload" href="/shop-render.js?v=26">
 <link rel="modulepreload" href="/dim-figures.js?v=5">
 <!-- 字型（2026-11 老闆選的 A：全站思源黑體）：全部自行內嵌在 fonts/ 資料夾（來源 @fontsource，開放字型授權 OFL，可以免費商用），
      不透過 Google Fonts CDN（Google 會把中文字拆成上百個小檔案分批載入，CSS 清單就有 233KB）。
      - "HS Sans"＝思源黑體（Noto Sans TC）：全站的字（--font-body／--font-heading／--font-mono），每台裝置看起來都一樣。
-     - "HS Serif"＝思源宋體（Noto Serif TC）：只有店名、首頁大標、載入中的店名（--font-brand）。
+     - "HS Serif"＝思源宋體（Noto Serif TC）：只有店名、首頁大標、載入中的店名，和「本月選品」「購買須知」「聯繫我們」三個大標題（--font-brand）。
 
      瘦身：完整的繁體中文字型每個字重約 1～1.3MB，但網站實際只用到幾百個字。每小時自動更新商品頁時
      （_tools/build-pages.mjs）會把網站上可能出現的字列成字單（黑體 fonts/site-chars.txt；明體 fonts/heading-chars.txt，
-     明體只收店名、首頁大標、載入中的店名用到的字），再由 _tools/subset-fonts.py 從完整字型裡只取出這些字，
+     明體只收店名、首頁大標、載入中的店名、三個大標題用到的字），再由 _tools/subset-fonts.py 從完整字型裡只取出這些字，
      存成 fonts/*-sub.woff2（黑體每個約 110KB，明體只有十幾 KB）。平常只下載這些小檔案。
      - 標點檔（fonts/*-punct.woff2，每個約 10KB）：完整字型是 @fontsource 的「繁體中文常用字」版本，裡面沒有
        全形標點（，（）！？：…）跟幾個符號（→ ● ♡…），這些字原本會變成裝置內建的字、跟旁邊的字不一樣。
@@ -76,7 +76,7 @@
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-500-sub.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-400-punct.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-600-punct.woff2" crossorigin>
-<link rel="stylesheet" href="/site.css?v=4">
+<link rel="stylesheet" href="/site.css?v=6">
 <script>
 /* 第一次來的客人（這台瀏覽器還沒存過商品資料）：馬上去抓每小時自動更新的商品資料
    /data/site.json（跟網站在同一台主機），不用等主程式 site.js 跟 Firebase 都載完，商品可以早幾秒畫出來。
@@ -206,6 +206,8 @@
       <div class="hero-actions">
         <!-- 首頁大圖只留「看商品」一顆按鈕（實心的主要按鈕樣式）；LINE 詢問在手機底部浮動按鈕、商品頁、聯絡區塊都還有 -->
         <a href="#categories" class="hero-line-cta" data-page-field="heroCta">探索商品</a>
+        <!-- 營業中／幾點開門：照聯繫資訊的「營業時間」即時算（site.js 的 renderOpenStatus），看不懂營業時間就不顯示 -->
+        <span class="open-status" data-open-status hidden></span>
       </div>
     </div>
     <figure class="hero-photo" id="heroPhoto">
@@ -217,7 +219,7 @@
 <div id="homeB2">
 <section id="picks" style="padding:34px 40px 0">
   <div class="sec-head reveal">
-    <h2 data-page-field="picksTitle">本月選品</h2>
+    <h2 class="brand-heading" data-page-field="picksTitle">本月選品</h2>
     <a href="#categories" class="mono">全部<span id="picksTotalCount">61</span>件 →</a>
   </div>
   <div class="pick-grid" id="picksGrid">
@@ -263,7 +265,7 @@
 
 <section id="buyInfo" hidden>
   <div class="buyinfo-inner">
-    <h2 class="buyinfo-title" data-page-field="buyTitle">購買須知</h2>
+    <h2 class="buyinfo-title brand-heading" data-page-field="buyTitle">購買須知</h2>
     <div class="buyinfo-list" id="buyInfoList"></div>
   </div>
 </section>
@@ -271,8 +273,9 @@
 <section id="contact">
   <div class="contact-inner reveal">
     <div class="contact-intro">
-      <h2 class="contact-heading" data-page-field="contactTitle">聯繫我們</h2>
+      <h2 class="contact-heading brand-heading" data-page-field="contactTitle">聯繫我們</h2>
       <p class="contact-sub" data-page-field="contactSub">CONTACT US</p>
+      <p class="open-status open-status--dark" data-open-status hidden></p>
       <p class="contact-lead" data-page-field="contactLead">歡迎來門市看實品，或用下面的方式聯絡我們。</p>
       <div class="contact-actions" id="contactActions"><a class="contact-btn contact-btn--primary" href="https://lin.ee/YiaZm7f" target="_blank" rel="noopener" data-lead="line_friend"><svg class="contact-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5c-4.7 0-8.5 3-8.5 6.8 0 3.4 3 6.2 7.1 6.7l-.4 2.5 3.6-2.6c3.6-.7 6.7-3.3 6.7-6.6 0-3.8-3.8-6.8-8.5-6.8z"/></svg>LINE 詢問</a><a class="contact-btn" href="tel:0227053858" data-lead="phone"><svg class="contact-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h3l1.5 4-2 1.3a11 11 0 0 0 6.2 6.2l1.3-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 5.7a2 2 0 0 1 2-2.2z"/></svg>打電話</a><a class="contact-btn" href="https://maps.app.goo.gl/YVk7GoeiY2WKJWA86" target="_blank" rel="noopener"><svg class="contact-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4.5 3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z"/><path d="M9 4.5v13M15 6.5v13"/></svg>地圖導航</a></div>
     </div>
@@ -379,6 +382,6 @@
 
 
 
-<script type="module" src="/site.js?v=16"></script>
+<script type="module" src="/site.js?v=18"></script>
 </body>
 </html>

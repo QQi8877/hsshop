@@ -21,8 +21,12 @@ for(const [name,vp] of [["desk",{width:1366,height:820}],["mob",{width:390,heigh
   ok((await pg.locator("#lbAskBtn").textContent()).includes("收藏這件"),name+" ask button initial");
   await pg.evaluate(()=>document.querySelector(".lb-ask").scrollIntoView({block:"center"}));await pg.waitForTimeout(300);
   await pg.screenshot({path:`${SHOTS}/ask-${name}-1.png`});
-  await pg.click("#lbAskBtn");await pg.waitForTimeout(600);
-  ok((await pg.locator("#favSnack.show span").textContent()).includes("到收藏清單一次問老闆"),name+" first-time tip explains the flow");
+  await pg.click("#lbAskBtn");await pg.waitForTimeout(250);
+  // 按愛心後只在上方很快跳一個「已收藏」（2026-12 老闆：底部不要兩條重複的提示）
+  const pop=await pg.evaluate(()=>{const e=document.querySelector("#favPop.show");const bar=document.querySelector("#lightbox .lb-bar").getBoundingClientRect();
+    return e?{text:e.textContent,top:Math.round(e.getBoundingClientRect().top),bar:Math.round(bar.bottom)}:null});
+  ok(pop&&pop.text==="已收藏"&&pop.top>=pop.bar&&pop.top<pop.bar+30,name+" product page: quick 已收藏 just under the top bar "+JSON.stringify(pop));
+  ok(await pg.locator("#favSnack").count()===0,name+" no long tip at the bottom");
   ok((await pg.locator("#lbAskBtn").textContent()).includes("已收藏・看收藏清單（共 1 件）"),name+" ask button after add");
   ok((await pg.locator("#lbBarFavCount").textContent())==="1",name+" top bar count 1");
   await pg.screenshot({path:`${SHOTS}/ask-${name}-2.png`});
@@ -35,9 +39,14 @@ for(const [name,vp] of [["desk",{width:1366,height:820}],["mob",{width:390,heigh
   await pg.evaluate(()=>toggleFavoritesPanel(false));await pg.waitForTimeout(500);
   await pg.keyboard.press("Escape");await pg.waitForTimeout(600);
   // 列表上按愛心：第二次之後是短提示
-  await pg.locator("#productsGrid .favorite-btn").nth(2).click();await pg.waitForTimeout(500);
-  const t=await pg.locator("#favSnack span").textContent();
-  ok(/清單裡有 \d+ 件/.test(t),name+" later tip is short: "+t);
+  await pg.locator("#productsGrid .favorite-btn").nth(2).click();await pg.waitForTimeout(250);
+  const t=await pg.evaluate(()=>{const e=document.querySelector("#favPop.show"),nav=document.querySelector("nav").getBoundingClientRect();return e?{text:e.textContent,top:Math.round(e.getBoundingClientRect().top),nav:Math.round(nav.bottom)}:null});
+  ok(t&&t.text==="已收藏"&&t.top>=t.nav&&t.top<t.nav+30,name+" list heart: quick 已收藏 under the menu "+JSON.stringify(t));
+  await pg.waitForTimeout(1300);
+  ok(await pg.locator("#favPop.show").count()===0,name+" it goes away by itself in about a second");
+  await pg.locator("#productsGrid .favorite-btn").nth(2).click();await pg.waitForTimeout(250);
+  ok((await pg.locator("#favPop.show").textContent())==="已取消收藏",name+" un-favouriting says 已取消收藏");
+  await pg.locator("#productsGrid .favorite-btn").nth(2).click();await pg.waitForTimeout(250);
   if(name==="mob"){await pg.waitForTimeout(300);ok(await pg.locator(".fx-line.show").count()===1&&(await pg.locator(".fx-line").textContent()).includes("已收藏"),"mob floating bar shows count");await pg.waitForTimeout(4200);await pg.screenshot({path:`${SHOTS}/ask-mob-4.png`});
     await pg.click(".fx-line");await pg.waitForTimeout(600);ok(await pg.locator("#favoritesPanel.open").count()===1,"mob bar opens list")}
   await ctx.close();

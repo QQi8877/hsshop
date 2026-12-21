@@ -24,7 +24,7 @@ ok(!bad.length,"every marked text is the default or the shop's own text "+bad.jo
 // 店家改過的字（假資料庫）
 const custom={navHome:"回首頁",picksTitle:"這個月推薦",lbBack:"返回列表",askBtn:"想要這件",askBtnDone:"清單裡有 {n} 件，去看看",
   favEmpty:"清單**空空的**\n快去逛逛",favSend:"用 LINE 問價",contactLead:"歡迎光臨門市",
-  favSnackFirst:"收好了！",descTitle:"關於這件",footerCopy:"© 信通",contactLead:"歡迎光臨\n門市在文昌街",
+  favPop:"收好了！",descTitle:"關於這件",footerCopy:"© 信通",contactLead:"歡迎光臨\n門市在文昌街",
   recentTitle:"剛剛看的"};
 const CHAIR_INTRO="椅子介紹：各式餐椅、藤椅都有現貨。";
 const SUB_INTRO="藤椅介紹：手工編織，透氣耐坐。";
@@ -71,7 +71,7 @@ const b=await launch();const errs=[];
   ok(!lb.desc||lb.desc==="關於這件","description heading");
   await pg.click("#lbAskBtn");await pg.waitForTimeout(500);
   ok((await pg.textContent("#lbAskBtn span"))==="清單裡有 1 件，去看看","added state uses {n}");
-  ok((await pg.textContent("#favSnack span"))==="收好了！","first favorite tip");
+  ok((await pg.textContent("#favPop span"))==="收好了！","已收藏 pop uses the shop's own words");
   await pg.click(".lb-close");await pg.waitForTimeout(700);
   ok((await pg.textContent("#recentStrip .recent-title"))==="剛剛看的","recently viewed title from admin");
   await ctx.close();

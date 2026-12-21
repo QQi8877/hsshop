@@ -6,7 +6,7 @@
 // 價格、尺寸、商品說明、商品頁右側那一欄的顯示規則跟後台、自動產生的商品頁共用同一份：shop-render.js
 // （尺寸示意圖在它 import 的 dim-figures.js；改了這兩個檔案要把 ?v= 加一，見檔案開頭說明）。
 // 網址用 / 開頭：每件商品的網頁在 /p/ 底下，相對路徑會找錯地方。
-import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,priceHtml,productDescText,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,openStatus,GRID_IMG_SIZES}from"/shop-render.js?v=26";
+import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,priceHtml,productDescText,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,openStatus,GRID_IMG_SIZES}from"/shop-render.js?v=27";
 
 const firebaseConfig={
   apiKey:"AIzaSyBssTXYLERqDDcuW62MkGxdydPR_hfMBrw",
@@ -1311,11 +1311,10 @@ function toggleFavorite(id,sourceBtn){
   const adding=!isFavorite(id);
   if(adding){
     state.favorites.push({id,qty:1,note:"",addedAt:Date.now()});
-    favSnack();
   }else{
     state.favorites=state.favorites.filter(f=>f.id!==id);
-    toast("已從收藏清單移除");
   }
+  favPop(adding);
   saveFavoritesLocal();
   updateFavoriteButtons(id);
   if(adding){const product=state.products.find(p=>p.id===id);if(product)track("add_to_wishlist",gaItemParams(product))}
@@ -1702,32 +1701,30 @@ function lbAskClick(){
   if(isFavorite(lbProduct.id))toggleFavoritesPanel(true);
   else toggleLbFavorite();
 }
-/* 按了愛心之後的小提示：告訴客人「收藏起來，選好再一次用 LINE 問」，旁邊一顆「看清單」。
-   第一次按的時候講完整一點、停久一點（這台裝置記得講過了），之後只報目前幾件。 */
-const FAV_TIP_KEY="hs_fav_tip_seen_v1";
-let favSnackTimer=0;
-function favSnack(){
-  let el=document.getElementById("favSnack");
+/* 按了愛心之後：畫面上方（選單、商品頁頂端那條的下面）很快跳一個小小的「已收藏」，一秒多就收起來；
+   取消收藏是「已取消收藏」。2026-12 老闆：底部不要兩條重複的提示——手機底部已經有「已收藏 N 件・一次問老闆」長條，
+   所以這裡只說「收好了」，不放說明、不放按鈕，也不擋到手指（點不到它，點下去是底下的東西）。字在後台「網站文字」改 */
+let favPopTimer=0;
+function favPop(added){
+  let el=document.getElementById("favPop");
   if(!el){
     el=document.createElement("div");
-    el.id="favSnack";el.className="fav-snack";el.setAttribute("role","status");
-    el.innerHTML='<span></span><button type="button"></button>';
-    el.querySelector("button").addEventListener("click",()=>{el.classList.remove("show");toggleFavoritesPanel(true)});
+    el.id="favPop";el.className="fav-pop";el.setAttribute("role","status");
+    el.innerHTML=HEART_ICON+"<span></span>";
     document.body.appendChild(el);
   }
-  let first=false;
-  try{first=!localStorage.getItem(FAV_TIP_KEY);localStorage.setItem(FAV_TIP_KEY,"1")}catch(e){}
-  const count=favoriteProductsWithMeta().length;
-  el.querySelector("span").textContent=first?textOf(state.pageText,"favSnackFirst"):textOf(state.pageText,"favSnackMore",{vars:{n:count}});
-  el.querySelector("button").textContent=textOf(state.pageText,"favSnackBtn");
-  el.classList.toggle("first",first);
+  el.classList.toggle("is-off",!added);
+  el.querySelector("span").textContent=textOf(state.pageText,added?"favPop":"favPopOff");
+  const bar=isLightboxOpen()?document.querySelector("#lightbox .lb-bar"):document.querySelector("nav");
+  el.style.top=Math.max(10,Math.round(bar?.getBoundingClientRect().bottom||0)+10)+"px";
+  el.classList.remove("show");void el.offsetWidth; // 連按時從頭再跳一次
   el.classList.add("show");
-  clearTimeout(favSnackTimer);
-  favSnackTimer=setTimeout(()=>el.classList.remove("show"),first?8000:3800);
+  clearTimeout(favPopTimer);
+  favPopTimer=setTimeout(()=>el.classList.remove("show"),1100);
 }
 function toggleLbFavorite(){
   if(!lbProduct)return;
-  // 燈箱蓋住了導覽列，不飛愛心；按鈕的字會換成「已收藏・看收藏清單」，再加上收藏提示
+  // 燈箱蓋住了導覽列，不飛愛心；按鈕的字會換成「已收藏・看收藏清單」，上方跳「已收藏」
   const adding=!isFavorite(lbProduct.id);
   toggleFavorite(lbProduct.id);
   rememberLbChoice(); // 記下選的規格、顏色（移除收藏時找不到就不做）

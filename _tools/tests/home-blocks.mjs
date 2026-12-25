@@ -96,7 +96,7 @@ for(const [w,h,mob] of [[1280,800,false],[1366,657,false],[820,1180,true],[390,8
   const pg=await ctx.newPage();pg.on("pageerror",e=>errs.push(e.message));
   await pg.goto(ORIGIN+"/c/cat-chair");await pg.waitForTimeout(2200);
   const r=await pg.evaluate(()=>({hero:document.getElementById("hero").getBoundingClientRect().height,dots:document.querySelectorAll(".fx-dots button").length,vh:innerHeight}));
-  ok(r.hero<r.vh-62-40&&r.dots===3,`category landing: no second block, hero keeps its own size (${Math.round(r.hero)}px), 3 dots`);
+  ok(r.hero===0&&r.dots===2,`category landing: no hero, no second block (hero ${Math.round(r.hero)}px), 2 dots (${r.dots})`);
   await ctx.close();
 }
 ok(!errs.length,"no page errors "+errs.slice(0,2).join(" | "));

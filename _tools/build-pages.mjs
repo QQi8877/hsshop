@@ -22,7 +22,7 @@
 import{readFile,writeFile,mkdir,readdir,unlink}from"node:fs/promises";
 import{fileURLToPath}from"node:url";
 import path from"node:path";
-import{buyInfoItems,listingTitleHtml,textHtml,textOf,SITE_ORIGIN,SITE_NAME,escapeHTML,normalizeProduct,isListedProduct,isSafeProductId,catalogOrderCompare,productInfoHtml,similarProducts,productDescText,productPageTitle,productSearchDesc,photoAlt,clipText,flattenLines,categoryPath,categoryPages,categoryPageTitle,categoryIntro,categoryNavHtml,staticProductCardHtml,contactItemsHtml,contactActionsHtml,storeJsonLd,getSizeSummary,productPath,normalizePhotoUrl,shareImageUrl,activeSalePrice,priceDigits,mainNameOf,subNameOf,productVariants,productWithVariant}from"../shop-render.js";
+import{buyInfoItems,listingTitleHtml,textHtml,textOf,SITE_ORIGIN,SITE_NAME,escapeHTML,normalizeProduct,isListedProduct,isSafeProductId,catalogOrderCompare,productInfoHtml,similarProducts,productDescText,productPageTitle,productSearchDesc,photoAlt,clipText,flattenLines,categoryPath,categoryPages,categoryPageTitle,categoryIntro,categoryNavHtml,staticProductCardHtml,storeAddress,productListCategory,heroPhotoAttrs,contactItemsHtml,contactActionsHtml,storeJsonLd,getSizeSummary,productPath,normalizePhotoUrl,shareImageUrl,activeSalePrice,priceDigits,mainNameOf,subNameOf,productVariants,productWithVariant}from"../shop-render.js";
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const outArg=process.argv.indexOf("--out");
@@ -207,8 +207,17 @@ function homePage(template,site,listed){
   const hasBuyInfo=buyInfoItems(site).length>0;
   for(const id of ["navBuyItem","mobileNavBuyItem"])html=setAttrs(html,{id},{hidden:hasBuyInfo?null:true},id);
   html=fillById(html,"picksTotalCount",String(listed.length));
+  html=setAttrs(html,{id:"productSearch"},{placeholder:escapeHTML(textOf(site.pageText,"searchHint"))},"#productSearch");
+  // 首頁大圖的照片先寫好，瀏覽器一開始就會下載，不用等程式跑完才知道要抓哪一張（跟 site.js 的 renderHeroPhoto 同一份規則）
+  const hero=heroPhotoAttrs(site.layout,listed,site.catalog);
+  html=setAttrs(html,{id:"heroPhotoImg"},hero?{src:escapeHTML(hero.src),srcset:hero.srcset?escapeHTML(hero.srcset):null,sizes:hero.srcset?hero.sizes:null,alt:escapeHTML(hero.alt)}:NO_HERO,"#heroPhotoImg");
+  // 店家地址（分類頁標題上面那一行）：點了開地圖，後台沒填地圖連結就跳到聯繫我們
+  html=setAttrs(html,{id:"catStoreAddr"},{href:escapeHTML(site.contact?.mapUrl||"#contact"),target:site.contact?.mapUrl?"_blank":null},"#catStoreAddr");
+  html=fillById(html,"catStoreAddr",escapeHTML(storeAddress(site.contact)));
   return html;
 }
+// 分類頁、商品頁看不到首頁大圖：把網址拿掉，不要白白下載（換回首頁時 site.js 會補上）
+const NO_HERO={src:"",srcset:null,sizes:null,alt:""};
 
 /* ── 分類頁 ─────────────────────────────────────────────────────── */
 function categoryPage(home,page,site,listed){
@@ -240,6 +249,7 @@ function categoryPage(home,page,site,listed){
   html=replaceOnce(html,"</head>",`<script type="application/ld+json">${jsonForScript(list)}</script>\n<script type="application/ld+json">${jsonForScript(crumbs)}</script>\n</head>`,"</head>");
   // 一進來就是這個分類的商品（本月選品、分類磚先不放，前台換回「全部」才出現）
   html=setAttrs(html,{tag:"body"},{class:"cat-landing"},"<body>");
+  html=setAttrs(html,{id:"heroPhotoImg"},NO_HERO,"#heroPhotoImg");
   html=demoteHeroHeading(html);
   html=fillById(retag(html,{id:"listingTitle"},"h1","#listingTitle"),"listingTitle",listingTitleHtml(site.catalog,page.main,page.sub));
   html=fillById(setAttrs(html,{id:"listingIntro"},{hidden:null},"#listingIntro"),"listingIntro",escapeHTML(intro));
@@ -324,7 +334,10 @@ function productPage(template,product,site,gallery,listed){
   // 商品頁一開始就是打開的（照片、名稱、價格、尺寸、說明都已經畫好），前台的程式載入後接手
   html=setAttrs(html,{tag:"body"},{class:"lightbox-open"},"<body>");
   html=demoteHeroHeading(html);
-  html=setAttrs(html,{id:"lightbox"},{class:"open","aria-hidden":"false","data-prerendered":escapeHTML(id)},"#lightbox");
+  html=setAttrs(html,{id:"heroPhotoImg"},NO_HERO,"#heroPhotoImg");
+  // data-back：看完按「回商品列表」要停的分類頁（site.js 載入前用；載入後 site.js 自己算，規則一樣）
+  const back=productListCategory(product,site.catalog,listed);
+  html=setAttrs(html,{id:"lightbox"},{class:"open","aria-hidden":"false","data-prerendered":escapeHTML(id),...(back?{"data-back":escapeHTML(categoryPath(back.sub||back.main))}:{})},"#lightbox");
   html=setAttrs(html,{id:"lbPrev"},{style:"display:none"},"#lbPrev");
   html=setAttrs(html,{id:"lbNext"},{style:"display:none"},"#lbNext");
   // 跟前台打開商品時第一張照片用的網址一樣（600 寬），前台接手時不用重新下載
@@ -361,9 +374,9 @@ async function writeIfChanged(file,content){
    檔案只有十幾 KB，打開網頁時很快就下載完（見 index.html 開頭的字型說明）。
    多收幾個字沒關係；少收的字明體會自動改用完整字型補上，黑體會先用裝置內建的字顯示，下一次每小時更新就補進字單。 */
 const stripComments=src=>src.replace(/<!--[\s\S]*?-->/g,"").replace(/\/\*[\s\S]*?\*\//g,"").replace(/(^|[^:\\"'`])\/\/[^\n]*/g,"$1");
-// 用明體（--font-brand）的元素：跟 site.css 裡 `.nav-logo,.hero-title,.loading-breathe-text,.brand-heading{font-family:var(--font-brand)}` 一致
+// 用明體（--font-brand）的元素：跟 site.css 裡 `.nav-logo,.lb-logo,.hero-title,.loading-breathe-text,h2.brand-heading{font-family:var(--font-brand)}` 一致
 // （brand-heading＝「本月選品」「購買須知」「聯繫我們」三個大標題）
-const BRAND_CLASSES=["nav-logo","hero-title","loading-breathe-text","brand-heading"];
+const BRAND_CLASSES=["nav-logo","lb-logo","hero-title","loading-breathe-text","brand-heading"];
 const BRAND_TEXT_KEYS=["heroTitle","picksTitle","buyTitle","contactTitle"]; // 上面這些元素裡、老闆在後台改得到的字
 function brandText(html){
   const out=[];

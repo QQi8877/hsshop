@@ -169,6 +169,7 @@ nav.nav--scrolled .nav-logo{font-size:16px}
   box-shadow:0 12px 30px rgba(0,0,0,.1);
   padding:8px 0;
 }
+nav.nav--scrolled+.nav-links-mobile{top:52px} /* 往下捲之後選單縮成 52px，下面這張跟著往上貼齊 */
 .nav-links-mobile.open{display:block}
 .nav-links-mobile a{
   display:block;
@@ -206,7 +207,7 @@ nav.nav--scrolled .nav-logo{font-size:16px}
 }
 /* 圖片真的載入之後，圓圈改回原本的米白底色、停止呼吸——跟商品卡片、分類磚
    用的是同一套 sk-breathe 骨架屏效果，避免圖片還沒到之前圓圈只是死白一片 */
-.hero-photo:has(img[src]:not([src=""])){
+.hero-photo:has(img.is-loaded){
   background:var(--paper);
   animation:none;
 }
@@ -218,7 +219,7 @@ nav.nav--scrolled .nav-logo{font-size:16px}
   transform:scale(.9);
   transition:opacity .4s ease,transform 1.6s cubic-bezier(.22,.8,.3,1);
 }
-.hero-photo img[src]:not([src=""]){opacity:1;transform:none}
+.hero-photo img.is-loaded{opacity:1;transform:none}
 /* 首頁大圖文字依序浮現：class 由 head 最後那段小 script 控制，字型載入完才播 */
 @keyframes heroRise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 .hero-pending .hero-content>*{opacity:0}
@@ -291,7 +292,7 @@ nav.nav--scrolled .nav-logo{font-size:16px}
 }
 
 /* ── 本月選品／分類磚（Phase 2）───────────────────────────── */
-.sec-head{display:flex;align-items:baseline;justify-content:space-between;}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;max-width:1200px;margin-left:auto;margin-right:auto} /* 跟下面的選品卡片同寬，左右才對得齊 */
 .sec-head h2{font-family:var(--font-heading);color:var(--charcoal)}
 .sec-head a{text-decoration:none}
 
@@ -307,9 +308,9 @@ nav.nav--scrolled .nav-logo{font-size:16px}
 .p-card__media .img-primary{opacity:1;z-index:1}
 .p-card__media .img-secondary{opacity:0;z-index:2}
 /* 第二張照片真的載好了（.second-ready，site.js 加的）才換過去；還沒好就先把封面微微放大，照片框不會變空白 */
-.p-card:hover .p-card__media.second-ready .img-primary{opacity:0}
-.p-card:hover .p-card__media.second-ready .img-secondary{opacity:1;transform:translate(-50%,-50%) scale(1.03)}
-.p-card:hover .p-card__media:not(.second-ready) .img-primary{transform:translate(-50%,-50%) scale(1.04)}
+@media(hover:hover){.p-card:hover .p-card__media.second-ready .img-primary{opacity:0}}
+@media(hover:hover){.p-card:hover .p-card__media.second-ready .img-secondary{opacity:1;transform:translate(-50%,-50%) scale(1.03)}}
+@media(hover:hover){.p-card:hover .p-card__media:not(.second-ready) .img-primary{transform:translate(-50%,-50%) scale(1.04)}}
 /* 本月選品卡片的字型跟下面全部商品列表的卡片一致：名稱用標題字型、尺寸用咖啡色小字、金額用標題字型（見 .product-name／.product-size／.product-price） */
 .p-card__title{font-family:var(--font-heading);color:var(--charcoal);}
 /* 尺寸一行、金額另起一行靠左（跟名稱、尺寸對齊）：擠同一行時窄卡片會把「$」跟數字拆到兩行。
@@ -335,7 +336,7 @@ nav.nav--scrolled .nav-logo{font-size:16px}
   border-radius:var(--radius-lg);text-align:center;
   text-decoration:none;color:inherit;cursor:pointer;border:0;
 }
-.cat-tile:hover{background:var(--surface-hover)}
+@media(hover:hover){.cat-tile:hover{background:var(--surface-hover)}}
 .cat-tile__thumb{border-radius:var(--radius-pill);background:var(--paper);overflow:hidden;display:grid;place-items:center}
 .cat-tile__thumb img{width:76%;height:76%;object-fit:contain;transition:opacity .34s ease}
 /* 商品照片載入完成才淡入（見 fadeInOnLoad）；用 img 提高權重，蓋過 .img-primary 的 opacity:1。
@@ -406,7 +407,19 @@ img.img-fade:not(.is-loaded){opacity:0}
   color:var(--soft);
   padding:0 2px;
 }
-.search-clear:hover{color:var(--danger)}
+@media(hover:hover){.search-clear:hover{color:var(--danger)}}
+/* 打字時搜尋框下面的建議（site.js 的 suggest）：符合的分類、前幾件商品、看全部。位置跟著導覽列 */
+.search-sug{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 24px));max-height:min(72vh,540px);overflow-y:auto;overscroll-behavior:contain;padding:6px;border-radius:16px;background:var(--surface);box-shadow:0 1px 2px rgba(34,29,24,.08),0 18px 44px rgba(34,29,24,.22)}
+.search-sug[hidden]{display:none}
+.sug-row{display:flex;align-items:center;gap:12px;min-height:44px;padding:6px 10px;border-radius:10px;font-size:14.5px;line-height:1.4;color:var(--text);cursor:pointer}
+.sug-row[aria-selected="true"]{background:var(--bg-sunken)}
+.sug-row mark{background:none;color:var(--brand-text);font-weight:600}
+.sug-cat{font-weight:600}
+.sug-row small{margin-left:auto;flex:none;font-size:12.5px;font-weight:400;color:var(--text-tertiary);font-variant-numeric:tabular-nums}
+.sug-img{flex:none;width:44px;height:44px;border-radius:9px;overflow:hidden}
+.sug-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.sug-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sug-all{justify-content:center;color:var(--brand-text);font-weight:600}
 .cat-toolbar{padding:38px 38px 0;border-top:1px solid var(--line)}
 .cat-layout{padding:0 38px}
 .cat-sidebar{display:none}
@@ -457,7 +470,7 @@ img.img-fade:not(.is-loaded){opacity:0}
   .loading-breathe-text,.loading-breathe-line{animation:none;opacity:.8}
   .p-card{transition:box-shadow .22s ease}
   .p-card__media img{transition:opacity .22s ease}
-  .p-card:hover .p-card__media img{transform:translate(-50%,-50%)}
+  @media(hover:hover){.p-card:hover .p-card__media img{transform:translate(-50%,-50%)}}
   nav,.nav-logo{transition:none}
 }
 @media(min-width:761px){
@@ -504,7 +517,7 @@ img.img-fade:not(.is-loaded){opacity:0}
     cursor:pointer;
   }
   .cat-side-btn .mono{font-family:var(--font-mono);font-size:11px;color:var(--text-secondary)} /* 木色底上用深一階的字，小數字才看得清楚 */
-  .cat-side-btn:hover{background:rgba(255,253,249,.6);}
+  @media(hover:hover){.cat-side-btn:hover{background:rgba(255,253,249,.6);}}
   .cat-side-btn.active{font-weight:600}
   .cat-side-btn.active .mono{color:var(--white);opacity:.85}
   .cat-subs{display:flex;flex-direction:column;gap:1px;margin:2px 0 10px;padding-left:14px;border-left:2px solid var(--tan)}
@@ -524,7 +537,7 @@ img.img-fade:not(.is-loaded){opacity:0}
     cursor:pointer;
   }
   .cat-sub-btn .mono{font-family:var(--font-mono);font-size:10.5px;color:var(--text-secondary)}
-  .cat-sub-btn:hover{color:var(--tan-dark)}
+  @media(hover:hover){.cat-sub-btn:hover{color:var(--tan-dark)}}
   .cat-sub-btn.active{font-weight:600}
 }
 .listing-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:0 0 14px}
@@ -538,8 +551,18 @@ img.img-fade:not(.is-loaded){opacity:0}
 a.cat-side-btn,a.cat-sub-btn{text-decoration:none}
 /* 商品名稱是連到商品頁的連結；點卡片任何地方一樣是打開商品 */
 .product-name a,.p-card__title a{color:inherit;text-decoration:none}
-/* 從 Google 搜尋直接進到分類頁（/c/分類）：先不放本月選品、分類磚，商品就在大圖下面；換回「全部」就恢復 */
-body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{display:none}
+/* 從 Google 搜尋直接進到分類頁（/c/分類）：不放首頁大圖、本月選品、分類磚，一打開就是商品；標題上面一行地址＋營業狀態（.cat-store）。
+   換回「全部」就恢復 */
+body.cat-landing #hero,body.cat-landing #homeB2{display:none}
+body.cat-landing main{padding-top:62px} /* 平常這 62px（導覽列）是 #hero 的 margin-top */
+.cat-store{display:none}
+body.cat-landing .cat-store{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;margin:0 0 10px;font-size:12.5px;color:var(--text-secondary)}
+.cat-store a{color:inherit;text-decoration:none}
+@media(hover:hover){.cat-store a:hover{color:var(--brand-text);text-decoration:underline;text-underline-offset:3px}}
+.cat-store .open-status{font-size:12.5px;gap:7px}
+/* 搜尋時標題旁邊的件數；找不到、改列接近的商品時，商品格最上面那句 */
+.listing-count{font-size:.58em;font-weight:500;letter-spacing:0;color:var(--text-tertiary);font-variant-numeric:tabular-nums}
+.grid-note{flex:0 0 100%;margin:0;font-size:14.5px;line-height:1.7;color:var(--text-secondary)}
 .product-card{
   position:relative;
   min-width:0;
@@ -548,7 +571,7 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
   display:flex;
   flex-direction:column;
 }
-.product-card:hover{z-index:2}
+@media(hover:hover){.product-card:hover{z-index:2}}
 .product-img-wrap{
   aspect-ratio:1/1;
 }
@@ -582,6 +605,9 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
 }
 .placeholder svg{width:44px;height:44px;opacity:.52;margin-bottom:6px}
 .product-info{display:flex;flex-direction:column;flex:1}
+/* 品名換行時各行長度平均一點、最後的短括號不拆成兩半（shop-render.js 的 nameHtml），不會剩一兩個字自己一行 */
+.nb{white-space:nowrap}
+.product-name,.p-card__title,.lb-product-title,.lb-sim-name{text-wrap:balance}
 .product-name{
   font-family:var(--font-heading);
   color:var(--charcoal);
@@ -603,7 +629,7 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
   transition:transform .16s ease,color .16s ease;
 }
 
-.favorite-btn:hover{transform:scale(1.1)}
+@media(hover:hover){.favorite-btn:hover{transform:scale(1.1)}}
 
 .favorite-btn.active svg path{fill:currentColor}
 /* 按愛心回饋：愛心填色、往內縮再彈回來、噴出 8 顆小點點（見 popFavoriteButton；動態參考
@@ -615,8 +641,9 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
 .fav-fly{position:fixed;left:0;top:0;width:20px;height:20px;margin:-10px 0 0 -10px;z-index:550;pointer-events:none;color:var(--tan)}
 .fav-fly svg{display:block;width:20px;height:20px}
 .fav-fly svg path{fill:currentColor}
-.tag-badge{font-weight:600;color:#fff;border-radius:999px;
-}
+/* 商品標籤：顏色是後台選的（--c），混進暖米色調淡，跟頁面其他顏色才搭；不支援混色的舊瀏覽器用一樣的米色 */
+.tag-badge{font-weight:600;color:#4a3826;background:#f1e7d8;border-radius:999px}
+@supports(background:color-mix(in oklab,red,blue)){.tag-badge[style]{background:color-mix(in oklab,var(--c) 34%,#f1e7d8)}}
 .nav-end{display:flex;align-items:center;gap:16px;justify-self:end;flex:none}
 .favorites-fab{
   position:relative;
@@ -631,7 +658,7 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
   color:var(--charcoal);
   font-weight:600;
 }
-.favorites-fab:hover{background:var(--surface-hover)}
+@media(hover:hover){.favorites-fab:hover{background:var(--surface-hover)}}
 .favorites-count{
   display:grid;
   place-items:center;
@@ -659,11 +686,12 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
   box-shadow:-24px 0 70px rgba(0,0,0,.24);
   /* 收起來時整個推出畫面外，連左邊的影子（約 95px）也不能露出來，不然畫面右邊會有一條灰邊 */
   transform:translateX(calc(100% + 120px));
-  transition:transform .24s ease;
+  visibility:hidden; /* 收起來時鍵盤 Tab 也不會跑進去 */
+  transition:transform .24s ease,visibility 0s linear .24s;
   display:flex;
   flex-direction:column;
 }
-.favorites-panel.open{transform:translateX(0)}
+.favorites-panel.open{transform:translateX(0);visibility:visible;transition-delay:0s}
 .favorites-head{
   display:flex;
   align-items:flex-start;
@@ -675,7 +703,7 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
 .favorites-title{font-family:var(--font-heading);font-size:22px;font-weight:600;color:var(--charcoal)}
 .favorites-subtitle{font-size:12.5px;color:var(--muted);margin-top:4px}
 .favorites-close{border:0;background:var(--bg-sunken);color:var(--muted);border-radius:50%;width:34px;height:34px;display:grid;place-items:center;flex:none}
-.favorites-list{padding:16px 22px;display:grid;gap:14px;overflow:auto;flex:1}
+.favorites-list{padding:16px 22px;display:grid;align-content:start;gap:14px;overflow:auto;flex:1} /* align-content：件數少時每一格維持自己的高度，不要撐開填滿 */
 .favorite-item{
   position:relative;
   display:grid;
@@ -685,6 +713,11 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
   border-bottom:1px solid var(--line);
 }
 .favorite-item img{width:78px;height:78px;object-fit:contain;border-radius:12px;background:var(--cream);cursor:pointer}
+.fav-no{position:absolute;left:-5px;top:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--text);color:var(--bg);font-size:11.5px;font-weight:600;line-height:20px;text-align:center;font-variant-numeric:tabular-nums} /* 第幾項：對照下面「一起比大小」那張圖 */
+/* 收藏了兩件以上：清單最後面把它們跟大人照同一個比例排在一起（shop-render.js 的 sizeLineupHtml） */
+.fav-line{padding:2px 0 4px}
+.fav-line-h{margin-bottom:8px;font-size:13px;font-weight:600;letter-spacing:.04em;color:var(--text-secondary)}
+.lineup-svg{display:block;width:100%;height:auto;max-height:200px}
 .favorite-item-name{font-weight:600;color:var(--charcoal);font-size:14px;cursor:pointer;padding-right:26px}
 .favorite-item-meta{font-family:var(--font-mono);color:var(--soft);margin-top:2px}
 .favorite-item-choice{font-size:13px;color:var(--tan-dark);font-weight:600;margin-top:1px} /* 收藏時選的規格／顏色 */
@@ -696,26 +729,27 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
   width:26px;height:26px;border-radius:50%;border:0;background:var(--color-surface);
   color:var(--charcoal);display:grid;place-items:center;cursor:pointer;font-size:15px;line-height:1;
 }
-.qty-btn:hover{background:var(--surface-hover)}
+@media(hover:hover){.qty-btn:hover{background:var(--surface-hover)}}
 .favorite-item-qty span{font-family:var(--font-mono);font-size:13px;min-width:16px;text-align:center}
 .favorite-item-subtotal{font-family:var(--font-mono);font-size:13px;font-weight:600;color:var(--tan-dark)}
 .favorite-item-remove{
   position:absolute;top:0;right:0;border:0;background:transparent;color:var(--soft);
   width:22px;height:22px;display:grid;place-items:center;cursor:pointer;
 }
-.favorite-item-remove:hover{color:var(--danger)}
+@media(hover:hover){.favorite-item-remove:hover{color:var(--danger)}}
 .favorite-item-goto{position:absolute;top:0;right:0;border:0;background:transparent;color:var(--tan-dark);font-size:18px;cursor:pointer}
-.favorite-item-goto:hover{color:var(--tan)}
+@media(hover:hover){.favorite-item-goto:hover{color:var(--tan)}}
 .favorite-item-note{
   width:100%;border:0;border-bottom:1px dashed var(--line);background:transparent;
   font-size:12px;color:var(--muted);padding:6px 0;margin-top:8px;
 }
-.favorite-item-note::placeholder{color:var(--color-text-4,#a19786)}
+.favorite-item-note::placeholder{color:var(--text-tertiary)}
 .favorite-item-note:focus{outline:none;border-color:var(--tan)}
 .favorites-empty{padding:34px 20px;text-align:center;color:var(--soft);font-size:13px;background:var(--color-surface);border-radius:16px;margin:16px 22px;line-height:1.7}
 .favorites-footer{padding:16px 22px 20px;background:var(--color-surface);border-top:1px solid var(--line)}
 .favorites-total{display:flex;justify-content:space-between;align-items:baseline;font-family:var(--font-mono);font-size:18px;font-weight:600;color:var(--charcoal);margin-bottom:12px}
 .favorites-total span:first-child{font-family:var(--font-body);font-size:13px;font-weight:400;color:var(--muted)}
+.favorites-total small{display:block;margin-top:1px;font-size:12.5px;color:var(--text-tertiary)}
 .favorites-inquire-btn{
   display:flex;align-items:center;justify-content:center;gap:8px;
   width:100%;margin-bottom:10px;padding:13px 16px;
@@ -723,13 +757,13 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
   font-size:14px;font-weight:600;
   transition:background .18s ease;
 }
-.favorites-inquire-btn:hover{background:var(--line-green-press)}
+@media(hover:hover){.favorites-inquire-btn:hover{background:var(--line-green-press)}}
 .favorites-inquire-btn svg{flex-shrink:0}
 .favorites-copy-btn{
   width:100%;padding:11px 16px;background:transparent;border:1px solid var(--color-line-strong);
   border-radius:12px;color:var(--charcoal);font-size:13px;cursor:pointer;
 }
-.favorites-copy-btn:hover{border-color:var(--tan);color:var(--tan-dark)}
+@media(hover:hover){.favorites-copy-btn:hover{border-color:var(--tan);color:var(--tan-dark)}}
 .favorites-preview{padding:24px 22px;overflow:auto;flex:1}
 .favorites-preview-check{display:flex;align-items:center;gap:8px;color:var(--sage);font-weight:600;font-size:14px;margin-bottom:16px}
 .favorites-preview-bubble{
@@ -762,10 +796,10 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
   border:1.5px solid rgba(255,255,255,.3);color:var(--inverse-text);
   font-size:14px;font-weight:600;letter-spacing:.02em;text-decoration:none;
 }
-.contact-btn:hover{border-color:var(--inverse-text);background:rgba(255,255,255,.06)}
+@media(hover:hover){.contact-btn:hover{border-color:var(--inverse-text);background:rgba(255,255,255,.06)}}
 .contact-btn--primary{background:var(--brand);border-color:var(--brand);color:#fff}
 .contact-btn:not(.contact-btn--primary){border-radius:12px} /* 主要按鈕（LINE 詢問）圓的，次要的（打電話、地圖）方一點，一眼分得出主次（B5） */
-.contact-btn--primary:hover{background:var(--brand-hover);border-color:var(--brand-hover)}
+@media(hover:hover){.contact-btn--primary:hover{background:var(--brand-hover);border-color:var(--brand-hover)}}
 .contact-btn .contact-icon{width:18px;height:18px}
 .contact-list{margin:0;border-top:1px solid rgba(255,255,255,.12)}
 .contact-row{display:grid;grid-template-columns:118px minmax(0,1fr);gap:12px;align-items:center;padding:15px 2px;border-bottom:1px solid rgba(255,255,255,.12)}
@@ -773,7 +807,7 @@ body.cat-landing #homeB2,body.cat-landing #picks,body.cat-landing #catTiles{disp
 .contact-row dt .contact-icon{width:17px;height:17px;flex:none;align-self:center}
 .contact-row dd{margin:0;font-size:15px;line-height:1.6;overflow-wrap:anywhere}
 .contact-row a{color:inherit;text-decoration:none;border-bottom:1px solid rgba(255,255,255,.28);transition:color .15s,border-color .15s}
-.contact-row a:hover{color:var(--tan-on-dark);border-color:var(--tan-on-dark)}
+@media(hover:hover){.contact-row a:hover{color:var(--tan-on-dark);border-color:var(--tan-on-dark)}}
 footer{
   background:var(--charcoal);
   color:var(--color-on-dark-2);
@@ -840,8 +874,8 @@ footer{
 .toast{
   position:fixed;
   right:16px;
-  bottom:16px;
-  z-index:500;
+  bottom:16px; /* 收藏清單開著時 site.js 會把它移到「整份用 LINE 詢價」上面 */
+  z-index:660; /* 商品頁（600）、收藏清單（620）上面，不然會被蓋住看不到 */
   padding:12px 18px;
   opacity:0;
   transform:translateY(16px) scale(.97);
@@ -863,6 +897,7 @@ footer{
   visibility:hidden;
   transition:opacity .22s ease,visibility 0s linear .22s;
 }
+#lightbox:focus{outline:none} /* 打開時鍵盤焦點放在整頁上（不是某顆按鈕），不用畫外框 */
 #lightbox.open{
   opacity:1;
   visibility:visible;
@@ -882,10 +917,16 @@ footer{
   font-size:27px;
   transform:translateY(-50%);
 }
-.lb-arrow:hover{background:var(--tan);color:var(--white)}
+@media(hover:hover){.lb-arrow:hover{background:var(--tan);color:var(--white)}}
+.lb-arrow:disabled{opacity:.35;cursor:default}
+/* 照片一張一格排成一列，左右滑一次停一張（瀏覽器自己的捲動對齊，手機滑起來跟相簿一樣）；最後一格是「尺寸對照」 */
+.lb-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
+.lb-track::-webkit-scrollbar{display:none}
 .lb-stage{
   position:relative;
-  width:100%;
+  flex:0 0 100%;
+  scroll-snap-align:start;
+  scroll-snap-stop:always;
   overflow:hidden;
   border-radius:8px;
   cursor:zoom-in;
@@ -908,7 +949,13 @@ footer{
   align-items:start;
 }
 .lb-info{color:var(--muted)}
-.lb-product-cat{font-size:12px;color:var(--tan-dark);letter-spacing:.1em;margin-bottom:8px}
+.lb-product-cat{display:flex;flex-wrap:wrap;gap:2px 6px;font-size:13px;color:var(--tan-dark);letter-spacing:.06em;margin-bottom:8px}
+.lb-product-cat a{color:inherit;text-decoration:none}
+@media(hover:hover){.lb-product-cat a:hover{text-decoration:underline;text-underline-offset:3px}}
+.lb-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.lb-share{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:-3px -10px 0 0;border:0;border-radius:12px;background:transparent;color:var(--text-secondary)}
+.lb-share svg{width:21px;height:21px}
+@media(hover:hover){.lb-share:hover{background:var(--bg-sunken);color:var(--text)}}
 .lb-product-title{font-family:var(--font-heading);font-weight:500;color:var(--charcoal);margin-bottom:10px}
 .lb-product-price{font-family:var(--font-heading);color:var(--tan-dark);font-weight:600;margin-bottom:16px}
 /* 特價期間：特價用紅色、原價劃掉；商品頁多一行特價到哪天 */
@@ -929,7 +976,7 @@ footer{
 .lb-opts-k span{color:var(--ink);letter-spacing:0}
 .lb-opts-list{display:flex;flex-wrap:wrap;gap:8px}
 .lb-opt{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 8px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font-size:13px;line-height:1.2;cursor:pointer}
-.lb-opt:hover{border-color:var(--tan)}
+@media(hover:hover){.lb-opt:hover{border-color:var(--tan)}}
 .lb-opt.active{border-color:var(--tan-dark);box-shadow:inset 0 0 0 1px var(--tan-dark)}
 .lb-opt-dot{flex:none;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(32,30,29,.18)}
 /* 購買須知（後台「購買須知」填的問答）：首頁聯繫區上面一整區（選單也有連結），點標題展開；商品頁不放 */
@@ -958,7 +1005,7 @@ footer{
 .lb-sim-img img{position:absolute;inset:6%;width:88%;height:88%;object-fit:contain}
 .lb-sim-name{font-size:13px;line-height:1.4;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .lb-sim-price{font-size:12.5px;font-weight:600;color:var(--tan-dark)}
-.lb-sim:hover .lb-sim-name{color:var(--tan-dark)}
+@media(hover:hover){.lb-sim:hover .lb-sim-name{color:var(--tan-dark)}}
 .lb-sim:focus-visible{outline:2px solid var(--tan);outline-offset:3px;border-radius:12px}
 .lb-product-note ul{margin:4px 0;padding-left:22px;list-style:disc}
 .lb-product-note ol{margin:4px 0;padding-left:22px;list-style:decimal}
@@ -991,7 +1038,8 @@ footer{
   .lb-dim{grid-template-columns:108px minmax(0,1fr);gap:12px}
   .lb-dim-fig svg{width:108px}
 }
-.lb-stage.zoomed{cursor:zoom-in}
+.lb-cmp{cursor:default;padding:14px 18px 52px;background:var(--bg-sunken)}
+.lb-cmp svg{display:block;width:100%;height:100%}
 .lb-stage img{
   /* 燈箱先顯示縮圖、稍後換成原始畫質照片；固定 width/height:100% 讓兩種畫質
      都撐滿同一個框，不會因為縮圖的原始像素比較小而在換圖瞬間看起來「變大」 */
@@ -1012,7 +1060,7 @@ footer{
    97%→100% 縮放也先關掉，照片落點才會跟燈箱照片的位置完全對齊。 */
 .lb-fly{position:fixed;z-index:610;background:var(--paper);overflow:hidden;pointer-events:none}
 .lb-fly img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
-#lightbox.lb-flip .lb-stage{visibility:hidden}
+#lightbox.lb-flip #lbStage{visibility:hidden}
 #lightbox.lb-flip .lb-layout{transform:none!important;transition:none!important}
 .lb-thumbs{
   display:flex;
@@ -1033,7 +1081,13 @@ footer{
   .hero-photo{aspect-ratio:4/3;border-radius:var(--radius-lg)}
   .hero-photo img{width:60%;height:60%}
 
-  .search-bar{width:100%}
+  .search-bar{width:100%;gap:7px;padding:7px 10px}
+  .search-bar input{font-size:16px} /* 小於 16px 時 iPhone 一點搜尋框就會自動放大整個網頁 */
+  .search-bar input::placeholder{font-size:14px}
+  /* 打字時店名先讓開、搜尋框變寬，打的字才看得完整 */
+  nav:has(.search-bar:focus-within){grid-template-columns:1fr auto auto}
+  nav:has(.search-bar:focus-within) .nav-logo{display:none}
+  .search-sug{left:12px;right:12px;width:auto;transform:none}
   #contact{padding:56px 22px}
   .contact-inner{grid-template-columns:minmax(0,1fr);gap:34px}
   .contact-actions{flex-direction:column}
@@ -1048,7 +1102,7 @@ footer{
 :where(a,button,input,textarea,select,summary,[tabindex]):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .nav-logo span{color:var(--brand-text)}
 .nav-links a{font-size:14px;color:var(--text-secondary)}
-.nav-links a:hover{color:var(--brand-text)}
+@media(hover:hover){.nav-links a:hover{color:var(--brand-text)}}
 
 /* 首頁主視覺 */
 .hero-tag{font-family:var(--font-body);letter-spacing:.24em;color:var(--brand-text)}
@@ -1057,22 +1111,22 @@ footer{
 .hero-desc{line-height:1.8;}
 .hero-line-cta{min-height:var(--control-lg);padding:0 32px;font-size:15px}
 .hero-line-cta{box-shadow:var(--shadow-sm)}
-.hero-line-cta:hover{background:var(--brand-hover)}
+@media(hover:hover){.hero-line-cta:hover{background:var(--brand-hover)}}
 
 /* 區塊標題 */
 .sec-head{margin-bottom:24px}
-.sec-head h2,.buyinfo-title,.listing-title{font-size:30px;line-height:1.3}
+.sec-head h2,.buyinfo-title,.contact-heading,.listing-title{line-height:1.3}
 .sec-head a{font-family:var(--font-body);color:var(--brand-text)}
-.sec-head a:hover{color:var(--brand-hover);text-decoration:underline;text-underline-offset:3px}
+@media(hover:hover){.sec-head a:hover{color:var(--brand-hover);text-decoration:underline;text-underline-offset:3px}}
 
 /* 本月選品卡片 */
 /* 本月選品不另外包一張白卡片：米色背景上直接放照片框＋文字，只剩照片框一塊色塊，
    滑鼠移過去照片框浮起來（跟商品照片同一個底色，照片跟框融成一片） */
 .p-card{padding:0;background:transparent;box-shadow:none;gap:12px}
-.p-card:hover{box-shadow:none;transform:none}
+@media(hover:hover){.p-card:hover{box-shadow:none;transform:none}}
 .p-card__media{border-radius:var(--radius-lg);transition:transform .22s ease,box-shadow .22s ease}
-.p-card:hover .p-card__media{box-shadow:var(--shadow-md)}
-@media(prefers-reduced-motion:no-preference){.p-card:hover .p-card__media{transform:translateY(-3px)}}
+@media(hover:hover){.p-card:hover .p-card__media{box-shadow:var(--shadow-md)}}
+@media(prefers-reduced-motion:no-preference){@media(hover:hover){.p-card:hover .p-card__media{transform:translateY(-3px)}}}
 .p-card__title,.p-card__foot{padding:0 2px}
 
 .p-card__foot{border-top:0;padding-top:0;margin-top:-9px} /* 尺寸緊接在品名下面、只隔 3px，跟商品列表的卡片一樣（抵掉 .p-card 12px 間距的大部分；2026-12 老闆：品名跟尺寸中間像空一行） */
@@ -1092,7 +1146,7 @@ footer{
 .tab-pill{background:var(--text)}
 @media(min-width:761px){
   .cat-side-btn{font-size:14px;color:var(--text-secondary)}
-  .cat-side-btn:hover{color:var(--text)}
+  @media(hover:hover){.cat-side-btn:hover{color:var(--text)}}
   .cat-side-btn.active{background:var(--text);color:var(--bg)}
   .cat-sub-btn.active{color:var(--brand-text)}
 }
@@ -1127,13 +1181,11 @@ footer{
 .buy-item summary{padding:16px 34px 16px 4px} /* 右邊 34px 給「＋／－」 */
 .buy-a{color:var(--text-secondary);line-height:1.85}
 #contact{background:var(--inverse-bg)}
-.contact-heading{font-size:30px;line-height:1.3}
 .contact-sub{color:var(--inverse-accent);font-size:12px;font-weight:600;letter-spacing:.24em}
 .contact-row dd{color:var(--inverse-text)}
 
 @media(max-width:760px){
   .hero-title{font-size:40px}
-  .sec-head h2,.buyinfo-title,.listing-title,.contact-heading{font-size:24px}
   .favorites-fab{padding:0 12px}
 }
 
@@ -1161,15 +1213,17 @@ footer{
 :root.brand-late{--font-brand:"Songti TC","STSong","Noto Serif CJK TC","Source Han Serif TC","PMingLiU","MingLiU",serif}
 /* 明體：店名、首頁大標、載入中的店名，和「本月選品」「購買須知」「聯繫我們」三個大標題（h2.brand-heading，2026-12 B7）。
    字型檔只收這些元素的字（_tools/build-pages.mjs 的 BRAND_CLASSES），新增用明體的元素要一起加 */
-.nav-logo,.hero-title,.loading-breathe-text,h2.brand-heading{font-family:var(--font-brand)}
-h2.brand-heading{letter-spacing:.06em}
+.nav-logo,.lb-logo,.hero-title,.loading-breathe-text,h2.brand-heading{font-family:var(--font-brand)}
+:root{--brand-title:28px} /* 「本月選品」「購買須知」「聯繫我們」三個大標題一樣大（手機 24px，見下面 860px 那段） */
+h2.brand-heading{font-size:var(--brand-title);letter-spacing:.06em}
 .hero-title{font-size:58px;letter-spacing:.04em}
 .hero-sub{font-size:19px;font-weight:600;letter-spacing:.1em}
 .hero-desc{font-size:16px;color:var(--text-secondary)}
 .hero-tag{font-size:12px;font-weight:600}
 
 /* 區塊標題：加粗放大，前面一小段木色短線，進到畫面時短線拉長 */
-.sec-head h2,.listing-title{font-size:26px;font-weight:600;letter-spacing:.04em;display:flex;align-items:center;gap:12px}
+.sec-head h2,.listing-title{font-weight:600;display:flex;align-items:center;gap:12px}
+.listing-title{font-size:26px;letter-spacing:.04em}
 .sec-head h2::before,.listing-title::before{content:"";width:28px;height:3px;background:var(--brand);flex:none;transform-origin:left;transition:transform .7s cubic-bezier(.16,.84,.44,1) .15s}
 .reveal.will-reveal:not(.is-visible) h2::before{transform:scaleX(0)}
 .sec-head a{font-size:13.5px;font-weight:600}
@@ -1220,25 +1274,27 @@ h2.brand-heading{letter-spacing:.06em}
 
 /* 最上面的捲動進度條 */
 .fx-progress{position:fixed;left:0;top:0;z-index:120;height:3px;width:100%;background:var(--brand);transform-origin:left;transform:scaleX(var(--p,0));pointer-events:none}
-/* 回到頂端 */
+/* 回到頂端、手機底部的收藏長條。760px 以下跟「篩選」併成同一條（.list-bar，見「視覺 3.0」那段），這裡是比較寬的畫面 */
+.list-bar{display:contents}
 .fx-top{
-  position:fixed;right:20px;bottom:22px;z-index:90;width:46px;height:46px;border:1px solid var(--border);border-radius:6px;background:#fff;color:var(--text);
+  position:fixed;right:20px;bottom:22px;z-index:90;width:46px;height:46px;border:1px solid var(--border);border-radius:12px;background:#fff;color:var(--text);
   display:grid;place-items:center;box-shadow:var(--shadow-md);opacity:0;visibility:hidden;transform:translateY(12px);transition:opacity .25s,transform .25s,visibility 0s linear .25s,background .15s;
 }
 .fx-top.show{opacity:1;visibility:visible;transform:none;transition-delay:0s}
-.fx-top:hover{background:var(--bg-sunken)}
+@media(hover:hover){.fx-top:hover{background:var(--bg-sunken)}}
 .fx-top svg{width:20px;height:20px}
 /* 手機底部的「已收藏 N 件・一次問老闆」：有收藏才出現，點了打開收藏清單 */
 .fx-line{
   position:fixed;left:16px;right:78px;bottom:22px;z-index:90;height:46px;display:none;align-items:center;justify-content:center;gap:8px;
-  background:var(--brand);color:#fff;font-size:15px;font-weight:600;letter-spacing:.06em;border:0;border-radius:6px;box-shadow:0 8px 22px rgba(138,69,32,.32);
+  background:var(--brand);color:#fff;font-size:15px;font-weight:600;letter-spacing:.06em;border:0;border-radius:999px;box-shadow:0 8px 22px rgba(138,69,32,.32);
   opacity:0;visibility:hidden;transform:translateY(16px);transition:opacity .25s,transform .25s,visibility 0s linear .25s;
 }
 .fx-line.show{opacity:1;visibility:visible;transform:none;transition-delay:0s}
 body.lightbox-open .fx-line,body.lightbox-open .fx-top{display:none!important}
 @media(max-width:860px){
   .hero-title{font-size:40px}
-  .sec-head h2,.listing-title{font-size:22px}
+  :root{--brand-title:24px}
+  .listing-title{font-size:22px}
   .sec-head h2::before,.listing-title::before{width:20px}
   .p-card__title,.product-name{font-size:15px}
   .fx-line{display:flex}
@@ -1259,11 +1315,13 @@ body.lightbox-open .fx-line,body.lightbox-open .fx-top{display:none!important}
 .lb-dim-extra span{color:var(--text-secondary)}
 /* ══ 視覺 2.2（2026-11）：商品詳情從「暗色背景上的彈出視窗」改成「整頁式」═══════════
    點商品像換到另一頁：最上面一條固定的「回商品列表」，電腦左邊大照片固定不動、右邊資訊跟著頁面捲；
-   手機照片滿版在上、資訊在下。HTML 結構見 #lightbox（照片箭頭、張數移進 .lb-stage-wrap 疊在照片上）。
-   換照片的方式沒變：照片兩側箭頭、下面的小圖、鍵盤左右鍵、手機左右滑（lbNav）。 */
-.lb-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px max(16px,calc((100% - 1180px)/2 + 24px));background:rgba(250,246,239,.96);border-bottom:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
-.lb-close{display:inline-flex;align-items:center;gap:6px;height:42px;padding:0 16px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:14.5px;font-weight:600;color:var(--text)}
-.lb-close:hover{background:var(--bg-sunken);color:var(--text)}
+   手機照片滿版在上、資訊在下。HTML 結構見 #lightbox（照片箭頭、小圓點放在 .lb-stage-wrap 疊在照片上）。
+   換照片：左右滑、照片兩側箭頭、小圓點、下面的小圖、鍵盤左右鍵（site.js 的 lbGo）。 */
+.lb-bar{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:10px max(16px,calc((100% - 1180px)/2 + 24px));background:rgba(250,246,239,.96);border-bottom:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.lb-logo{font-size:17px;font-weight:600;letter-spacing:.08em;white-space:nowrap;color:var(--text);text-decoration:none}
+.lb-logo span{color:var(--brand-text)}
+.lb-close{justify-self:start;display:inline-flex;align-items:center;gap:6px;height:42px;padding:0 16px;border:1px solid var(--line);border-radius:12px;white-space:nowrap;background:#fff;font-size:14.5px;font-weight:600;color:var(--text)}
+@media(hover:hover){.lb-close:hover{background:var(--bg-sunken);color:var(--text)}}
 .lb-layout{width:min(1180px,100%);margin:0 auto;padding:28px 24px 72px;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:40px}
 .lb-left{position:sticky;top:86px}
 .lb-stage-wrap{position:relative}
@@ -1271,14 +1329,23 @@ body.lightbox-open .fx-line,body.lightbox-open .fx-top{display:none!important}
 .lb-arrow{position:absolute;top:50%;width:44px;height:44px;border:1px solid var(--line);background:rgba(255,253,249,.94);box-shadow:var(--shadow-sm)}
 #lbPrev{left:12px}
 #lbNext{right:12px}
-.lb-counter{position:absolute;right:12px;bottom:12px;z-index:2;padding:3px 10px;border-radius:999px;background:rgba(34,29,24,.72);color:#fff;font-size:12.5px;font-variant-numeric:tabular-nums;pointer-events:none}
-.lb-counter:empty{display:none}
+/* 照片下緣的小圓點（一張一點）＋「尺寸對照」；圓點本身小，可以按的範圍是整顆按鈕 24×32 */
+.lb-dots{position:absolute;left:0;right:0;bottom:8px;z-index:3;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.lb-dots button{pointer-events:auto;min-width:24px;height:32px;padding:0 7px;border:0;background:none;display:grid;place-items:center}
+.lb-dots button::before{content:"";width:8px;height:8px;border-radius:4px;background:rgba(34,29,24,.34);box-shadow:0 0 0 2px rgba(255,253,249,.75);transition:width .25s ease,background .25s ease}
+.lb-dots button[aria-current="true"]::before{width:20px;background:var(--brand)}
+.lb-dots .is-cmp{margin-left:6px;padding:0 13px;border-radius:999px;background:rgba(255,253,249,.95);box-shadow:var(--shadow-sm);color:var(--text);font-size:12.5px;font-weight:600;letter-spacing:.04em}
+.lb-dots .is-cmp:first-child{margin-left:0}
+.lb-dots .is-cmp::before{content:none}
+.lb-dots .is-cmp[aria-current="true"]{background:var(--text);color:var(--bg)}
 .lb-thumb{width:68px;height:68px;flex:none;object-fit:contain;background:var(--paper);border:1.5px solid var(--line);border-radius:6px;cursor:pointer}
-.lb-thumb:hover{border-color:var(--brand)}
+@media(hover:hover){.lb-thumb:hover{border-color:var(--brand)}}
 .lb-thumb.active{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
 .lb-product-title{font-size:30px}
 @media(max-width:760px){
   .lb-bar{padding:8px 12px}
+  .lb-close{padding:0 12px;font-size:14px}
+  .lb-logo{font-size:15.5px;letter-spacing:.04em}
   .lb-layout{width:100%;margin:0;padding:0 0 72px;grid-template-columns:minmax(0,1fr);gap:0}
   .lb-left{position:static;gap:0}
   .lb-stage{max-height:none;border:0;border-bottom:1px solid var(--line);border-radius:0}
@@ -1290,15 +1357,22 @@ body.lightbox-open .fx-line,body.lightbox-open .fx-top{display:none!important}
   .lb-product-title{font-size:24px}
 }
 /* ── 詢問方式：不到處放 LINE 按鈕，引導客人先收藏、再從收藏清單一次問（規則說明在 shop-render.js 的 askListHtml 上面）── */
-.lb-bar-fav{display:inline-flex;align-items:center;gap:7px;height:42px;padding:0 12px 0 14px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--text);font-size:14.5px;font-weight:600}
-.lb-bar-fav:hover{background:var(--bg-sunken)}
+.lb-bar-fav{justify-self:end;display:inline-flex;align-items:center;gap:7px;height:42px;padding:0 12px 0 14px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--text);font-size:14.5px;font-weight:600}
+@media(hover:hover){.lb-bar-fav:hover{background:var(--bg-sunken)}}
 .lb-ask{margin-top:22px} /* 裡面只剩收藏按鈕（說明那句 2026-12 拿掉了），不用再包一個白框 */
-.lb-ask-btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:var(--control-lg);padding:0 18px;border:0;border-radius:6px;background:var(--brand);color:#fff;font-size:16px;font-weight:600;letter-spacing:.04em;transition:background .15s,transform .14s}
+.lb-ask-btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:var(--control-lg);padding:0 18px;border:0;border-radius:999px;background:var(--brand);color:#fff;font-size:16px;font-weight:600;letter-spacing:.04em;transition:background .15s,transform .14s}
 .lb-ask-btn svg{width:19px;height:19px;flex:none}
-.lb-ask-btn:hover{background:var(--brand-hover,#743a1b)}
+@media(hover:hover){.lb-ask-btn:hover{background:var(--brand-hover,#743a1b)}}
 .lb-ask-btn.is-added{background:#fff;color:var(--brand);box-shadow:inset 0 0 0 1.5px var(--brand)}
 .lb-ask-btn.is-added svg path{fill:currentColor}
-.lb-ask-btn.is-added:hover{background:var(--brand-subtle)}
+@media(hover:hover){.lb-ask-btn.is-added:hover{background:var(--brand-subtle)}}
+/* 收藏按鈕下面三行：送貨、安裝、看實品（shop-render.js 的 serviceLinesHtml） */
+.lb-svc{display:grid;gap:6px;margin:18px 0 0;padding:14px 2px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.65;color:var(--text-secondary)}
+.lb-svc>div{display:grid;grid-template-columns:3.6em minmax(0,1fr);gap:10px}
+.lb-svc dt{font-weight:600;color:var(--brand-text)}
+.lb-svc dd{margin:0;text-wrap:pretty}
+.lb-svc a{margin-right:8px;color:var(--brand-text);white-space:nowrap;text-underline-offset:3px}
+.lb-svc .open-status{gap:7px;font-size:13px;white-space:nowrap;animation:none}
 /* 按愛心之後的「已收藏」（site.js favPop）：選單（商品頁是頂端那條）下面、置中，0.2 秒彈出來、1.1 秒後收起來。
    top 由 site.js 照選單的位置算；點不到它（pointer-events:none），不會擋到底下的東西。在商品頁（600）、收藏清單（620）上面 */
 .fav-pop{position:fixed;left:50%;top:72px;z-index:640;display:inline-flex;align-items:center;gap:7px;padding:8px 17px 8px 14px;border-radius:999px;background:rgba(34,29,24,.92);color:#fff;font-size:14px;font-weight:500;letter-spacing:.04em;line-height:1.4;white-space:nowrap;box-shadow:0 8px 22px rgba(34,29,24,.22);pointer-events:none;
@@ -1309,6 +1383,8 @@ body.lightbox-open .fx-line,body.lightbox-open .fx-top{display:none!important}
 .fav-pop.is-off svg path{fill:none}
 @media(max-width:760px){
   .lb-bar-fav{padding:0 10px 0 12px}
+  .lb-bar-fav-k{display:none} /* 手機只留愛心和件數，中間放得下店名 */
+  .toast{left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));width:fit-content;margin:0 auto;text-align:center} /* 手機底部有長條、收藏列，提示放在它們上面 */
 }
 /* ══ 手機版商品列表（2026-11）：左邊兩層分類、右邊兩欄小卡 ═══════════════════
    760px 以下：電腦版那份左側分類清單（#catSidebar，大分類點了展開小分類）變成一條跟著畫面固定的窄欄；右邊商品格維持兩欄。清單的 HTML、點擊切換都跟電腦版共用，這裡只有樣式。
@@ -1398,7 +1474,7 @@ body.lightbox-open .fx-line,body.lightbox-open .fx-top{display:none!important}
 .filter-k{margin:12px 0 8px;font-size:12.5px;font-weight:600;color:var(--text-tertiary);letter-spacing:.04em}
 .filter-chips{display:flex;flex-wrap:wrap;gap:6px}
 .filter-chip{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 13px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--text-secondary);font-size:14px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
-.filter-chip:hover{border-color:var(--border-strong);color:var(--text)}
+@media(hover:hover){.filter-chip:hover{border-color:var(--border-strong);color:var(--text)}}
 .filter-chip[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
 .filter-n{font-size:12px;font-weight:500;opacity:.75;font-variant-numeric:tabular-nums}
 .side-filter,.filter-fab,.lb-dock{display:none}
@@ -1453,14 +1529,26 @@ html.sheet-lock,html.sheet-lock body{overflow:hidden}
   .recent-title{width:2.3em;font-size:12px;line-height:1.35}
   .recent-item{width:46px;height:46px;border-radius:10px}
   .recent-clear{width:30px;height:30px}
-  /* 篩選鈕：畫面下方中間；手機底部有「已收藏 N 件」長條時往上讓開 */
-  .filter-fab{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:95;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border:0;border-radius:999px;background:var(--text);color:var(--bg);font-size:15px;font-weight:600;box-shadow:0 8px 24px rgba(34,29,24,.28);opacity:0;visibility:hidden;transform:translate(-50%,170%);transition:transform .3s cubic-bezier(.22,1,.36,1),opacity .3s,visibility 0s linear .3s}
-  .filter-fab.show{opacity:1;visibility:visible;transform:translate(-50%,0);transition-delay:0s}
-  body.fx-line-on .filter-fab{bottom:calc(80px + env(safe-area-inset-bottom,0px))}
-  body.lightbox-open .filter-fab{display:none}
+  /* 畫面下方中間只有一條：篩選｜已收藏 N 件・一次問老闆｜回到頂端（2026-12 併起來，原本三樣各放各的）。
+     每一格要不要出現由 site.js 的 syncListBar 決定；只剩「回到頂端」時靠右，不擋到聯繫我們的按鈕 */
+  .list-bar{position:fixed;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:95;display:flex;width:fit-content;max-width:calc(100vw - 32px);margin:0 auto;border-radius:999px;overflow:hidden;box-shadow:0 8px 24px rgba(34,29,24,.28);opacity:0;visibility:hidden;transform:translateY(90px);transition:transform .3s cubic-bezier(.22,1,.36,1),opacity .3s,visibility 0s linear .3s}
+  .list-bar.show{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+  .list-bar.only-top{margin-right:0}
+  body.lightbox-open .list-bar{display:none}
+  .list-bar>button{position:static;display:none;align-items:center;justify-content:center;height:52px;border:0;border-radius:0;box-shadow:none;background:var(--text);color:var(--bg);opacity:1;visibility:inherit;transform:none;transition:background .15s}
+  .list-bar>button:active{translate:none;scale:none;background:#463b30}
+  .list-bar.has-filter>.filter-fab,.list-bar.has-line>.fx-line,.list-bar.has-top>.fx-top{display:inline-flex}
+  .filter-fab{flex:none;gap:8px;padding:0 18px;font-size:14.5px;font-weight:600}
+  .list-bar>.fx-line{flex:0 1 auto;min-width:0;padding:0 16px;background:var(--brand);color:#fff;font-size:14px;letter-spacing:.02em}
+  .list-bar>.fx-line:active{background:var(--brand-hover)}
+  .fx-line-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .list-bar>.fx-top{flex:none;width:52px}
+  .list-bar.only-top>.fx-top{background:var(--surface);color:var(--text)} /* 只剩這一顆時多半在深色的聯繫我們上面，用淺色才看得到 */
   .filter-fab svg{width:17px;height:17px;flex:none}
+  body.in-list .fx-dots,body.in-list .fx-progress{display:none} /* 看商品時右邊的小圓點、最上面的進度條先收起來，不要蓋到第二欄的商品 */
   .filter-fab-n{min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--brand);color:#fff;font-size:12.5px;line-height:22px;text-align:center}
   .filter-fab-n:empty{display:none}
+  .list-bar.has-line>.filter-fab{padding:0 14px 0 16px}
   /* 商品頁底部收藏列：往下讀說明時收藏鈕一直在手邊 */
   .lb-dock{position:fixed;left:0;right:0;bottom:0;z-index:605;display:flex;align-items:center;gap:10px;padding:10px max(12px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));background:rgba(250,246,239,.97);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(34,29,24,.08);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transform:translateY(110%);visibility:hidden;transition:transform .28s cubic-bezier(.22,1,.36,1),visibility 0s linear .28s}
   .lb-dock.show{transform:none;visibility:visible;transition-delay:0s}
@@ -1473,8 +1561,15 @@ html.sheet-lock,html.sheet-lock body{overflow:hidden}
   .lb-dock-btn.active svg path{fill:currentColor}
   .lb-layout{padding-bottom:96px} /* 最下面多留一條收藏列的高度，最後幾行字不會被蓋住 */
 }
+/* 很窄的手機：兩邊縮一點，有篩選時只留圖示和件數，中間「已收藏 12 件・一次問老闆」才放得下 */
+@media(max-width:400px){
+  .list-bar.has-line>.filter-fab{gap:6px;padding:0 11px 0 14px}
+  .list-bar.has-line>.filter-fab.is-active .filter-fab-label{display:none}
+  .list-bar.has-line>.fx-top{width:46px}
+  .list-bar>.fx-line{padding:0 12px}
+}
 @media(prefers-reduced-motion:reduce){
-  .sheet,.sheet-backdrop,.filter-fab,.lb-dock{transition:none}
+  .sheet,.sheet-backdrop,.list-bar,.lb-dock{transition:none}
 }
 
 /* ══ 首頁四大區塊・整頁翻頁（2026-11 老闆選的 B）═══════════════════
@@ -1488,7 +1583,7 @@ html.sheet-lock,html.sheet-lock body{overflow:hidden}
      所以大圖留 62px、其他塊留 52px（scroll-margin-top）。
    - 前兩塊剛好一個畫面：大圖的高度＝畫面高度－62px，照片跟著高度縮放；第二塊用 main 上的 --b2-* 算照片框多高
      （寬度跟可用高度取小的，照片框不一定是正方形）、分類磚多高，剩下的空間平均放上下。
-   - 從 Google 直接進分類頁（body.cat-landing）沒有第二塊，大圖也維持原本的大小，商品才不會被擠到下一頁。
+   - 從 Google 直接進分類頁（body.cat-landing）沒有大圖和第二塊，一打開就是商品，也就不做整頁對齊。
    - 電腦用滑鼠滾輪時前兩塊轉一格就換一塊、右邊的小圓點（.fx-dots）：site.js 的 siteFx「3.」。
    改了選單高度、本月選品卡片的字級、分類磚的樣式，下面的數字要一起看。 */
 :root{--nav-full:62px;--nav-small:52px;--vh:100vh}
@@ -1509,7 +1604,7 @@ body:not(.cat-landing) .hero-inner{width:100%;padding-top:clamp(20px,6vh,64px);p
 }
 /* 手機、直立的平板：字在上、照片在下，照片填滿剩下的高度 */
 @media(max-width:760px),(max-aspect-ratio:1/1){
-  body:not(.cat-landing) .hero-inner{display:flex;flex-direction:column;flex:1 1 auto;gap:clamp(16px,3vh,26px);padding:clamp(20px,4vh,36px) 24px}
+  body:not(.cat-landing) .hero-inner{display:flex;flex-direction:column;align-items:stretch;flex:1 1 auto;gap:clamp(16px,3vh,26px);padding:clamp(20px,4vh,36px) 24px}
   body:not(.cat-landing) .hero-content{max-width:none}
   body:not(.cat-landing) .hero-photo{flex:1 1 auto;width:100%;min-height:150px;aspect-ratio:auto;border-radius:var(--radius-lg)}
   body:not(.cat-landing) .hero-photo::before{display:none}
@@ -1530,7 +1625,7 @@ body:not(.cat-landing) #homeB2{position:relative}
   --b2-blk:calc(var(--vh) - var(--nav-small));      /* 這一塊可用的高度 */
   --b2-pad:clamp(14px,3.4vh,40px);                   /* 上、下留白的基本值（實際上下空白見下面 --b2-top） */
   --b2-headm:clamp(10px,2.2vh,24px);
-  --b2-head:calc(34px + var(--b2-headm));            /* 「本月選品」標題列＋下面的間距 */
+  --b2-head:calc(37px + var(--b2-headm));            /* 「本月選品」標題列＋下面的間距 */
   --b2-text:57px;                                    /* 照片框下面：間距 12＋名稱 23＋間距 3＋尺寸 19 */
   --b2-price:0px;                                    /* 選品有標價：尺寸下面多一行價格（下面 :has 那條） */
   --b2-cols:4;--b2-rows:1;--b2-gap:18px;--b2-side:80px;--b2-maxw:1200px;
@@ -1567,7 +1662,7 @@ body:not(.cat-landing) #homeB2{position:relative}
   #catTiles .cat-tile__name{font-size:13.5px;line-height:1.3}
   #catTiles .cat-tile__count{font-size:11.5px}
 }
-@media(max-width:860px){#homeB2{--b2-side:36px;--b2-head:calc(30px + var(--b2-headm));--b2-text:55.5px}}
+@media(max-width:860px){#homeB2{--b2-side:36px;--b2-head:calc(32px + var(--b2-headm));--b2-text:55.5px}}
 @media(max-width:760px){#homeB2{--b2-text:49.5px}} /* 760px 以下品名往上收 6px（上面「手機兩欄版面」那條） */
 
 /* 右邊的小圓點：現在在第幾塊（點了跳過去） */

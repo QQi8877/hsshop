@@ -103,6 +103,13 @@ const total=async pg=>Number(await pg.textContent("#picksTotalCount"));
   const reads=s.reads-r0;
   console.log("首頁讀取筆數：",reads);
   ok(reads<=2,"沒有改過的商品：首頁只讀 2 筆以內（實際 "+reads+"）");
+  // 同一台瀏覽器再來一次：一樣只讀 2、3 筆（以前回訪會把整份商品重讀一遍）；資料沒變就不重畫，畫面不會閃
+  await pg.addInitScript(()=>{
+    new MutationObserver(()=>{window.__first??=document.querySelector("#productsGrid .product-card[data-pid]")||undefined}).observe(document,{childList:true,subtree:true});
+  });
+  r0=s.reads;await pg.reload();await pg.waitForTimeout(2500);
+  ok(s.reads-r0<=3,"回訪：也只讀 3 筆以內（實際 "+(s.reads-r0)+"）");
+  ok(await pg.evaluate(()=>window.__first?.isConnected===true)&&await total(pg)===before,"回訪：資料沒變，商品列表不重畫");
   await ctx.close();
   // 後台改了一件的名稱、封存一件、新上架一件
   const picks=store.get(SITE).layout.picksProductIds;

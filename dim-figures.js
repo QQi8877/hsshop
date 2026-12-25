@@ -126,6 +126,7 @@ function createScene(k=1){
       s.poly([...ring(cx,y,cz,r,Math.PI,Math.PI*2),...ring(cx,y+h,cz,r,0,-Math.PI)],S.front,.6);
       s.disc(cx,y+h,cz,r);
     },
+    inner(){return parts.join("")},
     label(at,dx,dy,text,anchor){
       const [px,py]=P(at),x=px+dx,y=py+dy,w=FONT*text.length;
       const left=anchor==="end"?x-w:anchor==="middle"?x-w/2:x;
@@ -376,6 +377,61 @@ function buildFigure(fig,seat,dims){
 export function dimFigureSvg(key,{seat=false,dims}={}){
   const fig=FIGURES.find(f=>f.key===key);
   return fig?buildFigure(fig,seat,dims):"";
+}
+
+/* ── 尺寸對照圖：家具、160 公分的大人、一般房門（門片 90×210）用同一個比例畫在一起 ──
+   單位是公分：x 往右、地板是 y=0、往上是負的。文字的大小也是公分，圖縮小時會跟著縮小，
+   所以 viewBox 要照畫面上大概多寬去抓（sizeCompareSvg 是商品頁的照片格，sizeLineupSvg 是收藏清單）。 */
+const SCENE_LINE=`stroke="${C.ink}" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round"`;
+// 一件家具照實際公分畫：回傳圖形和它佔的範圍
+function figureAtScale({key,dims}){
+  const fig=FIGURES.find(f=>f.key===key)||FIGURES.at(-1),s=createScene(1);
+  fig.draw(s,figureParams(fig,dims));
+  return {inner:s.inner(),box:s.bbox()};
+}
+// 160 公分的人，x 是身體中線
+function personSvg(x){
+  const skin="#efd2b4",top="#c9793f";
+  const arm=side=>["#3a2f27 9",`${top} 6.8`].map(v=>{const [c,w]=v.split(" "),k=side;return `<path d="M${18.5*k},-122C${24*k},-108 ${25.5*k},-92 ${23.5*k},-75" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`}).join("");
+  return `<g transform="translate(${r1(x)} 0)"><ellipse cx="3" cy="-1" rx="25" ry="4.5" fill="${C.shadow}"/>`
+    +`<path d="M-12,0c0,-4 2,-6 5,-7h6v7zM2,0v-7h6c3,1 6,3 6,7z" fill="${C.ink}"/>`
+    +`<path d="M-15,-82C-15,-55 -13,-30 -10,-6H-1.4L0,-64L1.8,-6H10.4C13,-30 15,-55 15,-82z" fill="#4f5d3a" ${SCENE_LINE}/>${arm(-1)}${arm(1)}`
+    +`<circle cx="-23.3" cy="-71" r="4" fill="${skin}" ${SCENE_LINE}/><circle cx="23.3" cy="-71" r="4" fill="${skin}" ${SCENE_LINE}/>`
+    +`<path d="M-4.4,-142V-128H4.4V-142z" fill="#e4c09c" ${SCENE_LINE}/>`
+    +`<path d="M-6,-131C-13,-130 -19,-128 -21,-122C-20,-108 -17,-94 -16.5,-78C-6,-75 6,-75 16.5,-78C17,-94 20,-108 21,-122C19,-128 13,-130 6,-131C3,-127 -3,-127 -6,-131z" fill="${top}" ${SCENE_LINE}/>`
+    +`<path d="M-10,-146C-12,-139 -11,-135 -8.5,-134H8.5C11,-135 12,-139 10,-146z" fill="${C.ink}"/>`
+    +`<path d="M-8.6,-149C-8.6,-141 -5,-136 0,-136C5,-136 8.6,-141 8.6,-149C8.6,-155 -8.6,-155 -8.6,-149z" fill="${skin}" ${SCENE_LINE}/>`
+    +`<path d="M-10.4,-143C-13,-156 -7,-160 0,-160C7,-160 13,-156 10.4,-143C9.6,-148 8,-151 5,-152.5C0,-150.5 -5,-150.5 -7.6,-152C-9,-150 -10,-147 -10.4,-143z" fill="${C.ink}" ${SCENE_LINE}/></g>`;
+}
+// 一般房門，x 是門框左邊
+function doorSvg(x){
+  return `<g transform="translate(${r1(x)} 0)"><path d="M0,0V-216H100V0H95V-211H5V0z" fill="#d9c3a2" ${SCENE_LINE}/><path d="M5,0V-211H95V0z" fill="${C.front}" ${SCENE_LINE}/>`
+    +`<path d="M17,-196H83V-118H17zM17,-104H83V-16H17z" fill="none" stroke="${C.far}" stroke-width="1"/><circle cx="87" cy="-100" r="2.6" fill="${C.ink}"/></g>`;
+}
+const sceneEsc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const sceneText=(x,y,size,text,weight=500)=>`<text x="${r1(x)}" y="${r1(y)}" font-size="${size}" font-weight="${weight}" fill="${C.ink}" text-anchor="middle">${sceneEsc(text)}</text>`;
+// 商品頁：房門、大人、這件排在一起，下面寫名稱和高度。item＝{key,dims}
+export function sizeCompareSvg(item,{door,person,mine,alt}){
+  const {inner,box}=figureAtScale(item),w=box.maxX-box.minX,left=198,width=left+w+16;
+  // 圖框大約是正方形：太寬的家具（長桌、雙人床）字跟著放大，縮小之後大小才差不多
+  const top=Math.max(216,-box.minY)+14,f=Math.max(12,width/25),height=top+f*2.9;
+  const name=(x,label,h)=>sceneText(x,f*1.35,f,label,600)+sceneText(x,f*2.5,f*.86,`${h} cm`);
+  return `<svg class="cmp-svg" viewBox="0 ${r1(-top)} ${r1(width)} ${r1(height)}" role="img" aria-label="${sceneEsc(alt)}"><path d="M0,0H${r1(width)}" stroke="${C.ink}" stroke-width="1.2"/>${doorSvg(16)}${personSvg(157)}`
+    +`<g transform="translate(${r1(left-box.minX)} 0)">${inner}</g>${name(66,door,210)}${name(157,person,160)}${name(left+w/2,mine,item.dims.h)}</svg>`;
+}
+// 收藏清單：大人＋清單上的每一件排一排，下面寫是第幾項。items＝[{key,dims,label}]
+export function sizeLineupSvg(items,{person,alt}){
+  const figs=items.map(it=>({...it,...figureAtScale(it)})),gap=20;
+  let x=gap+54+gap,top=166,out="";
+  const labels=[[gap+27,person]];
+  for(const {inner,box,label} of figs){
+    out+=`<g transform="translate(${r1(x-box.minX)} 0)">${inner}</g>`;
+    labels.push([x+(box.maxX-box.minX)/2,label]);
+    x+=box.maxX-box.minX+gap;top=Math.max(top,6-box.minY);
+  }
+  const f=Math.max(11,x/27);
+  return `<svg class="lineup-svg" viewBox="0 ${r1(-top)} ${r1(x)} ${r1(top+f*1.8)}" role="img" aria-label="${sceneEsc(alt)}"><path d="M0,0H${r1(x)}" stroke="${C.ink}" stroke-width="1.2"/>`
+    +`<path d="M${gap*.4},-160H${r1(x-gap*.4)}" stroke="${C.dim}" stroke-width=".9" stroke-dasharray="1 5" stroke-linecap="round"/>${personSvg(gap+27)}${out}${labels.map(([cx,t])=>sceneText(cx,f*1.4,f,t)).join("")}</svg>`;
 }
 
 // 商品的寬深高（後台填的文字）＋規格列 → 示意圖要用的比例；範圍（例如 81~93）用最大值，讀不懂的當作沒填

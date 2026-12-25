@@ -50,6 +50,8 @@ export const TEXT_FIELDS=[
   {key:"sizeMore",group:"商品列表",label:"有好幾種規格的商品：卡片尺寸後面",def:"等 {n} 種",hint:"{n} 會換成規格的數量"},
   {key:"priceFrom",group:"商品列表",label:"規格價格不一樣時：卡片價格後面",def:"起"},
   {key:"favBar",group:"商品列表",label:"手機底部長條：有收藏時",def:"已收藏 {n} 件・一次問老闆",hint:"{n} 會換成收藏的件數"},
+  {key:"photoNone",group:"商品列表",label:"商品還沒有照片時",def:"尚無圖片"},
+  {key:"photoBroken",group:"商品列表",label:"照片載入不了時",def:"圖片暫時無法顯示"},
   {key:"loadFailed",group:"商品列表",label:"商品資料載入不了時",def:"商品資料暫時載入不了，請稍後重新整理頁面，或直接打電話詢問。",long:true},
   {key:"searchHint",group:"搜尋",label:"搜尋框裡的提示",def:"搜尋商品名稱、說明或分類…"},
   {key:"searchHintShort",group:"搜尋",label:"搜尋框裡的提示（手機、小螢幕）",def:"搜尋商品"},
@@ -451,10 +453,12 @@ function softBadgeHtml(def){
 }
 
 /* ── 尺寸、價格的文字 ───────────────────────────────────────────── */
-// 品名換行時，最後的短括號跟前面兩個字黏在一起：「2 x 2尺／立桌(電金腳)」，不要拆成「…立／桌(電金腳)」。
-// 括號裡太長（小手機一行放不下）就照一般換行
+// 品名換行時不要拆開的幾塊：開頭的尺寸（「2 x 2尺」）和它後面的短名稱、最後的短括號跟前面兩個字（「立桌(電金腳)」）。
+// 其他字太多、小手機一行放不下，就照一般換行。nb-end：整個名稱是用這種塊收尾的（樣式見 site.css 的 .nb）
 export function nameHtml(name){
-  return escapeHTML(name||"").replace(/\p{Script=Han}{2}[（(][^（()）]{1,3}[)）]|[（(][^（()）]{1,5}[)）]/gu,m=>`<span class="nb">${m}</span>`);
+  const text=escapeHTML(name||""),block=(t,end)=>`<span class="nb${end?" nb-end":""}">${t}</span>`;
+  return text.replace(/^([\d.]+(?: ?[xX×] ?[\d.]+)?(?:尺|公分))(\p{Script=Han}{2,5}$)?|\p{Script=Han}{2}[（(][^（()）]{1,3}[)）]|[（(][^（()）]{1,5}[)）]/gu,
+    (m,size,rest,at)=>size?block(size)+(rest?block(rest,true):""):block(m,at+m.length===text.length));
 }
 export function withCm(value){
   const text=String(value||"").trim();

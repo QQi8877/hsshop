@@ -3,6 +3,7 @@
 // 2. 商品頁直接打開、看完按「回商品列表」（或還沒載完就按）：停在這件商品的分類頁最上面，不是首頁大圖
 // 3. 手機底部一條：篩選｜已收藏 N 件｜回到頂端；在列表裡收起右邊小圓點；到聯繫我們只剩回到頂端、靠右；最窄的手機字也不會被切掉
 // 4. 選單：往下捲後貼著導覽列；點旁邊、按 Esc 收起來
+// 5. 滑鼠移過去的效果都只給有滑鼠的裝置，手機點完不會停在放大的樣子
 import {launch,setup,seedStore,ORIGIN,checker,SHOTS} from "./lib.mjs";
 const ok=checker();
 const b=await launch();const errs=[];
@@ -96,6 +97,10 @@ await Promise.all([
     await pg.touchscreen.tap(200,700);await pg.waitForTimeout(400);ok(await isOpen()===0,"tapping outside closes the menu");
     if(await pg.locator("#lightbox.open").count()){await pg.keyboard.press("Escape");await pg.waitForTimeout(600)}
     await pg.tap("#navHamburger");await pg.waitForTimeout(300);await pg.keyboard.press("Escape");await pg.waitForTimeout(300);ok(await isOpen()===0,"Esc closes the menu");
+    // 5.
+    const loose=await pg.evaluate(()=>{const out=[],walk=(rules,safe)=>{for(const r of rules){if(r.selectorText?.includes(":hover")&&!safe)out.push(r.selectorText);if(r.cssRules)walk(r.cssRules,safe||/hover: ?hover/.test(r.conditionText||r.media?.mediaText||""))}};
+      for(const s of document.styleSheets)walk(s.cssRules,false);return out});
+    ok(!loose.length,"every hover effect is only for devices with a mouse "+loose.slice(0,3).join(" | "));
     await ctx.close();
   })(),
 ]);

@@ -605,9 +605,11 @@ body.cat-landing .cat-store{display:flex;flex-wrap:wrap;align-items:center;gap:2
 }
 .placeholder svg{width:44px;height:44px;opacity:.52;margin-bottom:6px}
 .product-info{display:flex;flex-direction:column;flex:1}
-/* 品名換行時各行長度平均一點、最後的短括號不拆成兩半（shop-render.js 的 nameHtml），不會剩一兩個字自己一行 */
+/* 品名換行時各行長度平均一點，不會剩一兩個字自己一行；「2 x 2尺」「立桌(電金腳)」不拆開（shop-render.js 的 nameHtml），
+   最後一塊本來就黏在一起的不用再平均，不然瀏覽器會多搬一個字下去 */
 .nb{white-space:nowrap}
 .product-name,.p-card__title,.lb-product-title,.lb-sim-name{text-wrap:balance}
+:is(.product-name,.p-card__title,.lb-product-title,.lb-sim-name):has(.nb-end){text-wrap:wrap}
 .product-name{
   font-family:var(--font-heading);
   color:var(--charcoal);

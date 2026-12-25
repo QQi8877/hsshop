@@ -738,7 +738,7 @@ function renderProducts(animate=true){
         }
       }
     }else{
-      wrap.innerHTML=placeholderMarkup("尚無圖片");
+      wrap.innerHTML=placeholderMarkup(textOf(state.pageText,"photoNone"));
     }
     card.appendChild(wrap);
     const info=document.createElement("div");
@@ -1235,7 +1235,7 @@ function placeholderMarkup(text){
 }
 function showBrokenImage(wrap,img){
   img.style.display="none";
-  if(!wrap.querySelector(".broken-note"))wrap.insertAdjacentHTML("afterbegin",`<div class="placeholder broken-note"><div>圖片暫時無法顯示</div></div>`);
+  if(!wrap.querySelector(".broken-note"))wrap.insertAdjacentHTML("afterbegin",`<div class="placeholder broken-note"><div>${textHtml(state.pageText,"photoBroken")}</div></div>`);
 }
 // 這台裝置存的收藏；沒存過、過期、讀不到回傳 null
 function readFavorites(){

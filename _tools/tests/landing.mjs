@@ -45,6 +45,8 @@ await Promise.all([
     s=await view(pg);
     ok(s.url==="/"&&s.y===0&&s.hero&&!s.landing&&s.title==="全部"&&s.mark,`${n}: the shop name goes home without reloading ${JSON.stringify([s.url,s.y,s.title,s.mark])}`);
     ok(/^https?:/.test(s.heroSrc)&&s.heroOn&&!s.store,`${n}: the home photo comes back`);
+    const lb=await bar(pg);
+    ok(!lb.show&&lb.dots&&await pg.evaluate(()=>document.querySelectorAll(".fx-dots button").length===4&&document.documentElement.classList.contains("snap")),`${n}: back home: no bottom bar, four side dots, pages snap again `+JSON.stringify(lb));
     await ctx.close();
   }),
   // 2. 商品頁直接打開
@@ -54,6 +56,7 @@ await Promise.all([
     await pg.click(".lb-close");await pg.waitForTimeout(1000);
     const s=await view(pg);
     ok(s.title===title&&s.url===back&&s.y===0&&!s.hero&&s.first>0&&s.first<400,`/p/${id}: 回商品列表 lands on its category ${JSON.stringify([s.title,s.url,s.y,s.first])}`);
+    if(!i){const f=await bar(pg);ok(f.show&&f.filter&&!f.dots,"phone: the filter bar is there right away, side dots step aside "+JSON.stringify(f))}
     await ctx.close();
   }),
   // 還沒載完就按：直接到同一個分類頁

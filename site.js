@@ -236,6 +236,7 @@ function setCategory(main,sub=null){
   if(main==="全部"&&document.body.classList.contains("cat-landing")){document.body.classList.remove("cat-landing");renderHeroPhoto()}
   renderCategories();
   renderProducts();
+  rerunScrollJobs();
   if(isLightboxOpen())return;
   const url=listUrl();
   if(location.pathname!==url||location.hash)replaceView(url);
@@ -492,6 +493,8 @@ const queueScrollJobs=()=>{if(!scrollFrame)scrollFrame=requestAnimationFrame(flu
 addEventListener("scroll",()=>{scrollPending=true;queueScrollJobs()},{passive:true});
 addEventListener("resize",()=>{resizePending=true;queueScrollJobs()});
 function onScrollFrame(fn,{resize=false}={}){scrollJobs.push({fn,resize})}
+// 畫面換了內容、但位置沒動（在最上面從分類頁回首頁、看完商品停在分類頁）：不會有捲動事件，底部那一條、小圓點、整頁對齊要自己重算一次
+function rerunScrollJobs(){scrollPending=true;queueScrollJobs()}
 // 導覽列捲動效果：往下捲超過一點距離就縮小、加深陰影，回到頂部時恢復原狀。
 (function initNavScrollEffect(){
   const navEl=document.querySelector("nav");

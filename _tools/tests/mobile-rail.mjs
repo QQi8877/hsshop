@@ -7,7 +7,7 @@ const pg=await ctx.newPage();pg.on("pageerror",e=>errs.push(e.message));
 await pg.goto(ORIGIN+"/");await pg.waitForTimeout(3000);
 await pg.addStyleTag({content:"html{scroll-behavior:auto!important}"});
 await pg.evaluate(()=>{document.querySelector(".cat-layout").scrollIntoView();scrollBy(0,-150)});await pg.waitForTimeout(700);
-ok(await pg.locator("#categoriesBar").isHidden()&&await pg.locator("#catSidebar").isVisible(),"top tabs hidden, rail visible");
+ok(await pg.locator("#catSidebar").isVisible(),"rail visible");
 const g=await pg.evaluate(()=>{const r=document.getElementById("catSidebar").getBoundingClientRect(),c=[...document.querySelectorAll("#productsGrid .product-card")].slice(0,3).map(e=>e.getBoundingClientRect());return {rail:Math.round(r.width),c0:[Math.round(c[0].left),Math.round(c[0].width)],c1:Math.round(c[1].left),sameRow:Math.abs(c[0].top-c[1].top)<2,thirdBelow:c[2].top>c[0].top+10,overflow:document.documentElement.scrollWidth>innerWidth}});
 console.log(JSON.stringify(g));
 ok(g.rail===104&&g.c0[0]>=104&&g.c0[0]<=112&&g.sameRow&&g.thirdBelow&&!g.overflow,"rail 104px, cards start just right of it, two cards per row, no horizontal overflow");

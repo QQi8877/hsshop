@@ -306,71 +306,46 @@ function listedProducts(){return state.products.filter(p=>isListedProduct(p,stat
 function mainCount(id){return listedProducts().filter(p=>p.mainCat===id).length}
 function renderCategories(){
   applyRouteCategory();
-  const bar=document.getElementById("categoriesBar");
-  const subBar=document.getElementById("subCategoriesBar");
-  const sidebar=document.getElementById("catSidebar");
   // 分類按鈕是連到分類頁的連結（shop-render.js，跟每小時產生的分類頁同一份），點擊在下面統一攔下來
-  const nav=categoryNavHtml(state.catalog,listedProducts(),state.activeMain,state.activeSub);
-  bar.querySelectorAll(".cat-tab").forEach(el=>el.remove());
-  bar.insertAdjacentHTML("beforeend",nav.bar);
-  sidebar.innerHTML=nav.side;
-  subBar.innerHTML=nav.sub;
-  subBar.style.display=state.activeMain!=="全部"&&nav.sub?"flex":"none";
-  scheduleTabPills();
+  document.getElementById("catSidebar").innerHTML=categoryNavHtml(state.catalog,listedProducts(),state.activeMain,state.activeSub);
+  scheduleTabPill();
 }
-// 選中分類的底色：記住上一次的位置，重畫之後從舊位置滑到新點的那顆
-// （手機版是上方兩排分類鈕，電腦版是左側分類清單）。
-// 先把三排要的位置一次量完、再一起改，瀏覽器只要排版一次；滑動用 Web Animations 播，
-// 不用先放回舊位置再逼瀏覽器重排（Google 的 INP 指標看的就是點下去到畫面更新要多久）
-const tabPillPos={};
-const TAB_PILL_EASE="cubic-bezier(.22,1,.36,1)";
-function measureTabPill(container,selector){
-  const active=container?.querySelector(selector);
-  if(!active||!container.offsetWidth)return null; // 沒有選中的、或這一排現在沒顯示（例如電腦版的上方分類列）
-  return {x:active.offsetLeft,y:active.offsetTop,w:active.offsetWidth,h:active.offsetHeight,radius:getComputedStyle(active).borderRadius};
-}
-function applyTabPill(container,key,pos,animate,fadeIn){
-  if(!container)return;
-  let pill=container.querySelector(":scope > .tab-pill");
-  if(!pos){
+// 左邊分類清單選中的底色：記住上一次的位置，重畫之後從舊位置滑到新點的那顆。
+// 滑動用 Web Animations 播，不用先放回舊位置再逼瀏覽器重排（Google 的 INP 指標看的就是點下去到畫面更新要多久）
+let tabPillPos=null;
+function syncTabPill(animate){
+  const side=document.getElementById("catSidebar"),active=side.querySelector(":scope > .cat-side-btn.active");
+  let pill=side.querySelector(":scope > .tab-pill");
+  if(!active||!side.offsetWidth){
     pill?.remove();
-    container.classList.remove("has-pill");
-    delete tabPillPos[key];
+    side.classList.remove("has-pill");
+    tabPillPos=null;
     return;
   }
-  const prev=tabPillPos[key],isNew=!pill;
-  if(isNew){
+  const pos={x:active.offsetLeft,y:active.offsetTop,w:active.offsetWidth,h:active.offsetHeight},prev=tabPillPos;
+  const radius=getComputedStyle(active).borderRadius;
+  if(!pill){
     pill=document.createElement("span");
     pill.className="tab-pill";
     pill.setAttribute("aria-hidden","true");
-    container.prepend(pill);
+    side.prepend(pill);
   }
   const frame=p=>({transform:`translate(${p.x}px,${p.y}px)`,width:p.w+"px",height:p.h+"px"});
-  Object.assign(pill.style,frame(pos),{borderRadius:pos.radius});
-  container.classList.add("has-pill");
-  tabPillPos[key]=pos;
-  if(!animate||prefersReducedMotion())return;
-  if(prev&&(prev.x!==pos.x||prev.y!==pos.y||prev.w!==pos.w||prev.h!==pos.h))pill.animate([frame(prev),frame(pos)],{duration:250,easing:TAB_PILL_EASE});
-  else if(isNew&&!prev&&fadeIn)pill.animate([{opacity:0},{opacity:1}],{duration:250,easing:"ease"}); // 子分類第一次點選：淡入
+  Object.assign(pill.style,frame(pos),{borderRadius:radius});
+  side.classList.add("has-pill");
+  tabPillPos=pos;
+  if(!animate||!prev||prefersReducedMotion())return;
+  if(prev.x!==pos.x||prev.y!==pos.y||prev.w!==pos.w||prev.h!==pos.h)pill.animate([frame(prev),frame(pos)],{duration:250,easing:"cubic-bezier(.22,1,.36,1)"});
 }
 // 等這次點擊的工作（含重畫商品格）做完、下一個畫面要畫之前才量位置，不在點擊當下逼瀏覽器排版
 let tabPillFrame=0;
-function scheduleTabPills(){
-  if(!tabPillFrame)tabPillFrame=requestAnimationFrame(()=>{tabPillFrame=0;syncTabPills(true)});
-}
-function syncTabPills(animate){
-  const rows=[
-    [document.getElementById("categoriesBar"),":scope > .cat-tab.active","bar",false],
-    [document.getElementById("subCategoriesBar"),":scope > .sub-tab.active","sub:"+state.activeMain,true],
-    [document.getElementById("catSidebar"),":scope > .cat-side-btn.active","side",false],
-  ];
-  const sizes=rows.map(([el,sel])=>measureTabPill(el,sel));
-  rows.forEach(([el,,key,fadeIn],i)=>applyTabPill(el,key,sizes[i],animate,fadeIn));
+function scheduleTabPill(){
+  if(!tabPillFrame)tabPillFrame=requestAnimationFrame(()=>{tabPillFrame=0;syncTabPill(true)});
 }
 // 視窗大小變了、字型載入完，按鈕寬度位置會變：直接對齊，不播滑動
 let tabPillResizeTimer=null;
-window.addEventListener("resize",()=>{clearTimeout(tabPillResizeTimer);tabPillResizeTimer=setTimeout(()=>syncTabPills(false),120)});
-document.fonts?.ready.then(()=>syncTabPills(false));
+window.addEventListener("resize",()=>{clearTimeout(tabPillResizeTimer);tabPillResizeTimer=setTimeout(()=>syncTabPill(false),120)});
+document.fonts?.ready.then(()=>syncTabPill(false));
 /* ── 搜尋 ───────────────────────────────────────────────────────── */
 let searchDebounceTimer=null;
 let searchWasEmptyBeforeTyping=true;
@@ -687,10 +662,6 @@ function renderProducts(animate=true){
           });
         }
       }
-      const hint=document.createElement("div");
-      hint.className="img-zoom-hint";
-      hint.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6M8 11h6"/></svg>';
-      wrap.appendChild(hint);
     }else{
       wrap.innerHTML=placeholderMarkup("尚無圖片");
     }

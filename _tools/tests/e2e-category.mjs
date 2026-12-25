@@ -15,7 +15,7 @@ async function page(vp={width:1400,height:900},opts={}){
 {
   const pg=await page(undefined,{javaScriptEnabled:false});
   await pg.goto(ORIGIN+"/");
-  const links=await pg.$$eval("#categoriesBar a, #catSidebar a",a=>a.map(x=>x.getAttribute("href")));
+  const links=await pg.$$eval("#catSidebar a",a=>a.map(x=>x.getAttribute("href")));
   ok(links.includes("/c/cat-chair")&&links.includes("/c/cat-table"),"home has static category links "+links.slice(0,4));
   ok((await pg.textContent("#contactItems")).includes("文昌街184號"),"home has static address");
   const ld=JSON.parse(await pg.textContent("#structuredData"));
@@ -74,7 +74,7 @@ async function page(vp={width:1400,height:900},opts={}){
   ok(await pg.isHidden("#picks")&&await pg.isHidden("#catTiles"),"picks/tiles hidden on landing");
   ok(await pg.locator("#productsGrid .product-card").count()===9,"JS keeps category (9)");
   ok((await pg.textContent("#listingTitle .lt-sub")).trim()==="摺疊桌","title element kept");
-  ok(await pg.locator('#subCategoriesBar a.sub-tab.active[data-sub="sub-vsz2vbta"]').count()===1,"active sub tab");
+  ok(await pg.locator('#catSidebar a.cat-sub-btn.active[data-sub="sub-vsz2vbta"]').count()===1,"active sub tab");
   // open a product then close → back to the category url/title
   await pg.locator("#productsGrid .product-card").first().click();await pg.waitForTimeout(600);
   ok(/^\/p\//.test(new URL(pg.url()).pathname),"product opened");
@@ -93,7 +93,7 @@ async function page(vp={width:1400,height:900},opts={}){
   ok(new URL(pg.url()).pathname==="/c/sub-4fkg0i44"&&!new URL(pg.url()).hash,"hash route rewritten "+pg.url());
   ok(await pg.locator("#productsGrid .product-card").count()===RATTAN,`藤椅 ${RATTAN}`);
   // 手機版（2026-11 起）：上方兩排分類鈕收起來，改用左邊的兩層分類欄
-  ok(await pg.isHidden("#categoriesBar")&&await pg.isVisible("#catSidebar"),"mobile uses the left category rail");
+  ok(await pg.isVisible("#catSidebar"),"mobile uses the left category rail");
   ok(await pg.locator('#catSidebar a.cat-sub-btn.active[data-sub="sub-4fkg0i44"]').count()===1,"mobile rail shows the active sub");
   await pg.click('#catSidebar a.cat-side-btn[data-main="cat-table"]');await pg.waitForTimeout(400);
   ok(new URL(pg.url()).pathname==="/c/cat-table"&&await pg.locator("#catSidebar .cat-sub-btn").count()>0,"mobile rail nav expands subs");

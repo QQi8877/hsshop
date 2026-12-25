@@ -5,7 +5,7 @@
    - c/<分類編號>.html：每個有商品的主分類、子分類一頁（https://hsintong.cc/c/分類編號）。內容是首頁＋選好
      那個分類的商品，「摺疊桌」「藤椅」這類搜尋才有頁面可以排上去。
    - index.html 裡標了 id 的幾個地方：給 Google 看的店家資料（structuredData）、聯繫資訊（contactItems、contactActions）、
-     分類按鈕（categoriesBar、catSidebar）照後台的資料填好，不用等網頁的程式跑完 Google 就讀得到。
+     分類清單（catSidebar）照後台的資料填好，不用等網頁的程式跑完 Google 就讀得到。
      其他地方不動，所以改版型照常直接改 index.html。
    - llms.txt：給 AI 搜尋（ChatGPT、Perplexity…）看的網站簡介、分類、商品清單。
    - sitemap.xml：告訴 Google 有哪些網址、什麼時候更新過。
@@ -201,9 +201,7 @@ function homePage(template,site,listed){
   html=fillById(html,"structuredData",jsonForScript(storeJsonLd(site.contact,{image:shareImageUrl(site.layout?.heroImage||"")||undefined})));
   html=fillById(html,"contactItems",contactItemsHtml(site.contact));
   html=fillById(html,"contactActions",contactActionsHtml(site.contact));
-  const nav=categoryNavHtml(site.catalog,listed);
-  html=fillById(html,"categoriesBar",nav.bar);
-  html=fillById(html,"catSidebar",nav.side);
+  html=fillById(html,"catSidebar",categoryNavHtml(site.catalog,listed));
   // 一打開就是對的，不用等程式跑完才變（不然第一秒會看到選單被擠開、「全部 0 件」變成「全部 59 件」）：
   // 選單的「購買須知」有填問答才顯示（跟 site.js 的 renderBuyInfo 一樣）、本月選品旁的商品總數（跟 renderPicks 一樣）
   const hasBuyInfo=buyInfoItems(site).length>0;
@@ -245,11 +243,7 @@ function categoryPage(home,page,site,listed){
   html=demoteHeroHeading(html);
   html=fillById(retag(html,{id:"listingTitle"},"h1","#listingTitle"),"listingTitle",listingTitleHtml(site.catalog,page.main,page.sub));
   html=fillById(setAttrs(html,{id:"listingIntro"},{hidden:null},"#listingIntro"),"listingIntro",escapeHTML(intro));
-  const nav=categoryNavHtml(site.catalog,listed,page.main,page.sub);
-  html=fillById(html,"categoriesBar",nav.bar);
-  html=fillById(html,"catSidebar",nav.side);
-  if(nav.sub)html=setAttrs(html,{id:"subCategoriesBar"},{style:"display:flex"},"#subCategoriesBar");
-  html=fillById(html,"subCategoriesBar",nav.sub);
+  html=fillById(html,"catSidebar",categoryNavHtml(site.catalog,listed,page.main,page.sub));
   html=fillById(html,"productsGrid",`${page.products.map(p=>staticProductCardHtml(p,site.catalog,undefined,site.pageText)).join("")}\n    `);
   return html;
 }

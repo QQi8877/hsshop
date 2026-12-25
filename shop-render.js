@@ -739,13 +739,13 @@ export function listingTitleHtml(catalog,main,sub){
   return `<a class="lt-main" href="${escapeHTML(categoryPath(main))}" data-main="${escapeHTML(main)}">${mainName}</a>`
     +`<span class="lt-sep" aria-hidden="true">»</span><span class="lt-sub">${escapeHTML(subNameOf(catalog,main,sub))}</span>`;
 }
-// 分類按鈕：手機版上方兩排、電腦版左側清單。都是連到分類頁的連結（Google 跟著連結找到分類頁），
-// 前台點了不換頁，直接切換分類（index.html 攔下點擊）。
+// 左邊的分類清單（手機、電腦共用）。都是連到分類頁的連結（Google 跟著連結找到分類頁），
+// 前台點了不換頁，直接切換分類（site.js 攔下點擊）。
 export function categoryNavHtml(catalog,listed,activeMain="全部",activeSub=null){
   const count=(main,sub)=>listed.filter(p=>(main==="全部"||p.mainCat===main)&&(!sub||p.subCat===sub)).length;
   const link=(cls,href,main,sub,label,n,active)=>
-    `<a class="${cls}${active?" active":""}" href="${escapeHTML(href)}" data-main="${escapeHTML(main)}"${sub?` data-sub="${escapeHTML(sub)}"`:""}${active?' aria-current="page"':""}>${n==null?escapeHTML(label):`<span>${escapeHTML(label)}</span><span class="mono">${n}</span>`}</a>`;
-  let bar="",side="",sub="";
+    `<a class="${cls}${active?" active":""}" href="${escapeHTML(href)}" data-main="${escapeHTML(main)}"${sub?` data-sub="${escapeHTML(sub)}"`:""}${active?' aria-current="page"':""}><span>${escapeHTML(label)}</span><span class="mono">${n}</span></a>`;
+  let side="";
   for(const id of ["全部",...(catalog||[]).map(c=>c.id)]){
     const cat=id==="全部"?null:mainCatOf(catalog,id);
     const n=count(id,null);
@@ -753,7 +753,6 @@ export function categoryNavHtml(catalog,listed,activeMain="全部",activeSub=nul
     const href=id==="全部"?"/":categoryPath(id);
     const label=mainNameOf(catalog,id);
     const isActive=activeMain===id;
-    bar+=link("cat-tab",href,id,null,label,null,isActive);
     side+=link("cat-side-btn",href,id,null,label,n,isActive);
     if(isActive&&cat?.subs?.length){
       let subs="";
@@ -761,12 +760,11 @@ export function categoryNavHtml(catalog,listed,activeMain="全部",activeSub=nul
         const sn=count(id,s.id);
         if(s.hidden||sn===0)continue;
         subs+=link("cat-sub-btn",categoryPath(s.id),id,s.id,s.name,sn,activeSub===s.id);
-        sub+=link("sub-tab",categoryPath(s.id),id,s.id,s.name,null,activeSub===s.id);
       }
       if(subs)side+=`<div class="cat-subs">${subs}</div>`;
     }
   }
-  return {bar,side,sub};
+  return side;
 }
 // 分類頁一開始就畫好的商品格（沒跑程式的時候看得到、Google 也找得到每件商品的連結）。
 // 前台程式載入後會用自己的版本（愛心、第二張照片…）整個換掉，所以這裡只要長得一樣就好。

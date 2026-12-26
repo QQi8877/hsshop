@@ -37,9 +37,9 @@
      模組一定會用 CORS 抓，要加 crossorigin 才能讓這條 preconnect 真的被瀏覽器接著使用。 -->
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-firestore-lite.js">
-<link rel="modulepreload" href="/site.js?v=19">
-<link rel="modulepreload" href="/shop-render.js?v=27">
-<link rel="modulepreload" href="/dim-figures.js?v=5">
+<link rel="modulepreload" href="/site.js?v=20">
+<link rel="modulepreload" href="/shop-render.js?v=28">
+<link rel="modulepreload" href="/dim-figures.js?v=6">
 <!-- 字型（2026-11 老闆選的 A：全站思源黑體）：全部自行內嵌在 fonts/ 資料夾（來源 @fontsource，開放字型授權 OFL，可以免費商用），
      不透過 Google Fonts CDN（Google 會把中文字拆成上百個小檔案分批載入，CSS 清單就有 233KB）。
      - "HS Sans"＝思源黑體（Noto Sans TC）：全站的字（--font-body／--font-heading／--font-mono），每台裝置看起來都一樣。
@@ -76,13 +76,12 @@
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-500-sub.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-400-punct.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-600-punct.woff2" crossorigin>
-<link rel="stylesheet" href="/site.css?v=7">
+<link rel="stylesheet" href="/site.css?v=8">
 <script>
-/* 第一次來的客人（這台瀏覽器還沒存過商品資料）：馬上去抓每小時自動更新的商品資料
-   /data/site.json（跟網站在同一台主機），不用等主程式 site.js 跟 Firebase 都載完，商品可以早幾秒畫出來。
-   回訪客人用存在瀏覽器裡的資料，不用多抓。 */
+/* 一開始就去抓每小時自動更新的商品資料 /data/site.json（跟網站在同一台主機），不用等主程式 site.js 跟 Firebase 都載完，
+   商品可以早幾秒畫出來。回訪客人先用存在瀏覽器裡的資料畫，但一樣要抓這份：有它當底，跟資料庫只要問「之後改了什麼」
+   （讀一、兩筆），沒有它就得把整份商品清單重讀一遍（六十幾筆，會吃掉資料庫每天的免費額度）。 */
 (function(){
-  try{if(localStorage.getItem("xintong_furniture_swr_cache_v1"))return}catch(e){}
   window.__siteData=fetch("/data/site.json").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
 })();
 /* 流量統計（Google Analytics 4）：GA_ID 是店家 GA 帳號的「評估 ID」（G- 開頭），清空就完全不載入。
@@ -161,15 +160,15 @@
 </head>
 <body class="lightbox-open">
 <nav>
-  <a class="nav-logo" href="#hero">信通<span>家俱行</span></a>
+  <a class="nav-logo" href="/" data-home>信通<span>家俱行</span></a>
   <div class="search-bar" id="navSearchBar">
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-    <input type="text" id="productSearch" placeholder="搜尋商品名稱、說明或分類…" oninput="handleSearchInput()">
+    <input type="text" id="productSearch" placeholder="搜尋商品名稱、說明或分類…" aria-label="搜尋商品" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="searchSug" aria-autocomplete="list">
     <button class="search-clear" id="searchClearBtn" onclick="clearSearch()" style="display:none" aria-label="清除搜尋"><svg viewBox="0 0 24 24" width="14" height="14" data-icon><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
   </div>
   <div class="nav-end">
     <ul class="nav-links">
-      <li><a href="#hero" data-page-field="navHome">首頁</a></li>
+      <li><a href="/" data-home data-page-field="navHome">首頁</a></li>
       <li><a href="#categories" data-page-field="navProducts">商品</a></li>
       <li class="nav-buy" id="navBuyItem"><a href="#buyInfo" data-page-field="navBuy">購買須知</a></li>
       <li><a href="#contact" data-page-field="navContact">聯繫</a></li>
@@ -185,7 +184,7 @@
   </button>
 </nav>
 <ul class="nav-links-mobile" id="navLinksMobile">
-  <li><a href="#hero" onclick="toggleMobileNav(false)" data-page-field="navHome">首頁</a></li>
+  <li><a href="/" data-home data-page-field="navHome">首頁</a></li>
   <li><a href="#categories" onclick="toggleMobileNav(false)" data-page-field="navProducts">商品</a></li>
   <li class="nav-buy" id="mobileNavBuyItem"><a href="#buyInfo" onclick="toggleMobileNav(false)" data-page-field="navBuy">購買須知</a></li>
   <li><a href="#contact" onclick="toggleMobileNav(false)" data-page-field="navContact">聯繫</a></li>
@@ -201,14 +200,15 @@
       <p class="hero-sub" data-page-field="heroSub">讓家，更有溫度</p>
       <p class="hero-desc" data-page-field="heroDesc">用心挑選每一件家具，陪伴您每一個家的日常。溫潤、可靠、實用、美學、安心。</p>
       <div class="hero-actions">
-        <!-- 首頁大圖只留「看商品」一顆按鈕（實心的主要按鈕樣式）；LINE 詢問在手機底部浮動按鈕、商品頁、聯絡區塊都還有 -->
+        <!-- 首頁大圖只留「看商品」一顆按鈕（實心的主要按鈕樣式） -->
         <a href="#categories" class="hero-line-cta" data-page-field="heroCta">探索商品</a>
         <!-- 營業中／幾點開門：照聯繫資訊的「營業時間」即時算（site.js 的 renderOpenStatus），看不懂營業時間就不顯示 -->
         <span class="open-status" data-open-status hidden></span>
       </div>
     </div>
     <figure class="hero-photo" id="heroPhoto">
-      <img id="heroPhotoImg" src="" alt="" fetchpriority="high" decoding="async">
+      <!-- 首頁的大圖網址由每小時的 _tools/build-pages.mjs 先寫好（分類頁、商品頁用不到，留空白） -->
+      <img id="heroPhotoImg" src="" alt="" fetchpriority="high" decoding="async" onload="this.classList.add('is-loaded')">
     </figure>
   </div>
 </section>
@@ -241,10 +241,10 @@
 <div id="homeRest">
 <section id="categories">
   <div class="cat-toolbar">
-    <div class="categories-bar" id="categoriesBar"><a class="cat-tab active" href="/" data-main="全部" aria-current="page">全部</a><a class="cat-tab" href="/c/cat-table" data-main="cat-table">桌子</a><a class="cat-tab" href="/c/cat-chair" data-main="cat-chair">椅子</a><a class="cat-tab" href="/c/cat-storage" data-main="cat-storage">收納櫃/架</a></div>
-    <div class="sub-categories-bar" id="subCategoriesBar"></div>
+    <!-- 從 Google 直接進分類頁（body.cat-landing）沒有首頁大圖：上面這一行告訴客人店在哪裡、現在有沒有開 -->
+    <p class="cat-store"><a id="catStoreAddr" href="https://maps.app.goo.gl/YVk7GoeiY2WKJWA86" target="_blank" rel="noopener">台北市大安區文昌街184號</a><span class="open-status" data-open-status hidden></span></p>
     <div class="listing-head">
-      <h2 class="listing-title" id="listingTitle">全部</h2>
+      <h2 class="listing-title" id="listingTitle" aria-live="polite">全部</h2>
       <p class="listing-intro" id="listingIntro" hidden></p>
     </div>
     <div class="recent-strip" id="recentStrip" hidden><span class="recent-title" data-page-field="recentTitle">最近看過</span><div class="recent-row"></div><button type="button" class="recent-clear" aria-label="清除最近看過">×</button></div>
@@ -288,7 +288,9 @@
   <div data-page-field="footerCopy">© 2026 信通家俱行</div>
 </footer>
 
-<div class="toast" id="toast"></div>
+<!-- 手機底部那條（篩選｜已收藏 N 件｜回到頂端），裡面的按鈕由 site.js 放進來；電腦版沒有這條，回到頂端自己在右下角 -->
+<div class="list-bar" id="listBar"></div>
+<div class="toast" id="toast" role="status"></div>
 <aside class="favorites-panel" id="favoritesPanel">
   <div class="favorites-head">
     <div>
@@ -301,10 +303,10 @@
   <div class="favorites-preview" id="favoritesPreview" style="display:none">
     <div class="favorites-preview-check">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>
-      已帶入 LINE，等你按送出
+      <span data-page-field="favSent">已帶入 LINE，等你按送出</span>
     </div>
     <div class="favorites-preview-bubble" id="favoritesPreviewBubble"></div>
-    <button class="favorites-preview-back" onclick="resetFavoritesPreview()">← 回到收藏清單</button>
+    <button class="favorites-preview-back" onclick="resetFavoritesPreview()" data-page-field="favBackToList">← 回到收藏清單</button>
   </div>
   <div class="favorites-footer" id="favoritesFooter">
     <div class="favorites-total" id="favoritesTotal"></div>
@@ -318,30 +320,31 @@
 
 <div class="modal-overlay" id="wishlistModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('wishlistModal')">×</button>
+    <button class="modal-close" onclick="closeModal('wishlistModal')" aria-label="關閉">×</button>
     <div class="modal-scroll">
-      <div class="modal-title">顧客的收藏清單</div>
+      <div class="modal-title" data-page-field="sharedTitle">顧客的收藏清單</div>
       <div id="wishlistItems" style="display:flex;flex-direction:column;gap:12px"></div>
     </div>
   </div>
 </div>
 
-<div id="lightbox" role="dialog" aria-modal="true" aria-label="商品詳細資訊" aria-hidden="false" tabindex="-1" class="open" data-prerendered="dqq8v0er">
-  <!-- 整頁式的商品詳情（視覺 2.2）：最上面一條「回商品列表」，左邊照片、右邊資訊；照片的上一張／下一張箭頭跟張數疊在照片上 -->
-  <div class="lb-bar"><button class="lb-close" onclick="closeLightbox()"><span aria-hidden="true">←</span> <span data-page-field="lbBack">回商品列表</span></button><button class="lb-bar-fav" onclick="toggleFavoritesPanel(true)"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 19.8 4.6 12.6a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="2"/></svg>收藏清單 <span class="favorites-count" id="lbBarFavCount">0</span></button></div>
+<div id="lightbox" role="dialog" aria-modal="true" aria-label="商品詳細資訊" aria-hidden="false" tabindex="-1" class="open" data-prerendered="dqq8v0er" data-back="/c/cat-table">
+  <!-- 整頁式的商品詳情：最上面一條「回商品列表」、店名、收藏清單；左邊照片、右邊資訊。照片一張一格排成一列、左右滑著看
+       （#lbTrack，第一格固定是 #lbStage），最後一格是「尺寸對照」；箭頭、小圓點疊在照片上，內容由 site.js 放 -->
+  <div class="lb-bar"><button class="lb-close" onclick="closeLightbox()"><span aria-hidden="true">←</span> <span data-page-field="lbBack">回商品列表</span></button><a class="lb-logo" href="/">信通<span>家俱行</span></a><button class="lb-bar-fav" onclick="toggleFavoritesPanel(true)" aria-label="收藏清單"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 19.8 4.6 12.6a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="2"/></svg><span class="lb-bar-fav-k">收藏清單</span> <span class="favorites-count" id="lbBarFavCount">0</span></button></div>
   <div class="lb-layout">
     <div class="lb-left">
       <div class="lb-stage-wrap">
-        <div class="lb-stage" id="lbStage"><img id="lbImg" src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_600/v1794736974/swcdcsylx4rejucikyuu.jpg" alt="封底木抽電金腳（麻將桌） 商品照片 1" fetchpriority="high"></div>
+        <div class="lb-track" id="lbTrack"><div class="lb-stage" id="lbStage"><img id="lbImg" src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_600/v1794736974/swcdcsylx4rejucikyuu.jpg" alt="封底木抽電金腳（麻將桌） 商品照片 1" fetchpriority="high"></div></div>
         <button class="lb-arrow" id="lbPrev" onclick="lbNav(-1)" aria-label="上一張" style="display:none">‹</button>
         <button class="lb-arrow" id="lbNext" onclick="lbNav(1)" aria-label="下一張" style="display:none">›</button>
-        <div class="lb-counter" id="lbCounter"></div>
+        <div class="lb-dots" id="lbDots"></div>
       </div>
       <div class="lb-thumbs" id="lbThumbs"></div>
     </div>
     <div class="lb-info" id="lbInfo">
-      <div class="lb-product-cat">麻將桌</div>
-      <h1 class="lb-product-title" id="lbTitle">封底木抽電金腳</h1>
+      <div class="lb-product-cat"><a href="/c/cat-table">桌子</a><span class="lt-sep" aria-hidden="true">»</span><a href="/c/sub-h3vne34e">麻將桌</a></div>
+      <div class="lb-title-row"><h1 class="lb-product-title" id="lbTitle">封底木抽電金腳</h1><button type="button" class="lb-share" data-share aria-label="分享" title="分享"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5M7.8 7.6 12 3.4l4.2 4.2"/><path d="M8 11H6a1.5 1.5 0 0 0-1.5 1.5V19A1.5 1.5 0 0 0 6 20.5h12a1.5 1.5 0 0 0 1.5-1.5v-6.5A1.5 1.5 0 0 0 18 11h-2"/></svg></button></div>
       
       
       
@@ -352,7 +355,8 @@
       <div class="lb-ask">
     <button type="button" class="lb-ask-btn" id="lbAskBtn" onclick="lbAskClick()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.8 4.6 12.6a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>收藏這件，選好一起問</span></button>
   </div>
-      <div class="lb-spec-title lb-similar-title">同類商品</div><div class="lb-similar"><a class="lb-sim" href="/p/6xv6dpy0" data-similar="6xv6dpy0"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736964/iv3c5rs20bompwvwfskb.jpg" alt="" loading="lazy"></span><span class="lb-sim-name">塑膠抽</span></a><a class="lb-sim" href="/p/pq8ms6x1" data-similar="pq8ms6x1"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736995/dsjx3046fiiyi6zwdo9i.jpg" alt="" loading="lazy"></span><span class="lb-sim-name">大抽屜</span></a><a class="lb-sim" href="/p/15t3sbhy" data-similar="15t3sbhy"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736944/pa2otj8erihfqcyik25d.jpg" alt="" loading="lazy"></span><span class="lb-sim-name">1.5 x 2尺小棋桌</span><span class="lb-sim-price">$ 5,000</span></a><a class="lb-sim" href="/p/2g4rdda5" data-similar="2g4rdda5"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736949/oas3jqbjvbxpcqtbggpm.jpg" alt="" loading="lazy"></span><span class="lb-sim-name">2 x 2尺兒童學習桌</span></a></div>
+      <dl class="lb-svc"><div><dt>送貨</dt><dd>大型家具台北市大多免運，費用照品項和地址報價</dd></div><div><dt>安裝</dt><dd>大部分免組裝，也免安裝費</dd></div><div><dt>看實品</dt><dd>部分商品店裡看得到，文昌街184號 <a href="https://maps.app.goo.gl/YVk7GoeiY2WKJWA86" target="_blank" rel="noopener">地圖</a> <span class="open-status" data-open-status hidden></span></dd></div></dl>
+      <div class="lb-spec-title lb-similar-title">同類商品</div><div class="lb-similar"><a class="lb-sim" href="/p/6xv6dpy0" data-similar="6xv6dpy0"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736964/iv3c5rs20bompwvwfskb.jpg" alt="" loading="lazy"></span><span class="lb-sim-name">塑膠抽</span></a><a class="lb-sim" href="/p/pq8ms6x1" data-similar="pq8ms6x1"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736995/dsjx3046fiiyi6zwdo9i.jpg" alt="" loading="lazy"></span><span class="lb-sim-name">大抽屜</span></a><a class="lb-sim" href="/p/15t3sbhy" data-similar="15t3sbhy"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736944/pa2otj8erihfqcyik25d.jpg" alt="" loading="lazy"></span><span class="lb-sim-name"><span class="nb">1.5 x 2尺</span><span class="nb nb-end">小棋桌</span></span><span class="lb-sim-price">$ 5,000</span></a><a class="lb-sim" href="/p/2g4rdda5" data-similar="2g4rdda5"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736949/oas3jqbjvbxpcqtbggpm.jpg" alt="" loading="lazy"></span><span class="lb-sim-name"><span class="nb">2 x 2尺</span><span class="nb nb-end">兒童學習桌</span></span></a></div>
     </div>
   </div>
 </div>
@@ -365,6 +369,8 @@
   if(!lb.classList.contains("open"))return;
   function close(){
     if(window.__shopReady||!lb.classList.contains("open"))return;
+    var back=lb.getAttribute("data-back"); // 這件商品的分類頁（build-pages.mjs 寫的）：看完停在同類商品，不是首頁最上面
+    if(back){location.href=back;return}
     lb.classList.remove("open");
     lb.setAttribute("aria-hidden","true");
     document.body.classList.remove("lightbox-open");
@@ -379,6 +385,6 @@
 
 
 
-<script type="module" src="/site.js?v=19"></script>
+<script type="module" src="/site.js?v=20"></script>
 </body>
 </html>

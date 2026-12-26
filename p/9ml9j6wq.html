@@ -37,9 +37,9 @@
      模組一定會用 CORS 抓，要加 crossorigin 才能讓這條 preconnect 真的被瀏覽器接著使用。 -->
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-firestore-lite.js">
-<link rel="modulepreload" href="/site.js?v=19">
-<link rel="modulepreload" href="/shop-render.js?v=27">
-<link rel="modulepreload" href="/dim-figures.js?v=5">
+<link rel="modulepreload" href="/site.js?v=20">
+<link rel="modulepreload" href="/shop-render.js?v=28">
+<link rel="modulepreload" href="/dim-figures.js?v=6">
 <!-- 字型（2026-11 老闆選的 A：全站思源黑體）：全部自行內嵌在 fonts/ 資料夾（來源 @fontsource，開放字型授權 OFL，可以免費商用），
      不透過 Google Fonts CDN（Google 會把中文字拆成上百個小檔案分批載入，CSS 清單就有 233KB）。
      - "HS Sans"＝思源黑體（Noto Sans TC）：全站的字（--font-body／--font-heading／--font-mono），每台裝置看起來都一樣。
@@ -76,13 +76,12 @@
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-500-sub.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-400-punct.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-600-punct.woff2" crossorigin>
-<link rel="stylesheet" href="/site.css?v=7">
+<link rel="stylesheet" href="/site.css?v=8">
 <script>
-/* 第一次來的客人（這台瀏覽器還沒存過商品資料）：馬上去抓每小時自動更新的商品資料
-   /data/site.json（跟網站在同一台主機），不用等主程式 site.js 跟 Firebase 都載完，商品可以早幾秒畫出來。
-   回訪客人用存在瀏覽器裡的資料，不用多抓。 */
+/* 一開始就去抓每小時自動更新的商品資料 /data/site.json（跟網站在同一台主機），不用等主程式 site.js 跟 Firebase 都載完，
+   商品可以早幾秒畫出來。回訪客人先用存在瀏覽器裡的資料畫，但一樣要抓這份：有它當底，跟資料庫只要問「之後改了什麼」
+   （讀一、兩筆），沒有它就得把整份商品清單重讀一遍（六十幾筆，會吃掉資料庫每天的免費額度）。 */
 (function(){
-  try{if(localStorage.getItem("xintong_furniture_swr_cache_v1"))return}catch(e){}
   window.__siteData=fetch("/data/site.json").then(function(r){return r.ok?r.json():null}).catch(function(){return null});
 })();
 /* 流量統計（Google Analytics 4）：GA_ID 是店家 GA 帳號的「評估 ID」（G- 開頭），清空就完全不載入。
@@ -161,15 +160,15 @@
 </head>
 <body class="lightbox-open">
 <nav>
-  <a class="nav-logo" href="#hero">信通<span>家俱行</span></a>
+  <a class="nav-logo" href="/" data-home>信通<span>家俱行</span></a>
   <div class="search-bar" id="navSearchBar">
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-    <input type="text" id="productSearch" placeholder="搜尋商品名稱、說明或分類…" oninput="handleSearchInput()">
+    <input type="text" id="productSearch" placeholder="搜尋商品名稱、說明或分類…" aria-label="搜尋商品" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="searchSug" aria-autocomplete="list">
     <button class="search-clear" id="searchClearBtn" onclick="clearSearch()" style="display:none" aria-label="清除搜尋"><svg viewBox="0 0 24 24" width="14" height="14" data-icon><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
   </div>
   <div class="nav-end">
     <ul class="nav-links">
-      <li><a href="#hero" data-page-field="navHome">首頁</a></li>
+      <li><a href="/" data-home data-page-field="navHome">首頁</a></li>
       <li><a href="#categories" data-page-field="navProducts">商品</a></li>
       <li class="nav-buy" id="navBuyItem"><a href="#buyInfo" data-page-field="navBuy">購買須知</a></li>
       <li><a href="#contact" data-page-field="navContact">聯繫</a></li>
@@ -185,7 +184,7 @@
   </button>
 </nav>
 <ul class="nav-links-mobile" id="navLinksMobile">
-  <li><a href="#hero" onclick="toggleMobileNav(false)" data-page-field="navHome">首頁</a></li>
+  <li><a href="/" data-home data-page-field="navHome">首頁</a></li>
   <li><a href="#categories" onclick="toggleMobileNav(false)" data-page-field="navProducts">商品</a></li>
   <li class="nav-buy" id="mobileNavBuyItem"><a href="#buyInfo" onclick="toggleMobileNav(false)" data-page-field="navBuy">購買須知</a></li>
   <li><a href="#contact" onclick="toggleMobileNav(false)" data-page-field="navContact">聯繫</a></li>
@@ -201,14 +200,15 @@
       <p class="hero-sub" data-page-field="heroSub">讓家，更有溫度</p>
       <p class="hero-desc" data-page-field="heroDesc">用心挑選每一件家具，陪伴您每一個家的日常。溫潤、可靠、實用、美學、安心。</p>
       <div class="hero-actions">
-        <!-- 首頁大圖只留「看商品」一顆按鈕（實心的主要按鈕樣式）；LINE 詢問在手機底部浮動按鈕、商品頁、聯絡區塊都還有 -->
+        <!-- 首頁大圖只留「看商品」一顆按鈕（實心的主要按鈕樣式） -->
         <a href="#categories" class="hero-line-cta" data-page-field="heroCta">探索商品</a>
         <!-- 營業中／幾點開門：照聯繫資訊的「營業時間」即時算（site.js 的 renderOpenStatus），看不懂營業時間就不顯示 -->
         <span class="open-status" data-open-status hidden></span>
       </div>
     </div>
     <figure class="hero-photo" id="heroPhoto">
-      <img id="heroPhotoImg" src="" alt="" fetchpriority="high" decoding="async">
+      <!-- 首頁的大圖網址由每小時的 _tools/build-pages.mjs 先寫好（分類頁、商品頁用不到，留空白） -->
+      <img id="heroPhotoImg" src="" alt="" fetchpriority="high" decoding="async" onload="this.classList.add('is-loaded')">
     </figure>
   </div>
 </section>
@@ -241,10 +241,10 @@
 <div id="homeRest">
 <section id="categories">
   <div class="cat-toolbar">
-    <div class="categories-bar" id="categoriesBar"><a class="cat-tab active" href="/" data-main="全部" aria-current="page">全部</a><a class="cat-tab" href="/c/cat-table" data-main="cat-table">桌子</a><a class="cat-tab" href="/c/cat-chair" data-main="cat-chair">椅子</a><a class="cat-tab" href="/c/cat-storage" data-main="cat-storage">收納櫃/架</a></div>
-    <div class="sub-categories-bar" id="subCategoriesBar"></div>
+    <!-- 從 Google 直接進分類頁（body.cat-landing）沒有首頁大圖：上面這一行告訴客人店在哪裡、現在有沒有開 -->
+    <p class="cat-store"><a id="catStoreAddr" href="https://maps.app.goo.gl/YVk7GoeiY2WKJWA86" target="_blank" rel="noopener">台北市大安區文昌街184號</a><span class="open-status" data-open-status hidden></span></p>
     <div class="listing-head">
-      <h2 class="listing-title" id="listingTitle">全部</h2>
+      <h2 class="listing-title" id="listingTitle" aria-live="polite">全部</h2>
       <p class="listing-intro" id="listingIntro" hidden></p>
     </div>
     <div class="recent-strip" id="recentStrip" hidden><span class="recent-title" data-page-field="recentTitle">最近看過</span><div class="recent-row"></div><button type="button" class="recent-clear" aria-label="清除最近看過">×</button></div>
@@ -288,7 +288,9 @@
   <div data-page-field="footerCopy">© 2026 信通家俱行</div>
 </footer>
 
-<div class="toast" id="toast"></div>
+<!-- 手機底部那條（篩選｜已收藏 N 件｜回到頂端），裡面的按鈕由 site.js 放進來；電腦版沒有這條，回到頂端自己在右下角 -->
+<div class="list-bar" id="listBar"></div>
+<div class="toast" id="toast" role="status"></div>
 <aside class="favorites-panel" id="favoritesPanel">
   <div class="favorites-head">
     <div>
@@ -301,10 +303,10 @@
   <div class="favorites-preview" id="favoritesPreview" style="display:none">
     <div class="favorites-preview-check">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>
-      已帶入 LINE，等你按送出
+      <span data-page-field="favSent">已帶入 LINE，等你按送出</span>
     </div>
     <div class="favorites-preview-bubble" id="favoritesPreviewBubble"></div>
-    <button class="favorites-preview-back" onclick="resetFavoritesPreview()">← 回到收藏清單</button>
+    <button class="favorites-preview-back" onclick="resetFavoritesPreview()" data-page-field="favBackToList">← 回到收藏清單</button>
   </div>
   <div class="favorites-footer" id="favoritesFooter">
     <div class="favorites-total" id="favoritesTotal"></div>
@@ -318,41 +320,43 @@
 
 <div class="modal-overlay" id="wishlistModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('wishlistModal')">×</button>
+    <button class="modal-close" onclick="closeModal('wishlistModal')" aria-label="關閉">×</button>
     <div class="modal-scroll">
-      <div class="modal-title">顧客的收藏清單</div>
+      <div class="modal-title" data-page-field="sharedTitle">顧客的收藏清單</div>
       <div id="wishlistItems" style="display:flex;flex-direction:column;gap:12px"></div>
     </div>
   </div>
 </div>
 
-<div id="lightbox" role="dialog" aria-modal="true" aria-label="商品詳細資訊" aria-hidden="false" tabindex="-1" class="open" data-prerendered="9ml9j6wq">
-  <!-- 整頁式的商品詳情（視覺 2.2）：最上面一條「回商品列表」，左邊照片、右邊資訊；照片的上一張／下一張箭頭跟張數疊在照片上 -->
-  <div class="lb-bar"><button class="lb-close" onclick="closeLightbox()"><span aria-hidden="true">←</span> <span data-page-field="lbBack">回商品列表</span></button><button class="lb-bar-fav" onclick="toggleFavoritesPanel(true)"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 19.8 4.6 12.6a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="2"/></svg>收藏清單 <span class="favorites-count" id="lbBarFavCount">0</span></button></div>
+<div id="lightbox" role="dialog" aria-modal="true" aria-label="商品詳細資訊" aria-hidden="false" tabindex="-1" class="open" data-prerendered="9ml9j6wq" data-back="/c/sub-tyx3n2ga">
+  <!-- 整頁式的商品詳情：最上面一條「回商品列表」、店名、收藏清單；左邊照片、右邊資訊。照片一張一格排成一列、左右滑著看
+       （#lbTrack，第一格固定是 #lbStage），最後一格是「尺寸對照」；箭頭、小圓點疊在照片上，內容由 site.js 放 -->
+  <div class="lb-bar"><button class="lb-close" onclick="closeLightbox()"><span aria-hidden="true">←</span> <span data-page-field="lbBack">回商品列表</span></button><a class="lb-logo" href="/">信通<span>家俱行</span></a><button class="lb-bar-fav" onclick="toggleFavoritesPanel(true)" aria-label="收藏清單"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 19.8 4.6 12.6a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="2"/></svg><span class="lb-bar-fav-k">收藏清單</span> <span class="favorites-count" id="lbBarFavCount">0</span></button></div>
   <div class="lb-layout">
     <div class="lb-left">
       <div class="lb-stage-wrap">
-        <div class="lb-stage" id="lbStage"><img id="lbImg" src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_600/v1794736965/jija21e3nw3ckpqupxat.jpg" alt="1.2尺三層空架（鋁架） 商品照片 1" fetchpriority="high"></div>
+        <div class="lb-track" id="lbTrack"><div class="lb-stage" id="lbStage"><img id="lbImg" src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_600/v1794736965/jija21e3nw3ckpqupxat.jpg" alt="1.2尺三層空架（鋁架） 商品照片 1" fetchpriority="high"></div></div>
         <button class="lb-arrow" id="lbPrev" onclick="lbNav(-1)" aria-label="上一張" style="display:none">‹</button>
         <button class="lb-arrow" id="lbNext" onclick="lbNav(1)" aria-label="下一張" style="display:none">›</button>
-        <div class="lb-counter" id="lbCounter"></div>
+        <div class="lb-dots" id="lbDots"></div>
       </div>
       <div class="lb-thumbs" id="lbThumbs"></div>
     </div>
     <div class="lb-info" id="lbInfo">
-      <div class="lb-product-cat">鋁架</div>
-      <h1 class="lb-product-title" id="lbTitle">1.2尺三層空架</h1>
+      <div class="lb-product-cat"><a href="/c/cat-storage">收納櫃/架</a><span class="lt-sep" aria-hidden="true">»</span><a href="/c/sub-tyx3n2ga">鋁架</a></div>
+      <div class="lb-title-row"><h1 class="lb-product-title" id="lbTitle"><span class="nb">1.2尺</span><span class="nb nb-end">三層空架</span></h1><button type="button" class="lb-share" data-share aria-label="分享" title="分享"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5M7.8 7.6 12 3.4l4.2 4.2"/><path d="M8 11H6a1.5 1.5 0 0 0-1.5 1.5V19A1.5 1.5 0 0 0 6 20.5h12a1.5 1.5 0 0 0 1.5-1.5v-6.5A1.5 1.5 0 0 0 18 11h-2"/></svg></button></div>
       
-      <div class="lb-badges"><span class="tag-badge" style="background:#e4c995;color:#201e1d">可客製化</span><span class="tag-badge" style="background:#a1d3e8;color:#201e1d">台製</span><span class="tag-badge" style="background:#dcf0b2;color:#201e1d">多色</span></div>
+      <div class="lb-badges"><span class="tag-badge" style="--c:#e4c995">可客製化</span><span class="tag-badge" style="--c:#a1d3e8">台製</span><span class="tag-badge" style="--c:#dcf0b2">多色</span></div>
       
       
       
-      <div class="lb-spec-title">尺寸<small class="lb-spec-axes">（寬 × 深 × 高）</small></div><div class="lb-dim"><div class="lb-dim-fig"><svg data-figure="rack" viewBox="-41.2 -106.3 140 130" width="140" height="130" aria-hidden="true" focusable="false"><path d="M51.2,-5.5C52.2,-6.1 53,-6.7 53.5,-7.3C53.9,-7.9 54.2,-8.5 54.1,-9C54,-9.5 53.6,-10 52.9,-10.4C52.3,-10.8 51.3,-11.2 50.2,-11.5C49,-11.8 47.6,-12 46,-12.2C44.4,-12.3 42.5,-12.4 40.6,-12.4C38.6,-12.4 36.5,-12.3 34.4,-12.2C32.2,-12 30,-11.8 27.8,-11.5C25.6,-11.2 23.4,-10.8 21.3,-10.4C19.2,-10 17.1,-9.5 15.3,-9C13.5,-8.5 11.7,-7.9 10.2,-7.3C8.7,-6.7 7.4,-6.1 6.4,-5.5C5.4,-4.9 4.6,-4.3 4.1,-3.8C3.6,-3.2 3.4,-2.6 3.5,-2.1C3.6,-1.6 4,-1.1 4.6,-0.7C5.3,-0.3 6.2,0.1 7.4,0.4C8.6,0.7 10,0.9 11.6,1.1C13.2,1.2 15.1,1.3 17,1.3C18.9,1.3 21.1,1.2 23.2,1.1C25.3,0.9 27.6,0.7 29.8,0.4C32,0.1 34.2,-0.3 36.3,-0.7C38.4,-1.1 40.4,-1.6 42.3,-2.1C44.1,-2.6 45.9,-3.2 47.4,-3.8C48.8,-4.3 50.2,-4.9 51.2,-5.5Z" fill="rgba(120,86,52,.12)"/><line x1="19.6" y1="-10.8" x2="19.6" y2="-82" stroke="#b3a594" stroke-width="1.4" stroke-linecap="round" fill="none"/><line x1="55.9" y1="-10.8" x2="55.9" y2="-82" stroke="#b3a594" stroke-width="1.4" stroke-linecap="round" fill="none"/><path d="M0,-5Q0,-4.3 0.7,-4.3L37.9,-4.3Q38.6,-4.3 38.6,-5L38.6,-5Q38.6,-5.7 37.9,-5.7L0.7,-5.7Q0,-5.7 0,-5Z" fill="#fcf6ec" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M38.6,-5Q38.6,-4.3 39.2,-4.6L57,-15Q57.6,-15.4 57.6,-16.1L57.6,-16.1Q57.6,-16.8 57,-16.4L39.2,-6.1Q38.6,-5.7 38.6,-5Z" fill="#eadcc6" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M0.7,-6.1Q0,-5.7 0.8,-5.7L37.8,-5.7Q38.6,-5.7 39.3,-6.1L56.9,-16.4Q57.6,-16.8 56.8,-16.8L19.8,-16.8Q19,-16.8 18.3,-16.4Z" fill="#f4e8d6" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M0,-27.1Q0,-26.4 0.7,-26.4L37.9,-26.4Q38.6,-26.4 38.6,-27.1L38.6,-27.1Q38.6,-27.8 37.9,-27.8L0.7,-27.8Q0,-27.8 0,-27.1Z" fill="#fcf6ec" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M38.6,-27.1Q38.6,-26.4 39.2,-26.7L57,-37.1Q57.6,-37.4 57.6,-38.2L57.6,-38.2Q57.6,-38.9 57,-38.5L39.2,-28.1Q38.6,-27.8 38.6,-27.1Z" fill="#eadcc6" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M0.7,-28.2Q0,-27.8 0.8,-27.8L37.8,-27.8Q38.6,-27.8 39.3,-28.2L56.9,-38.5Q57.6,-38.9 56.8,-38.9L19.8,-38.9Q19,-38.9 18.3,-38.5Z" fill="#f4e8d6" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M0,-49.2Q0,-48.4 0.7,-48.4L37.9,-48.4Q38.6,-48.4 38.6,-49.2L38.6,-49.2Q38.6,-49.9 37.9,-49.9L0.7,-49.9Q0,-49.9 0,-49.2Z" fill="#fcf6ec" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M38.6,-49.2Q38.6,-48.4 39.2,-48.8L57,-59.2Q57.6,-59.5 57.6,-60.2L57.6,-60.2Q57.6,-61 57,-60.6L39.2,-50.2Q38.6,-49.9 38.6,-49.2Z" fill="#eadcc6" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M0.7,-50.3Q0,-49.9 0.8,-49.9L37.8,-49.9Q38.6,-49.9 39.3,-50.3L56.9,-60.5Q57.6,-61 56.8,-61L19.8,-61Q19,-61 18.3,-60.5Z" fill="#f4e8d6" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M0,-70.5Q0,-69.8 0.7,-69.8L37.9,-69.8Q38.6,-69.8 38.6,-70.5L38.6,-70.5Q38.6,-71.2 37.9,-71.2L0.7,-71.2Q0,-71.2 0,-70.5Z" fill="#fcf6ec" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M38.6,-70.5Q38.6,-69.8 39.2,-70.2L57,-80.5Q57.6,-80.9 57.6,-81.6L57.6,-81.6Q57.6,-82.3 57,-82L39.2,-71.6Q38.6,-71.2 38.6,-70.5Z" fill="#eadcc6" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M0.7,-71.6Q0,-71.2 0.8,-71.2L37.8,-71.2Q38.6,-71.2 39.3,-71.6L56.9,-81.9Q57.6,-82.3 56.8,-82.3L19.8,-82.3Q19,-82.3 18.3,-81.9Z" fill="#f4e8d6" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><line x1="1.7" y1="-0.3" x2="1.7" y2="-71.6" stroke="#3a2f27" stroke-width="1.6" stroke-linecap="round" fill="none"/><line x1="38" y1="-0.3" x2="38" y2="-71.6" stroke="#3a2f27" stroke-width="1.6" stroke-linecap="round" fill="none"/><line x1="-3.8" y1="2.2" x2="34.7" y2="2.2" stroke="#a7714a" stroke-width=".9" stroke-linecap="round"/><line x1="-5.3" y1="3.1" x2="-2.4" y2="1.4" stroke="#a7714a" stroke-width=".9" stroke-linecap="round"/><line x1="33.3" y1="3.1" x2="36.2" y2="1.4" stroke="#a7714a" stroke-width=".9" stroke-linecap="round"/><text x="15.5" y="16.2" text-anchor="middle" fill="#8c491a" font-size="13" font-weight="600">寬</text><line x1="46.6" y1="0" x2="65.6" y2="-11.1" stroke="#a7714a" stroke-width=".9" stroke-linecap="round"/><line x1="43.6" y1="0" x2="49.6" y2="0" stroke="#a7714a" stroke-width=".9" stroke-linecap="round"/><line x1="62.6" y1="-11.1" x2="68.6" y2="-11.1" stroke="#a7714a" stroke-width=".9" stroke-linecap="round"/><text x="62.1" y="4" text-anchor="start" fill="#8c491a" font-size="13" font-weight="600">深</text><line x1="65.6" y1="-11.1" x2="65.6" y2="-82.3" stroke="#a7714a" stroke-width=".9" stroke-linecap="round"/><line x1="62.6" y1="-82.3" x2="68.6" y2="-82.3" stroke="#a7714a" stroke-width=".9" stroke-linecap="round"/><text x="71.6" y="-41.2" text-anchor="start" fill="#8c491a" font-size="13" font-weight="600">高</text></svg></div><div class="lb-dim-rows"><div class="lb-dim-line">39 × 40 × 72<small>cm</small></div><div class="lb-dim-chi">約 1.3 × 1.3 × 2.4 尺</div></div></div><div class="lb-dim-note"><span class="tag-badge" style="background:#e4c995;color:#201e1d">可客製化</span><span>這款可以依你家的空間訂做尺寸，收藏後在收藏清單的備註寫上需要的寬、深、高，再一起問老闆。</span></div>
+      <div class="lb-spec-title">尺寸<small class="lb-spec-axes">（寬 × 深 × 高）</small></div><div class="lb-dim"><div class="lb-dim-fig"><svg data-figure="rack" viewBox="-41.2 -106.3 140 130" width="140" height="130" aria-hidden="true" focusable="false"><path d="M51.2,-5.5C52.2,-6.1 53,-6.7 53.5,-7.3C53.9,-7.9 54.2,-8.5 54.1,-9C54,-9.5 53.6,-10 52.9,-10.4C52.3,-10.8 51.3,-11.2 50.2,-11.5C49,-11.8 47.6,-12 46,-12.2C44.4,-12.3 42.5,-12.4 40.6,-12.4C38.6,-12.4 36.5,-12.3 34.4,-12.2C32.2,-12 30,-11.8 27.8,-11.5C25.6,-11.2 23.4,-10.8 21.3,-10.4C19.2,-10 17.1,-9.5 15.3,-9C13.5,-8.5 11.7,-7.9 10.2,-7.3C8.7,-6.7 7.4,-6.1 6.4,-5.5C5.4,-4.9 4.6,-4.3 4.1,-3.8C3.6,-3.2 3.4,-2.6 3.5,-2.1C3.6,-1.6 4,-1.1 4.6,-0.7C5.3,-0.3 6.2,0.1 7.4,0.4C8.6,0.7 10,0.9 11.6,1.1C13.2,1.2 15.1,1.3 17,1.3C18.9,1.3 21.1,1.2 23.2,1.1C25.3,0.9 27.6,0.7 29.8,0.4C32,0.1 34.2,-0.3 36.3,-0.7C38.4,-1.1 40.4,-1.6 42.3,-2.1C44.1,-2.6 45.9,-3.2 47.4,-3.8C48.8,-4.3 50.2,-4.9 51.2,-5.5Z" fill="rgba(120,86,52,.12)"/><line x1="19.6" y1="-10.8" x2="19.6" y2="-82" stroke="#b3a594" stroke-width="1.4" stroke-linecap="round" fill="none"/><line x1="55.9" y1="-10.8" x2="55.9" y2="-82" stroke="#b3a594" stroke-width="1.4" stroke-linecap="round" fill="none"/><path d="M0,-5Q0,-4.3 0.7,-4.3L37.9,-4.3Q38.6,-4.3 38.6,-5L38.6,-5Q38.6,-5.7 37.9,-5.7L0.7,-5.7Q0,-5.7 0,-5Z" fill="#fcf6ec" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M38.6,-5Q38.6,-4.3 39.2,-4.6L57,-15Q57.6,-15.4 57.6,-16.1L57.6,-16.1Q57.6,-16.8 57,-16.4L39.2,-6.1Q38.6,-5.7 38.6,-5Z" fill="#eadcc6" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M0.7,-6.1Q0,-5.7 0.8,-5.7L37.8,-5.7Q38.6,-5.7 39.3,-6.1L56.9,-16.4Q57.6,-16.8 56.8,-16.8L19.8,-16.8Q19,-16.8 18.3,-16.4Z" fill="#f4e8d6" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M0,-27.1Q0,-26.4 0.7,-26.4L37.9,-26.4Q38.6,-26.4 38.6,-27.1L38.6,-27.1Q38.6,-27.8 37.9,-27.8L0.7,-27.8Q0,-27.8 0,-27.1Z" fill="#fcf6ec" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M38.6,-27.1Q38.6,-26.4 39.2,-26.7L57,-37.1Q57.6,-37.4 57.6,-38.2L57.6,-38.2Q57.6,-38.9 57,-38.5L39.2,-28.1Q38.6,-27.8 38.6,-27.1Z" fill="#eadcc6" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M0.7,-28.2Q0,-27.8 0.8,-27.8L37.8,-27.8Q38.6,-27.8 39.3,-28.2L56.9,-38.5Q57.6,-38.9 56.8,-38.9L19.8,-38.9Q19,-38.9 18.3,-38.5Z" fill="#f4e8d6" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M0,-49.2Q0,-48.4 0.7,-48.4L37.9,-48.4Q38.6,-48.4 38.6,-49.2L38.6,-49.2Q38.6,-49.9 37.9,-49.9L0.7,-49.9Q0,-49.9 0,-49.2Z" fill="#fcf6ec" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M38.6,-49.2Q38.6,-48.4 39.2,-48.8L57,-59.2Q57.6,-59.5 57.6,-60.2L57.6,-60.2Q57.6,-61 57,-60.6L39.2,-50.2Q38.6,-49.9 38.6,-49.2Z" fill="#eadcc6" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M0.7,-50.3Q0,-49.9 0.8,-49.9L37.8,-49.9Q38.6,-49.9 39.3,-50.3L56.9,-60.5Q57.6,-61 56.8,-61L19.8,-61Q19,-61 18.3,-60.5Z" fill="#f4e8d6" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M0,-70.5Q0,-69.8 0.7,-69.8L37.9,-69.8Q38.6,-69.8 38.6,-70.5L38.6,-70.5Q38.6,-71.2 37.9,-71.2L0.7,-71.2Q0,-71.2 0,-70.5Z" fill="#fcf6ec" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M38.6,-70.5Q38.6,-69.8 39.2,-70.2L57,-80.5Q57.6,-80.9 57.6,-81.6L57.6,-81.6Q57.6,-82.3 57,-82L39.2,-71.6Q38.6,-71.2 38.6,-70.5Z" fill="#eadcc6" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M0.7,-71.6Q0,-71.2 0.8,-71.2L37.8,-71.2Q38.6,-71.2 39.3,-71.6L56.9,-81.9Q57.6,-82.3 56.8,-82.3L19.8,-82.3Q19,-82.3 18.3,-81.9Z" fill="#f4e8d6" stroke="#3a2f27" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><line x1="1.7" y1="-0.3" x2="1.7" y2="-71.6" stroke="#3a2f27" stroke-width="1.6" stroke-linecap="round" fill="none"/><line x1="38" y1="-0.3" x2="38" y2="-71.6" stroke="#3a2f27" stroke-width="1.6" stroke-linecap="round" fill="none"/><line x1="-3.8" y1="2.2" x2="34.7" y2="2.2" stroke="#a7714a" stroke-width=".9" stroke-linecap="round"/><line x1="-5.3" y1="3.1" x2="-2.4" y2="1.4" stroke="#a7714a" stroke-width=".9" stroke-linecap="round"/><line x1="33.3" y1="3.1" x2="36.2" y2="1.4" stroke="#a7714a" stroke-width=".9" stroke-linecap="round"/><text x="15.5" y="16.2" text-anchor="middle" fill="#8c491a" font-size="13" font-weight="600">寬</text><line x1="46.6" y1="0" x2="65.6" y2="-11.1" stroke="#a7714a" stroke-width=".9" stroke-linecap="round"/><line x1="43.6" y1="0" x2="49.6" y2="0" stroke="#a7714a" stroke-width=".9" stroke-linecap="round"/><line x1="62.6" y1="-11.1" x2="68.6" y2="-11.1" stroke="#a7714a" stroke-width=".9" stroke-linecap="round"/><text x="62.1" y="4" text-anchor="start" fill="#8c491a" font-size="13" font-weight="600">深</text><line x1="65.6" y1="-11.1" x2="65.6" y2="-82.3" stroke="#a7714a" stroke-width=".9" stroke-linecap="round"/><line x1="62.6" y1="-82.3" x2="68.6" y2="-82.3" stroke="#a7714a" stroke-width=".9" stroke-linecap="round"/><text x="71.6" y="-41.2" text-anchor="start" fill="#8c491a" font-size="13" font-weight="600">高</text></svg></div><div class="lb-dim-rows"><div class="lb-dim-line">39 × 40 × 72<small>cm</small></div><div class="lb-dim-chi">約 1.3 × 1.3 × 2.4 尺</div></div></div><div class="lb-dim-note"><span class="tag-badge" style="--c:#e4c995">可客製化</span><span>這款可以依你家的空間訂做尺寸，收藏後在收藏清單的備註寫上需要的寬、深、高，再一起問老闆。</span></div>
       <div class="lb-spec-title lb-desc-title">商品說明</div><div class="lb-product-note">鋁質輕巧不生鏽，多層設計增加收納空間，組裝簡易，可代組裝(免費)。<br><ul><li>鋁製品輕巧防鏽，搬移容易</li><li>多層收納，空間利用度高</li><li>可加價裝輪子</li><li>板材顏色可選梧桐 / 白橡色</li></ul></div>
       <div class="lb-ask">
     <button type="button" class="lb-ask-btn" id="lbAskBtn" onclick="lbAskClick()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.8 4.6 12.6a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>收藏這件，選好一起問</span></button>
   </div>
-      <div class="lb-spec-title lb-similar-title">同類商品</div><div class="lb-similar"><a class="lb-sim" href="/p/e6scjcdl" data-similar="e6scjcdl"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736976/ngmogxa5fryf5lsaybj7.jpg" alt="" loading="lazy"></span><span class="lb-sim-name">1.2尺雙箱鋁架</span></a><a class="lb-sim" href="/p/ql8tsaf6" data-similar="ql8tsaf6"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736999/gsnuqip7vhbybg4w0fgp.jpg" alt="" loading="lazy"></span><span class="lb-sim-name">1.8尺空鋁架</span></a><a class="lb-sim" href="/p/uws8g4sn" data-similar="uws8g4sn"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794737006/pkzubpe4nzx1l7ubmred.jpg" alt="" loading="lazy"></span><span class="lb-sim-name">1.8尺單箱鋁架</span></a><a class="lb-sim" href="/p/jmw4p8z3" data-similar="jmw4p8z3"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736983/lnyfbhhdnce29renrkmd.jpg" alt="" loading="lazy"></span><span class="lb-sim-name">2尺單箱鋁架</span></a></div>
+      <dl class="lb-svc"><div><dt>送貨</dt><dd>大型家具台北市大多免運，費用照品項和地址報價</dd></div><div><dt>安裝</dt><dd>大部分免組裝，也免安裝費</dd></div><div><dt>看實品</dt><dd>部分商品店裡看得到，文昌街184號 <a href="https://maps.app.goo.gl/YVk7GoeiY2WKJWA86" target="_blank" rel="noopener">地圖</a> <span class="open-status" data-open-status hidden></span></dd></div></dl>
+      <div class="lb-spec-title lb-similar-title">同類商品</div><div class="lb-similar"><a class="lb-sim" href="/p/e6scjcdl" data-similar="e6scjcdl"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736976/ngmogxa5fryf5lsaybj7.jpg" alt="" loading="lazy"></span><span class="lb-sim-name"><span class="nb">1.2尺</span><span class="nb nb-end">雙箱鋁架</span></span></a><a class="lb-sim" href="/p/ql8tsaf6" data-similar="ql8tsaf6"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736999/gsnuqip7vhbybg4w0fgp.jpg" alt="" loading="lazy"></span><span class="lb-sim-name"><span class="nb">1.8尺</span><span class="nb nb-end">空鋁架</span></span></a><a class="lb-sim" href="/p/uws8g4sn" data-similar="uws8g4sn"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794737006/pkzubpe4nzx1l7ubmred.jpg" alt="" loading="lazy"></span><span class="lb-sim-name"><span class="nb">1.8尺</span><span class="nb nb-end">單箱鋁架</span></span></a><a class="lb-sim" href="/p/jmw4p8z3" data-similar="jmw4p8z3"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736983/lnyfbhhdnce29renrkmd.jpg" alt="" loading="lazy"></span><span class="lb-sim-name"><span class="nb">2尺</span><span class="nb nb-end">單箱鋁架</span></span></a></div>
     </div>
   </div>
 </div>
@@ -365,6 +369,8 @@
   if(!lb.classList.contains("open"))return;
   function close(){
     if(window.__shopReady||!lb.classList.contains("open"))return;
+    var back=lb.getAttribute("data-back"); // 這件商品的分類頁（build-pages.mjs 寫的）：看完停在同類商品，不是首頁最上面
+    if(back){location.href=back;return}
     lb.classList.remove("open");
     lb.setAttribute("aria-hidden","true");
     document.body.classList.remove("lightbox-open");
@@ -379,6 +385,6 @@
 
 
 
-<script type="module" src="/site.js?v=19"></script>
+<script type="module" src="/site.js?v=20"></script>
 </body>
 </html>

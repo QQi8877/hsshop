@@ -36,9 +36,9 @@
 
 ## 3. 段落表（找東西用）
 
-`site.js`（約 2000 行）：Firebase 整合 → 分類頁路由 → 商品標籤 → 搜尋 → 商品格 → 商品列表的體驗（篩選、最近看過、
+`site.js`（約 2500 行）：Firebase 整合 → 分類頁路由 → 商品標籤 → 搜尋（含打字時的建議）→ 商品格 → 商品列表的體驗（篩選、最近看過、
 分類介紹「更多」、手機商品頁底部收藏列）→ 捲動進場 → 每件商品的網址／上一頁
-→ 照片飛進商品頁 → 流量統計 → 掛到 window 的函式清單 → 啟動流程 → siteFx（最後面）。
+→ 照片飛進商品頁 → 商品頁的照片區、分享 → 流量統計 → 掛到 window 的函式清單 → 啟動流程 → siteFx（最後面）。
 
 `site.css`（約 1700 行，由上往下是「越後面越優先」）：
 1. 基本樣式（導覽列、首頁大圖、本月選品、分類磚、商品格、收藏清單、商品頁、聯絡我們）
@@ -50,24 +50,39 @@
 7. `視覺 3.0`：A 版「清爽型錄」——商品卡的暖灰照片框、各寬度的欄數、篩選、最近看過、手機商品頁底部收藏列
 8. `首頁四大區塊・整頁翻頁`（B 版）：整頁對齊（scroll-snap，`html.snap` 由 site.js 開關：只在前兩塊開著，捲進商品列表就關掉，iPhone 才捲得順）、大圖和「本月選品＋分類磚」各剛好一個畫面
    （`#homeB2` 包住兩塊，--b2-* 算照片框、分類磚多高；`.b2-no-picks`／`.b2-no-tiles`／`.b2-none` 是後台關掉時）、
-   `#homeRest` 包住商品列表＋購買須知＋聯繫我們（比畫面高，裡面自由捲）、右邊小圓點。手機首頁分類磚五格時 `.cat-grid.many` 縮小字
+   `#homeRest` 包住商品列表＋購買須知＋聯繫我們（比畫面高，裡面自由捲）、右邊小圓點
 
 色票、尺寸用 `:root` 的變數（`--text`、`--brand`、`--bg`、`--line`…），不要寫死顏色。
+
+幾個跨檔案的功能，怎麼分工：
+
+- **搜尋**：比對規則在 `shop-render.js`：`searchNorm` 把不同寫法換成同一種（折疊／摺疊、籐／藤、櫃子／櫃…），
+  `searchProducts` 回傳 `{list, near}`（`near`＝找不到、改列接近的），`searchCategory` 找出要一起建議的分類。要多認一種寫法就加在那幾張對照表。
+  畫面在 `site.js` 的 `runSearch`（標題、件數）和 `suggest`（打字時的下拉）。選分類、按「首頁」會離開搜尋。
+- **商品頁的照片區**：`#lbTrack` 是一條橫的，手指左右滑、箭頭、圓點、鍵盤 ← → 都是捲它；第一格固定是 `#lbStage > #lbImg`，
+  其他照片和最後一格「尺寸對照」由 `renderLbPhotos` 補上。尺寸對照圖（`dim-figures.js` 的 `sizeCompareSvg`）只在寬深高都有、
+  示意圖沒有選「不顯示」時才有；換規格會跟著重畫。收藏清單的「一起比大小」（`sizeLineupSvg`）是同一套畫法。
+- **手機底部那一條** `#listBar`（760px 以下）：篩選鈕、「已收藏 N 件」、回到頂端都是同一條的零件，由 siteFx 的 `syncListBar` 依位置決定露出哪幾個
+  （class：`has-filter`、`has-line`、`has-top`、`only-top`）。電腦、平板照舊分開放。
+- **直接打開的分類頁、商品頁**：`body.cat-landing` 時不顯示首頁大圖（也不下載），標題上面多一行 `.cat-store`（地址＋營業狀態）。
+  從商品網址進來、看完關掉，停在 `productListCategory` 算出來的分類（靜態頁先寫在 `#lightbox` 的 `data-back`，程式還沒載完也回得去）。
+- **收藏**：每次都先讀這台裝置存的那份再改再存，另一個分頁改了會收到 `storage` 事件跟著更新，兩個分頁不會互相蓋掉。
 
 ## 4. 會壞的接點（改之前一定要看）
 
 這些是不同檔案之間約好的東西，改了一邊另一邊會跟著壞。
 
 **(1) 產生頁面靠的 id**：`build-pages.mjs` 只認下面這些 id／屬性，版面可以隨便改，但這些要留著、不能重複：
-`structuredData`、`contactItems`、`contactActions`、`categoriesBar`、`catSidebar`、`listingTitle`、`listingIntro`、
-`subCategoriesBar`、`productsGrid`、`lightbox`、`lbPrev`、`lbNext`、`lbImg`、`lbInfo`、`data-page-field="heroTitle"`、
+`structuredData`、`contactItems`、`contactActions`、`catSidebar`、`catStoreAddr`、`listingTitle`、`listingIntro`、
+`productsGrid`、`productSearch`、`heroPhotoImg`、`lightbox`、`lbPrev`、`lbNext`、`lbImg`、`lbInfo`、`data-page-field="heroTitle"`、
 `navBuyItem`、`mobileNavBuyItem`、`picksTotalCount`（首頁第二塊、第三＋四塊的外框 `homeB2`、`homeRest` 是 CSS 和 siteFx 用的，也不要拿掉），以及 `<title>`、`<body>`、`</head>`、`<meta name="description">`、`og:*`、`twitter:*`、`<link rel="canonical">`。
 找不到時 `build-pages.mjs` 會直接停下來報錯，不會產生壞頁面。
 
 **(2) HTML 的 onclick**：`site.js` 是 module，函式不會自動變成全域。HTML 上 `onclick="xxx()"` 要能用，
 `xxx` 必須加進 `site.js` 裡 `Object.assign(window,{...})` 那份清單。
 
-**(3) siteFx 跟主程式只用事件溝通**：`hs:favcount`（收藏件數）、`hs:favpanel`（收藏清單開關）、
+**(3) siteFx 跟主程式只用事件溝通**：`hs:favcount`（收藏件數和那句字，`detail` 是 `{n, text}`）、`hs:favpanel`（收藏清單開關）、
+`hs:listbar`（主程式送給 siteFx：篩選鈕要不要出現變了，手機底部那一條重新排一次）、
 `hs:gridall`（siteFx 送給主程式：跳到購買須知／聯繫之前，先把商品格還沒畫的商品一次畫完）、
 `hs:landed`（主程式送給 siteFx：開頁第一次畫好商品，重新整理／上一頁回到原本位置也做完了，siteFx 這時才打開整頁對齊；
 位置記在 sessionStorage 的 `hs_scroll_v1`）。siteFx 不要去讀主程式的變數；例外是「3. 整頁翻頁」要看首頁幾個區塊
@@ -90,7 +105,7 @@
 | `admin/*.js`、`manage.css` | 引用它的那一行（`manage.html` 或 `admin/manage.js`） |
 
 一個檔案的 import 網址變了，它自己的內容也算改了，要再往上加一層（例如 `shop-render.js` 改版號 → `admin/rich-text.js` 內容變了 → `admin/manage.js` 裡 `rich-text.js?v=` 也要加）。
-目前版本：site.css 7、site 19、shop-render 27、dim-figures 5、manage.js 25、rich-text 21、image-tools 4、manage.css 9、csv 1、util 1。
+目前版本：site.css 8、site 20、shop-render 28、dim-figures 6、manage.js 26、rich-text 22、image-tools 4、manage.css 9、csv 1、util 1。
 
 **(5) 網站文字（後台「網站文字」）**：給客人看的固定文字都登記在 `shop-render.js` 的 `TEXT_FIELDS`（key、預設文字、後台分組）。
 HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文字；每小時更新會把根目錄 `index.html` 換成老闆的字，所以 main 上看到的可能是老闆改過的字），前台 `applyPageText` 和 `build-pages.mjs` 的 `fillPageText` 都會換成後台填的字；
@@ -111,7 +126,9 @@ HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文
 | 手機版排版 | `site.css` 裡 `@media(max-width:760px)` 的區塊 | 手機／電腦的分界是 760／761px |
 | 商品卡片、商品頁右邊那欄、尺寸區、價格格式 | `shop-render.js` | 改完 `p/` 要等每小時更新才會換 |
 | 首頁互動、收藏、搜尋、分類切換 | `site.js` 對應段落 | 新的 onclick 記得掛 window |
-| 篩選、最近看過、底部收藏列 | `site.js`「商品列表的體驗」段落；樣式在 `site.css`「視覺 3.0」 | 手機（760px 以下）、電腦擺的位置不同，兩種都要測（`_tools/tests/list-ux.mjs`） |
+| 篩選、最近看過、底部收藏列 | `site.js`「商品列表的體驗」段落；樣式在 `site.css`「視覺 3.0」 | 手機（760px 以下）、電腦擺的位置不同，兩種都要測（`list-ux`、`landing`） |
+| 搜尋認得的寫法 | `shop-render.js` 的 `searchNorm` 上面那幾張對照表 | 改完跑 `search` |
+| 滑鼠移過去的效果 | `site.css`，一律包在 `@media(hover:hover)` 裡 | 不然手機點完會停在那個樣子（`landing` 會檢查） |
 | 尺寸示意圖 | `dim-figures.js`（`FIGURES` 加一筆） | 後台選單會自動多一項 |
 | 後台功能 | `admin/manage.js` 對應段落、`manage.html` | 不能寫正式 Firestore 來測 |
 | 產生頁面的內容（SEO、麵包屑） | `_tools/build-pages.mjs` | 用第 4 節的 id 找位置，不要比對整段 HTML |
@@ -129,7 +146,7 @@ HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文
 需要 Node 和 Playwright（雲端環境已預先裝好）。
 
 ```bash
-node _tools/tests/run.mjs                         # 測專案現在的樣子（只改樣式、site.js 時夠用）
+node _tools/tests/run.mjs                         # 測專案現在的樣子（只改樣式、site.js 時夠用），一次跑三個檔案，約兩三分鐘
 ROOT=$(node _tools/tests/stage.mjs 暫存資料夾 | tail -1) node _tools/tests/run.mjs   # 改了 index.html 結構、shop-render.js、build-pages.mjs 時用：先用 data/site.json 重新產生全部頁面再測
 node _tools/tests/run.mjs front-smoke mobile-rail # 只跑幾個
 ```
@@ -139,7 +156,8 @@ node _tools/tests/run.mjs front-smoke mobile-rail # 只跑幾個
   再 `node _tools/tests/ui-diff.mjs 前.json 後.json` 比對約 60 個元件實際算出來的樣式和位置。
   `margin-left/right` 是 auto 的那幾項每次跑會略有不同，可以忽略。
 - **改 `build-pages.mjs` 時**：改前改後各產生一次，用 `python3 _tools/tests/compare-generated.py 前 後` 比對（會忽略屬性順序）。
-- 新功能請在 `_tools/tests/` 加一個測試檔（照現有的寫法，最後印 `N passed, M failed`）。
+- 新功能請在 `_tools/tests/` 加一個測試檔（照現有的寫法，最後印 `N passed, M failed`）。手機、電腦這種互不相干的檢查
+  各開自己的視窗，用 `Promise.all` 或 `lib.mjs` 的 `together` 一起跑，一個檔案盡量一分鐘內跑完。
 
 ## 8. 已知可以再改善的地方（還沒做）
 

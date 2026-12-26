@@ -6,7 +6,7 @@
 // 價格、尺寸、商品說明、商品頁右側那一欄的顯示規則跟後台、自動產生的商品頁共用同一份：shop-render.js
 // （尺寸示意圖在它 import 的 dim-figures.js；改了這兩個檔案要把 ?v= 加一，見檔案開頭說明）。
 // 網址用 / 開頭：每件商品的網頁在 /p/ 底下，相對路徑會找錯地方。
-import{listingTitleHtml,textOf,textHtml,SITE_NAME,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,priceHtml,productDescText,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,contactItemsHtml,contactActionsHtml,openStatus,GRID_IMG_SIZES}from"/shop-render.js?v=27";
+import{listingTitleHtml,textOf,textHtml,nameHtml,SITE_NAME,SITE_ORIGIN,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,buildSrcset,heroPhotoAttrs,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,productListCategory,searchProducts,searchCategory,searchMarkHtml,sizeCompareHtml,sizeLineupHtml,storeAddress,contactItemsHtml,contactActionsHtml,openStatus,GRID_IMG_SIZES}from"/shop-render.js?v=28";
 
 const firebaseConfig={
   apiKey:"AIzaSyBssTXYLERqDDcuW62MkGxdydPR_hfMBrw",
@@ -229,12 +229,14 @@ function listUrl(){const page=currentCategoryPage();return page?categoryPath(pag
 function listTitle(){const page=currentCategoryPage();return page?categoryPageTitle(page,state.contact):HOME_TITLE}
 // 客人自己點分類：換分類、網址跟著換（分享、重新整理都還在這個分類），不另外記一筆瀏覽紀錄
 function setCategory(main,sub=null){
+  resetSearchBox(); // 選了分類就離開搜尋，不然標題寫桌子、下面還是搜尋結果
   state.activeMain=main;
   state.activeSub=sub;
   listFilter={tags:[],sort:"default"}; // 篩選只對這一頁，換分類就清掉
-  if(main==="全部")document.body.classList.remove("cat-landing");
+  if(main==="全部"&&document.body.classList.contains("cat-landing")){document.body.classList.remove("cat-landing");renderHeroPhoto()}
   renderCategories();
   renderProducts();
+  rerunScrollJobs();
   if(isLightboxOpen())return;
   const url=listUrl();
   if(location.pathname!==url||location.hash)replaceView(url);
@@ -252,23 +254,16 @@ const GRID_IMG_WIDTHS=[200,280,400,500,600,800]; // 商品格的 sizes（GRID_IM
 const PICK_IMG_WIDTHS=[200,300,450,600,800];
 // 本月選品、首頁大圖：首頁第二塊／大圖跟著畫面高度縮放（index.html「首頁四大區塊」），直立的平板也是上下排、兩欄（2026-11 實測）
 const PICK_IMG_SIZES="(max-width:760px) 38vw, (max-width:860px) 41vw, (max-aspect-ratio:1/1) 41vw, min(22vw, 290px)";
-const HERO_IMG_SIZES="(max-width:760px) 53vw, (max-aspect-ratio:1/1) 57vw, min(30vw, 360px)";
 // 有滑鼠的裝置才先下載商品卡片的第二張照片（滑鼠移過去才看得到）；手機沒有「移過去」，
 // 不先下載，省一半的照片流量
 const CAN_HOVER=window.matchMedia("(hover:hover)").matches;
-const HERO_IMG_WIDTHS=[200,300,400,500,700,900,1200]; // 1200：直立的大平板（iPad Pro）大圖約 530px 寬×2 倍螢幕
-function buildSrcset(url,widths){
-  // 只有 http(s) 連結（Cloudinary／Drive）才需要多尺寸版本；base64 舊資料本來就
-  // 是同一份資料，硬產生 4 份一樣的字串只會浪費記憶體，直接跳過。
-  if(!/^https?:\/\//i.test(url||""))return "";
-  return widths.map(w=>`${normalizePhotoUrl(url,w)} ${w}w`).join(", ");
-}
-
 function getMainName(id){return mainNameOf(state.catalog,id)}
 function getSubName(mainId,subId){return subNameOf(state.catalog,mainId,subId)}
 function toast(msg,dur=2200){
   const el=document.getElementById("toast");
   el.textContent=msg;
+  // 收藏清單打開時放在它下面那排按鈕的上方，才不會被蓋住
+  el.style.bottom=isFavoritesOpen()?document.getElementById("favoritesFooter").offsetHeight+16+"px":"";
   el.classList.add("show");
   clearTimeout(toast.timer);
   toast.timer=setTimeout(()=>el.classList.remove("show"),dur);
@@ -287,6 +282,7 @@ function applyPageText(){
     // 造成沒有實際內容變化、卻看起來像字體中途切換的閃爍。
     if(el.textContent!==val)el.textContent=val;
   });
+  fitSearchHint();
 }
 function applyLayoutVisibility(){
   // 後台「首頁版面設定」的顯示/隱藏開關；沒設定過（undefined）一律預設顯示
@@ -306,90 +302,66 @@ function listedProducts(){return state.products.filter(p=>isListedProduct(p,stat
 function mainCount(id){return listedProducts().filter(p=>p.mainCat===id).length}
 function renderCategories(){
   applyRouteCategory();
-  const bar=document.getElementById("categoriesBar");
-  const subBar=document.getElementById("subCategoriesBar");
-  const sidebar=document.getElementById("catSidebar");
   // 分類按鈕是連到分類頁的連結（shop-render.js，跟每小時產生的分類頁同一份），點擊在下面統一攔下來
-  const nav=categoryNavHtml(state.catalog,listedProducts(),state.activeMain,state.activeSub);
-  bar.querySelectorAll(".cat-tab").forEach(el=>el.remove());
-  bar.insertAdjacentHTML("beforeend",nav.bar);
-  sidebar.innerHTML=nav.side;
-  subBar.innerHTML=nav.sub;
-  subBar.style.display=state.activeMain!=="全部"&&nav.sub?"flex":"none";
-  scheduleTabPills();
+  const searching=!!searchQuery.trim(); // 搜尋的是全部商品，左邊就選「全部」
+  document.getElementById("catSidebar").innerHTML=categoryNavHtml(state.catalog,listedProducts(),searching?"全部":state.activeMain,searching?null:state.activeSub);
+  scheduleTabPill();
 }
-// 選中分類的底色：記住上一次的位置，重畫之後從舊位置滑到新點的那顆
-// （手機版是上方兩排分類鈕，電腦版是左側分類清單）。
-// 先把三排要的位置一次量完、再一起改，瀏覽器只要排版一次；滑動用 Web Animations 播，
-// 不用先放回舊位置再逼瀏覽器重排（Google 的 INP 指標看的就是點下去到畫面更新要多久）
-const tabPillPos={};
-const TAB_PILL_EASE="cubic-bezier(.22,1,.36,1)";
-function measureTabPill(container,selector){
-  const active=container?.querySelector(selector);
-  if(!active||!container.offsetWidth)return null; // 沒有選中的、或這一排現在沒顯示（例如電腦版的上方分類列）
-  return {x:active.offsetLeft,y:active.offsetTop,w:active.offsetWidth,h:active.offsetHeight,radius:getComputedStyle(active).borderRadius};
-}
-function applyTabPill(container,key,pos,animate,fadeIn){
-  if(!container)return;
-  let pill=container.querySelector(":scope > .tab-pill");
-  if(!pos){
+// 左邊分類清單選中的底色：記住上一次的位置，重畫之後從舊位置滑到新點的那顆。
+// 滑動用 Web Animations 播，不用先放回舊位置再逼瀏覽器重排（Google 的 INP 指標看的就是點下去到畫面更新要多久）
+let tabPillPos=null;
+function syncTabPill(animate){
+  const side=document.getElementById("catSidebar"),active=side.querySelector(":scope > .cat-side-btn.active");
+  let pill=side.querySelector(":scope > .tab-pill");
+  if(!active||!side.offsetWidth){
     pill?.remove();
-    container.classList.remove("has-pill");
-    delete tabPillPos[key];
+    side.classList.remove("has-pill");
+    tabPillPos=null;
     return;
   }
-  const prev=tabPillPos[key],isNew=!pill;
-  if(isNew){
+  const pos={x:active.offsetLeft,y:active.offsetTop,w:active.offsetWidth,h:active.offsetHeight},prev=tabPillPos;
+  const radius=getComputedStyle(active).borderRadius;
+  if(!pill){
     pill=document.createElement("span");
     pill.className="tab-pill";
     pill.setAttribute("aria-hidden","true");
-    container.prepend(pill);
+    side.prepend(pill);
   }
   const frame=p=>({transform:`translate(${p.x}px,${p.y}px)`,width:p.w+"px",height:p.h+"px"});
-  Object.assign(pill.style,frame(pos),{borderRadius:pos.radius});
-  container.classList.add("has-pill");
-  tabPillPos[key]=pos;
-  if(!animate||prefersReducedMotion())return;
-  if(prev&&(prev.x!==pos.x||prev.y!==pos.y||prev.w!==pos.w||prev.h!==pos.h))pill.animate([frame(prev),frame(pos)],{duration:250,easing:TAB_PILL_EASE});
-  else if(isNew&&!prev&&fadeIn)pill.animate([{opacity:0},{opacity:1}],{duration:250,easing:"ease"}); // 子分類第一次點選：淡入
+  Object.assign(pill.style,frame(pos),{borderRadius:radius});
+  side.classList.add("has-pill");
+  tabPillPos=pos;
+  if(!animate||!prev||prefersReducedMotion())return;
+  if(prev.x!==pos.x||prev.y!==pos.y||prev.w!==pos.w||prev.h!==pos.h)pill.animate([frame(prev),frame(pos)],{duration:250,easing:"cubic-bezier(.22,1,.36,1)"});
 }
 // 等這次點擊的工作（含重畫商品格）做完、下一個畫面要畫之前才量位置，不在點擊當下逼瀏覽器排版
 let tabPillFrame=0;
-function scheduleTabPills(){
-  if(!tabPillFrame)tabPillFrame=requestAnimationFrame(()=>{tabPillFrame=0;syncTabPills(true)});
-}
-function syncTabPills(animate){
-  const rows=[
-    [document.getElementById("categoriesBar"),":scope > .cat-tab.active","bar",false],
-    [document.getElementById("subCategoriesBar"),":scope > .sub-tab.active","sub:"+state.activeMain,true],
-    [document.getElementById("catSidebar"),":scope > .cat-side-btn.active","side",false],
-  ];
-  const sizes=rows.map(([el,sel])=>measureTabPill(el,sel));
-  rows.forEach(([el,,key,fadeIn],i)=>applyTabPill(el,key,sizes[i],animate,fadeIn));
+function scheduleTabPill(){
+  if(!tabPillFrame)tabPillFrame=requestAnimationFrame(()=>{tabPillFrame=0;syncTabPill(true)});
 }
 // 視窗大小變了、字型載入完，按鈕寬度位置會變：直接對齊，不播滑動
 let tabPillResizeTimer=null;
-window.addEventListener("resize",()=>{clearTimeout(tabPillResizeTimer);tabPillResizeTimer=setTimeout(()=>syncTabPills(false),120)});
-document.fonts?.ready.then(()=>syncTabPills(false));
-/* ── 搜尋 ───────────────────────────────────────────────────────── */
-let searchDebounceTimer=null;
-let searchWasEmptyBeforeTyping=true;
-let searchTrackTimer=null,lastTrackedSearch="";
-function handleSearchInput(){
-  // 只在「這波輸入的第一下」（還沒有排定中的計時器）記錄輸入前是不是空的，
-  // 不然連續打好幾個字時，每次都會被上一個字覆蓋掉，變成永遠讀到「上一個字」
-  // 而不是「這波輸入開始前」的狀態，導致開始打字要捲到商品區的邏輯幾乎不會觸發。
-  if(!searchDebounceTimer)searchWasEmptyBeforeTyping=!searchQuery;
-  searchQuery=document.getElementById("productSearch").value;
-  document.getElementById("searchClearBtn").style.display=searchQuery?"block":"none";
-  // renderProducts() 會整個商品格重繪（含建立新的 <img> 節點），連續輸入時代價不小，
-  // 加 180ms 防抖，停手後才重繪，避免打字過程中畫面一直卡頓。
-  clearTimeout(searchDebounceTimer);
-  searchDebounceTimer=setTimeout(()=>{
-    searchDebounceTimer=null;
-    renderProducts();
-    if(searchQuery&&searchWasEmptyBeforeTyping)document.getElementById("categories").scrollIntoView({behavior:"smooth"});
-  },180);
+window.addEventListener("resize",()=>{clearTimeout(tabPillResizeTimer);tabPillResizeTimer=setTimeout(()=>syncTabPill(false),120)});
+document.fonts?.ready.then(()=>syncTabPill(false));
+/* ── 搜尋 ─────────────────────────────────────────────────────────
+   停手 0.18 秒後，下面的列表換成結果（標題寫「搜尋「○○」找到 N 件」），搜尋框下面同時跳出建議（整個分類、最符合的幾件）。
+   選了分類、按「首頁」就離開搜尋；注音還沒選好字之前先不搜。找得到什麼、怎麼排在 shop-render.js 的 searchProducts。 */
+const searchInput=document.getElementById("productSearch"),searchClearBtn=document.getElementById("searchClearBtn");
+let searchTimer=0,searchWasEmpty=true,searchTrackTimer=0,lastTrackedSearch="";
+// 手機上搜尋框很窄，完整的提示字放不下（會被切成「搜尋商品名」），換短的
+const searchNarrow=window.matchMedia("(max-width:760px)");
+function fitSearchHint(){
+  const hint=textOf(state.pageText,searchNarrow.matches?"searchHintShort":"searchHint");
+  if(searchInput.placeholder!==hint)searchInput.placeholder=hint;
+}
+searchNarrow.addEventListener?.("change",fitSearchHint);
+fitSearchHint();
+function onSearchInput(event){
+  if(event?.isComposing&&/[\u3105-\u312f]/.test(searchInput.value))return; // 注音還在拼
+  if(!searchTimer)searchWasEmpty=!searchQuery.trim(); // 這一波打字之前是空的，才要把畫面帶到商品列表
+  searchClearBtn.style.display=searchInput.value?"block":"none";
+  clearTimeout(searchTimer);
+  searchTimer=setTimeout(runSearch,180); // 重畫商品格不便宜，停手後才畫，打字才不會卡
   // 停手 1.5 秒才記一次搜尋，打字途中的半個詞不算
   clearTimeout(searchTrackTimer);
   searchTrackTimer=setTimeout(()=>{
@@ -397,23 +369,86 @@ function handleSearchInput(){
     if(term&&term!==lastTrackedSearch){lastTrackedSearch=term;track("search",{search_term:term})}
   },1500);
 }
-// 手機上搜尋框很窄，完整的提示字放不下（會被切成「搜尋商品名」），換短的
-{
-  const input=document.getElementById("productSearch");
-  const narrow=window.matchMedia("(max-width:760px)");
-  const full=input.placeholder;
-  const fit=()=>{input.placeholder=narrow.matches?"搜尋商品":full};
-  fit();
-  narrow.addEventListener?.("change",fit);
+searchInput.addEventListener("input",onSearchInput);
+searchInput.addEventListener("compositionend",()=>onSearchInput());
+function runSearch(){
+  clearTimeout(searchTimer);searchTimer=0;
+  const was=!!searchQuery.trim();
+  searchQuery=searchInput.value;
+  const now=!!searchQuery.trim();
+  if(was!==now){listFilter={tags:[],sort:"default"};renderCategories()} // 開始搜尋、清空：篩選從頭來，左邊分類跟著換
+  renderProducts();
+  suggest.show();
+  if(now&&searchWasEmpty)document.getElementById("categories").scrollIntoView({behavior:"smooth"});
+}
+// 清掉搜尋框（不重畫列表，呼叫的地方自己畫）
+function resetSearchBox(){
+  clearTimeout(searchTimer);clearTimeout(searchTrackTimer);searchTimer=0;
+  searchQuery="";searchInput.value="";searchClearBtn.style.display="none";
+  suggest.close();
 }
 function clearSearch(){
-  clearTimeout(searchDebounceTimer);
-  searchDebounceTimer=null;
-  searchQuery="";
-  document.getElementById("productSearch").value="";
-  document.getElementById("searchClearBtn").style.display="none";
+  resetSearchBox();
+  listFilter={tags:[],sort:"default"};
+  renderCategories();
   renderProducts();
 }
+/* 打字時的建議：第一行是整個分類，接著最符合的幾件商品，最後一行看全部。↑↓ 選、Enter 打開、Esc 收起，離開搜尋框也會收起來 */
+const suggest=(()=>{
+  const box=document.createElement("div");
+  box.className="search-sug";box.id="searchSug";box.hidden=true;box.setAttribute("role","listbox");box.setAttribute("aria-label",searchInput.getAttribute("aria-label")||"");
+  document.querySelector("nav").append(box);
+  const rows=()=>[...box.children],isOpen=()=>!box.hidden;
+  let at=-1;
+  function mark(i){
+    at=i;rows().forEach((row,k)=>row.setAttribute("aria-selected",String(k===i)));
+    if(i<0)searchInput.removeAttribute("aria-activedescendant");
+    else{searchInput.setAttribute("aria-activedescendant",rows()[i].id);rows()[i].scrollIntoView({block:"nearest"})}
+  }
+  function close(){if(!isOpen())return;box.hidden=true;box.textContent="";searchInput.setAttribute("aria-expanded","false");mark(-1)}
+  function show(){
+    const q=searchInput.value.trim();
+    if(!q||document.activeElement!==searchInput){close();return}
+    const listed=listedProducts(),{list,near}=searchProducts(q,listed,state.catalog),cat=searchCategory(q,state.catalog,listed);
+    if(!cat&&(near||!list.length)){close();return}
+    const t=(key,vars)=>escapeHTML(textOf(state.pageText,key,{vars}));
+    const row=(cls,data,inner)=>`<div class="sug-row${cls}" role="option" aria-selected="false"${data}>${inner}</div>`;
+    let html=cat?row(" sug-cat",` data-main="${escapeHTML(cat.main)}"${cat.sub?` data-sub="${escapeHTML(cat.sub)}"`:""}`,`<span class="sug-name">${searchMarkHtml(cat.name,q)}</span><small>${t("searchCat",{n:cat.products.length})}</small>`):"";
+    if(!near&&list.length)html+=list.slice(0,cat?4:5).map(p=>{
+      const photo=(p.photos||[]).filter(Boolean)[0];
+      return row("",` data-pid="${escapeHTML(p.id)}"`,`<span class="sug-img thumb-studio">${photo?`<img src="${escapeHTML(normalizePhotoUrl(photo,200))}" alt="">`:""}</span><span class="sug-name">${searchMarkHtml(p.name,q)}</span><small>${escapeHTML(getSizeShort(p,state.pageText))}</small>`);
+    }).join("")+row(" sug-all","",t("searchAll",{n:list.length}));
+    box.innerHTML=html;rows().forEach((r,i)=>{r.id="sug-"+i});
+    box.hidden=false;box.scrollTop=0;searchInput.setAttribute("aria-expanded","true");mark(-1);
+  }
+  // 按 Enter、「看全部」：收起建議，看下面的列表（手機順便收起鍵盤）
+  function submit(){
+    if(searchTimer)runSearch();
+    close();
+    if(!CAN_HOVER)searchInput.blur();
+    if(searchQuery.trim())scrollToListingTop();
+  }
+  function pick(row){
+    const {pid,main,sub}=row.dataset;
+    if(!pid&&!main){submit();return}
+    searchInput.blur(); // 先離開搜尋框：關掉商品頁時才不會又跳出建議、叫出鍵盤
+    if(pid)openFromList(null,pid,null);
+    else{setCategory(main,sub||null);scrollToListingTop()}
+  }
+  searchInput.addEventListener("keydown",e=>{
+    if(e.isComposing||e.keyCode===229)return; // 注音選字時按的 Enter、方向鍵不算
+    if(e.key==="Enter"){e.preventDefault();if(isOpen()&&at>=0)pick(rows()[at]);else submit();return}
+    if(!isOpen()||(e.key!=="ArrowDown"&&e.key!=="ArrowUp"))return;
+    e.preventDefault();
+    const n=rows().length;mark(e.key==="ArrowDown"?(at+1)%n:(at<=0?n:at)-1);
+  });
+  searchInput.addEventListener("focus",show);
+  searchInput.addEventListener("blur",close);
+  box.addEventListener("mousedown",e=>e.preventDefault()); // 點建議時搜尋框不要先失去焦點（失去焦點就收起來了）
+  box.addEventListener("mousemove",e=>{const row=e.target.closest(".sug-row"),i=row?rows().indexOf(row):-1;if(i>=0&&i!==at)mark(i)});
+  box.addEventListener("click",e=>{const row=e.target.closest(".sug-row");if(row)pick(row)});
+  return {show,close,isOpen};
+})();
 function toggleMobileNav(force){
   const menu=document.getElementById("navLinksMobile");
   const btn=document.getElementById("navHamburger");
@@ -421,6 +456,23 @@ function toggleMobileNav(force){
   menu.classList.toggle("open",open);
   btn.setAttribute("aria-expanded",String(open));
 }
+// 選單打開時點旁邊就收起來
+document.addEventListener("pointerdown",e=>{
+  if(document.getElementById("navLinksMobile").classList.contains("open")&&!e.target.closest?.("#navLinksMobile,#navHamburger"))toggleMobileNav(false);
+});
+/* 「首頁」和店名：回到首頁最上面。在分類頁、搜尋中先換回「全部」，不用重新載入；按著 Ctrl／⌘ 點照一般連結開新分頁 */
+function goHome(){
+  toggleMobileNav(false);
+  const home=state.activeMain==="全部"&&!searchInput.value&&!document.body.classList.contains("cat-landing");
+  if(!home)setCategory("全部");
+  else if(location.pathname!=="/"||location.hash)replaceView("/");
+  scrollTo({top:0,behavior:home&&!prefersReducedMotion()?"smooth":"instant"});
+}
+document.addEventListener("click",event=>{
+  if(!event.target.closest?.("[data-home]")||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();
+  goHome();
+});
 /* ── 捲動：整份程式只有這一組在聽（2026-12 整合，原本五個地方各聽各的）──────────────
    導覽列變色、手機「篩選」鈕、進度條／回到頂端／收藏長條、首頁整頁對齊、右邊小圓點都用 onScrollFrame 登記，
    每個畫面最多一起跑一次（requestAnimationFrame），不會每個 scroll 事件都去改畫面造成掉幀。
@@ -441,6 +493,8 @@ const queueScrollJobs=()=>{if(!scrollFrame)scrollFrame=requestAnimationFrame(flu
 addEventListener("scroll",()=>{scrollPending=true;queueScrollJobs()},{passive:true});
 addEventListener("resize",()=>{resizePending=true;queueScrollJobs()});
 function onScrollFrame(fn,{resize=false}={}){scrollJobs.push({fn,resize})}
+// 畫面換了內容、但位置沒動（在最上面從分類頁回首頁、看完商品停在分類頁）：不會有捲動事件，底部那一條、小圓點、整頁對齊要自己重算一次
+function rerunScrollJobs(){scrollPending=true;queueScrollJobs()}
 // 導覽列捲動效果：往下捲超過一點距離就縮小、加深陰影，回到頂部時恢復原狀。
 (function initNavScrollEffect(){
   const navEl=document.querySelector("nav");
@@ -509,7 +563,9 @@ function scrollToListingTop(){
   const navBottom=document.querySelector("nav")?.getBoundingClientRect().bottom||0;
   const top=head.getBoundingClientRect().top;
   // 標題在畫面上面（往下逛到一半）、或被擠到畫面下面去了（分類頁換回「全部」，上面多出首頁的大圖那幾塊）：帶回標題
-  if(top<navBottom||top>innerHeight*.6)scrollTo({top:scrollY+top-navBottom,behavior:"instant"});
+  if(top>=navBottom&&top<=innerHeight*.6)return;
+  const y=scrollY+top-navBottom;
+  scrollTo({top:y>40?y:0,behavior:"instant"}); // 分類頁的標題就在網頁最上面：直接回到頂（離頂不到 40px 時導覽列會變高，蓋住標題）
 }
 /* ── 換分類的轉場（2026-12 B8）：換分類、搜尋、篩選時，以前整個商品格淡入一次（像整片閃一下）；現在
    同一件商品還在的，從原本的位置滑到新位置；不見的留在原位淡出；新出現的在自己的位置長出來（淡入、從 94% 放大）。
@@ -580,29 +636,26 @@ function renderProducts(animate=true){
   grid.innerHTML="";
   gridMoreObserver?.disconnect();
   gridMoreObserver=null;gridRenderRest=null;
-  let list=listedProducts();
-  const q=searchQuery.trim().toLowerCase();
-  if(q){
-    // 搜尋要涵蓋全部商品、全部分類，不受目前選取的分類侷限
-    list=list.filter(p=>{
-      const cat=`${getMainName(p.mainCat)} ${getSubName(p.mainCat,p.subCat)}`.toLowerCase();
-      const descText=productDescText(p).toLowerCase();
-      const vars=productVariants(p).map(v=>v.name).join(" ").toLowerCase(); // 規格名稱（例如「寬 60 cm」）也搜得到
-      return (p.name||"").toLowerCase().includes(q)||descText.includes(q)||cat.includes(q)||vars.includes(q);
-    });
-  }else if(state.activeMain!=="全部"){
-    list=list.filter(p=>p.mainCat===state.activeMain);
-    if(state.activeSub)list=list.filter(p=>p.subCat===state.activeSub);
-  }
+  const q=searchQuery.trim();
+  // 搜尋涵蓋全部商品、全部分類，不受目前選取的分類侷限；照符合的程度排
+  const found=q?searchProducts(q,listedProducts(),state.catalog):null;
+  let list=found?found.list:listedProducts();
+  if(!found&&state.activeMain!=="全部")list=list.filter(p=>p.mainCat===state.activeMain&&(!state.activeSub||p.subCat===state.activeSub));
   // 照後台「分類管理」排好的分類順序：先主分類、再子分類，同一個子分類內才用後台拖曳出來的
   // 自訂順序——不同分類的商品不會混在一起穿插，子分類裡排好的順序，看主分類或「全部」的
   // 時候也照樣套用。後台商品表格的「前台順序」用的是同一個規則（shop-render.js）。
-  list.sort(catalogOrderCompare(state.catalog));
+  if(!found)list.sort(catalogOrderCompare(state.catalog));
   // 篩選（特色標籤、排序）：這一頁原本有哪些商品（篩選面板算件數用）→ 套用篩選
   const pageList=list;
   list=applyListFilter(list);
-  renderListingTitle();
+  renderListingTitle(found);
   renderFilterControls(pageList,list.length);
+  if(found?.near&&list.length){
+    const note=document.createElement("p");
+    note.className="grid-note";
+    note.textContent=textOf(state.pageText,"searchNear",{vars:{q}});
+    grid.appendChild(note);
+  }
   if(!list.length){
     const empty=document.createElement("div");
     empty.className="grid-empty";
@@ -611,8 +664,8 @@ function renderProducts(animate=true){
       empty.innerHTML=`<p>${escapeHTML(textOf(state.pageText,"filterEmpty"))}</p><button type="button" class="grid-empty-clear">${escapeHTML(textOf(state.pageText,"filterClear"))}</button>`;
       empty.querySelector("button").addEventListener("click",()=>setListFilter({tags:[],sort:"default"}));
     }else{
-      empty.textContent=q?`找不到符合「${searchQuery.trim()}」的商品`
-        :productsLoadFailed?"商品資料暫時載入不了，請稍後重新整理頁面，或直接打電話詢問。":textOf(state.pageText,"emptyCategory");
+      empty.textContent=q?textOf(state.pageText,"searchNone",{vars:{q}})
+        :productsLoadFailed?textOf(state.pageText,"loadFailed"):textOf(state.pageText,"emptyCategory");
     }
     grid.appendChild(empty);
   }
@@ -687,19 +740,15 @@ function renderProducts(animate=true){
           });
         }
       }
-      const hint=document.createElement("div");
-      hint.className="img-zoom-hint";
-      hint.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6M8 11h6"/></svg>';
-      wrap.appendChild(hint);
     }else{
-      wrap.innerHTML=placeholderMarkup("尚無圖片");
+      wrap.innerHTML=placeholderMarkup(textOf(state.pageText,"photoNone"));
     }
     card.appendChild(wrap);
     const info=document.createElement("div");
     info.className="product-info";
     const price=cardPriceHtml(product,undefined,state.pageText);
     info.innerHTML=`
-      <div class="product-name"><a href="${escapeHTML(productPath(product.id))}">${escapeHTML(product.name)}</a></div>
+      <div class="product-name"><a href="${escapeHTML(productPath(product.id))}">${nameHtml(product.name)}</a></div>
       <div class="product-meta-row">
         <span class="product-size">${escapeHTML(getSizeShort(product,state.pageText))}</span>
       </div>
@@ -737,14 +786,17 @@ function renderProducts(animate=true){
   renderRecent();
   if(before)playGridMorph(before);
 }
-function renderListingTitle(){
+// found：搜尋的結果（searchProducts），沒在搜尋就是 null
+function renderListingTitle(found){
   const el=document.getElementById("listingTitle");
   if(!el)return;
-  const html=listingTitleHtml(state.catalog,state.activeMain,state.activeSub);
+  const t=(key,vars)=>escapeHTML(textOf(state.pageText,key,{vars}));
+  const html=found?`<span class="lt-sub">${t("searchTitle",{q:searchQuery.trim()})}</span>${found.near?"":`<span class="listing-count">${t("searchCount",{n:found.list.length})}</span>`}`
+    :listingTitleHtml(state.catalog,state.activeMain,state.activeSub);
   if(el.innerHTML!==html)el.innerHTML=html;
   // 分類的簡介（跟分類頁一開始寫好的同一段，shop-render.js）；「全部」、搜尋中不放
   const intro=document.getElementById("listingIntro");
-  const page=searchQuery.trim()?null:currentCategoryPage();
+  const page=found?null:currentCategoryPage();
   const text=page&&page.products.length?categoryIntro(page,state.contact,state.catalog):"";
   if(intro.textContent!==text)intro.textContent=text;
   intro.hidden=!text;
@@ -752,8 +804,8 @@ function renderListingTitle(){
 }
 /* ══ 商品列表的體驗（2026-11 A 版「清爽型錄」）════════════════════════════════
    樣式在 site.css 最後「視覺 3.0」那段。手機、電腦是同一套功能，只差擺的位置（RWD）：
-   - 篩選（特色標籤＋排序）：電腦放在左邊分類清單下面，點了馬上換；手機是畫面下方中間的「篩選」鈕，
-     點了從下面滑出面板（往下捲時先收起來、往上捲再出現，不一直擋住商品）。換分類就清掉。
+   - 篩選（特色標籤＋排序）：電腦放在左邊分類清單下面，點了馬上換；手機在畫面底部那一條
+     （#listBar：篩選｜已收藏 N 件｜回到頂端），點了從下面滑出面板。換分類就清掉。
    - 最近看過：分類標題下面一排小照片，只記在這台裝置（localStorage），點了就打開那件。
    - 分類介紹先顯示兩行，超過才出現「更多」。
    - 點商品：手機、電腦都直接開整頁式商品頁（手機原本先跳「快速預覽」，2026-12 老闆要求拿掉）。
@@ -810,7 +862,6 @@ const sheet=(()=>{
   function isOpen(k){return !!el&&el.classList.contains("open")&&(!k||kind===k)}
   return {open,close,isOpen,get kind(){return kind},get body(){return body}};
 })();
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&sheet.isOpen()){e.stopImmediatePropagation();sheet.close()}},true);
 // 平板轉向、視窗拉寬變成電腦版：手機才有的面板直接收掉
 MOBILE_MQ.addEventListener?.("change",e=>{if(!e.matches&&sheet.isOpen())sheet.close()});
 
@@ -820,10 +871,6 @@ function openFromList(event,id,sourceWrap){
   const product=state.products.find(p=>p.id===id);
   if(product)track("select_item",gaItemParams(product));
   openProductDetail(id,sourceWrap);
-}
-function cardWrapOf(id){
-  const card=document.querySelector(`#productsGrid .product-card[data-pid="${CSS.escape(id)}"]`);
-  return card?card.querySelector(".product-img-wrap"):null;
 }
 
 /* ── 篩選：特色標籤（符合任一個）＋排序 ───────────────────────────── */
@@ -884,19 +931,11 @@ function filterFab(){
     sheet.open("filter",filterSheetHtml(),textOf(state.pageText,"filterBtn"));
     pushView(location.href);
   });
-  document.body.appendChild(fabEl);
-  // 商品格在畫面上才出現；往下捲先收起來、往上捲再出現。
-  // 剛到商品列表（商品格的開頭還在畫面上面那段）一律出現：首頁整頁對齊是往下捲到列表開頭的，
-  // 而且在列表開頭往上滑一點會被彈回原位，只靠「往上捲」叫不出來
-  let inGrid=false,away=false,lastY=scrollY;
-  const sync=()=>fabEl.classList.toggle("show",inGrid&&!away);
-  const grid=document.getElementById("productsGrid");
-  if(grid&&"IntersectionObserver" in window)new IntersectionObserver(es=>{inGrid=es.some(en=>en.isIntersecting);sync()},{rootMargin:"-30% 0px -10% 0px"}).observe(grid);
-  else inGrid=true;
-  const listSec=document.getElementById("categories");
-  const atListTop=()=>!!listSec&&listSec.getBoundingClientRect().top>-innerHeight*.3;
-  onScrollFrame(()=>{const y=scrollY;if(Math.abs(y-lastY)<10)return;away=y>lastY&&y>300&&!atListTop();lastY=y;sync()});
-  sync();
+  document.getElementById("listBar").prepend(fabEl); // 手機底部那一條的第一格（其他兩格、整條的開關在 siteFx）
+  // 商品格在畫面上才出現
+  const set=on=>{fabEl.classList.toggle("show",on);document.dispatchEvent(new Event("hs:listbar"))};
+  if("IntersectionObserver" in window)new IntersectionObserver(es=>set(es[es.length-1].isIntersecting),{rootMargin:"-30% 0px -10% 0px"}).observe(document.getElementById("productsGrid"));
+  else set(true);
   return fabEl;
 }
 // 篩選的按鈕（電腦左邊、手機面板都是同一種），一律在這裡處理
@@ -916,19 +955,25 @@ document.addEventListener("click",e=>{
 const RECENT_KEY="hs_recent_v1",RECENT_MAX=12;
 function loadRecent(){try{const v=JSON.parse(localStorage.getItem(RECENT_KEY)||"[]");return Array.isArray(v)?v.filter(x=>typeof x==="string"):[]}catch(e){return []}}
 function pushRecent(id){try{localStorage.setItem(RECENT_KEY,JSON.stringify([id,...loadRecent().filter(x=>x!==id)].slice(0,RECENT_MAX)))}catch(e){}}
-function renderRecent(){
+// keepView（關掉商品頁時）：正看到列表中間、「最近看過」第一次冒出來會把商品往下推，跟著捲一樣的距離，畫面才不會動
+function renderRecent({keepView=false}={}){
   const box=document.getElementById("recentStrip");
   if(!box)return;
   const listed=new Map(listedProducts().map(p=>[p.id,p]));
   const items=loadRecent().map(id=>listed.get(id)).filter(Boolean).slice(0,10);
+  const grid=document.getElementById("productsGrid"),root=document.documentElement,was=keepView?grid.getBoundingClientRect().top:0;
+  if(was<0)root.style.overflowAnchor="none"; // 有些瀏覽器自己也會補捲，兩邊一起補會跳過頭
   box.hidden=!items.length;
-  const row=box.querySelector(".recent-row");
-  if(!row)return;
   const html=items.map(p=>{
     const ph=(p.photos||[]).filter(Boolean)[0];
     return `<button type="button" class="recent-item thumb-studio" data-recent="${escapeHTML(p.id)}" aria-label="${escapeHTML(p.name||"")}" title="${escapeHTML(p.name||"")}">${ph?`<img src="${escapeHTML(normalizePhotoUrl(ph,200))}" alt="" loading="lazy">`:""}</button>`;
   }).join("");
-  if(row.innerHTML!==html)row.innerHTML=html;
+  const row=box.querySelector(".recent-row");
+  if(row&&row.innerHTML!==html)row.innerHTML=html;
+  if(was>=0)return;
+  const moved=grid.getBoundingClientRect().top-was;
+  if(moved)scrollBy({top:moved,behavior:"instant"});
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{root.style.overflowAnchor=""}));
 }
 document.getElementById("recentStrip")?.addEventListener("click",e=>{
   const item=e.target.closest("[data-recent]");
@@ -1071,7 +1116,7 @@ function renderPicks(){
     const price=cardPriceHtml(product,undefined,state.pageText);
     card.innerHTML=`
       <div class="p-card__media"></div>
-      <div class="p-card__title"><a href="${escapeHTML(productPath(product.id))}">${escapeHTML(product.name)}</a></div>
+      <div class="p-card__title"><a href="${escapeHTML(productPath(product.id))}">${nameHtml(product.name)}</a></div>
       <div class="p-card__foot">
         <span class="mono">${escapeHTML(getSizeShort(product,state.pageText))}</span>
         ${price?`<span class="price">${price}</span>`:""}
@@ -1165,25 +1210,21 @@ function renderCategoryTiles(){
   grid.querySelectorAll(".cat-tile__thumb img").forEach(img=>fadeInOnLoad(img));
   initRevealOnScroll();
 }
+// 首頁大圖：網址、尺寸跟每小時產生的首頁寫好的是同一份（shop-render.js 的 heroPhotoAttrs），一樣就不動、不會重新下載。
+// 分類頁不放大圖、商品頁蓋著時先不下載，等換回首頁（setCategory）、關掉商品頁再放
 function renderHeroPhoto(){
-  const fig=document.getElementById("heroPhoto");
   const img=document.getElementById("heroPhotoImg");
-  if(!fig||!img)return;
-  // 後台「首頁版面設定」上傳的圖優先；沒有上傳的話才自動抓第一件有照片的商品
-  const customImage=state.layout?.heroImage;
-  if(customImage){
-    img.src=normalizePhotoUrl(customImage,900);
-    img.srcset=buildSrcset(customImage,HERO_IMG_WIDTHS);
-    img.sizes=HERO_IMG_SIZES;
-    img.alt="";
+  if(!img||isLightboxOpen()||document.body.classList.contains("cat-landing"))return;
+  const photo=heroPhotoAttrs(state.layout,listedProducts(),state.catalog);
+  if(!photo)return;
+  img.alt=photo.alt;
+  if(img.getAttribute("src")===photo.src&&(img.getAttribute("srcset")||"")===photo.srcset){
+    if(img.complete&&img.naturalWidth)img.classList.add("is-loaded"); // 平常由 index.html 的 onload 加，這裡補「已經在快取裡」的
     return;
   }
-  const withPhoto=listedProducts().sort(catalogOrderCompare(state.catalog)).find(p=>(p.photos||[]).length);
-  if(!withPhoto)return;
-  img.src=normalizePhotoUrl(withPhoto.photos[0],900);
-  img.srcset=buildSrcset(withPhoto.photos[0],HERO_IMG_WIDTHS);
-  img.sizes=HERO_IMG_SIZES;
-  img.alt=photoAlt(withPhoto,state.catalog);
+  img.sizes=photo.sizes;
+  img.srcset=photo.srcset;
+  img.src=photo.src;
 }
 const FAVORITES_KEY="xintong_favorites_v1";
 const FAVORITES_TTL_MS=4*60*60*1000; // 收藏清單超過 4 小時沒更新就視為過期
@@ -1197,19 +1238,32 @@ function placeholderMarkup(text){
 }
 function showBrokenImage(wrap,img){
   img.style.display="none";
-  if(!wrap.querySelector(".broken-note"))wrap.insertAdjacentHTML("afterbegin",`<div class="placeholder broken-note"><div>圖片暫時無法顯示</div></div>`);
+  if(!wrap.querySelector(".broken-note"))wrap.insertAdjacentHTML("afterbegin",`<div class="placeholder broken-note"><div>${textHtml(state.pageText,"photoBroken")}</div></div>`);
 }
-function loadFavoritesLocal(){
+// 這台裝置存的收藏；沒存過、過期、讀不到回傳 null
+function readFavorites(){
   try{
-    const s=localStorage.getItem(FAVORITES_KEY);
-    if(!s)return [];
-    const data=JSON.parse(s);
-    if(!data||!Array.isArray(data.items)||!data.savedAt)return []; // 舊格式或缺時間戳記一律視為過期
-    if(Date.now()-data.savedAt>FAVORITES_TTL_MS)return [];
+    const data=JSON.parse(localStorage.getItem(FAVORITES_KEY)||"null");
+    if(!data||!Array.isArray(data.items)||!data.savedAt)return null; // 舊格式或缺時間戳記一律視為過期
+    if(Date.now()-data.savedAt>FAVORITES_TTL_MS)return null;
     // 舊格式是純 id 字串陣列，升級成 {id,qty,note,addedAt} 物件，數量預設 1
     return data.items.map(item=>typeof item==="string"?{id:item,qty:1,note:"",addedAt:data.savedAt}:item);
-  }catch(e){return []}
+  }catch(e){return null}
 }
+function loadFavoritesLocal(){return readFavorites()||[]}
+// 同時開兩個分頁：改之前先拿最新的那一份，不然後按的會把另一頁剛收藏的蓋掉；讀不到就用畫面上這份
+function syncFavorites(){const latest=readFavorites();if(latest)state.favorites=latest}
+// 另一個分頁改了收藏、從 LINE 切回來（瀏覽器把整頁留著）：愛心、件數、清單跟著換成最新的
+function refreshFavorites(){
+  const was=JSON.stringify(state.favorites);
+  state.favorites=loadFavoritesLocal();
+  if(JSON.stringify(state.favorites)===was)return;
+  document.querySelectorAll("[data-fav-id]").forEach(btn=>btn.classList.toggle("active",isFavorite(btn.dataset.favId)));
+  if(document.activeElement?.classList.contains("favorite-item-note"))setFavoritesCount(favoriteProductsWithMeta().length); // 正在打備註：不重畫清單，打字才不會中斷
+  else renderFavorites();
+}
+addEventListener("storage",e=>{if(e.key===FAVORITES_KEY||e.key===null)refreshFavorites()});
+addEventListener("pageshow",e=>{if(e.persisted)refreshFavorites()});
 function saveFavoritesLocal(){
   try{localStorage.setItem(FAVORITES_KEY,JSON.stringify({items:state.favorites,savedAt:Date.now()}))}catch(e){}
 }
@@ -1238,7 +1292,7 @@ function popFavoriteButton(btn,adding){
   if(!adding||prefersReducedMotion())return;
   const pop="cubic-bezier(.34,1.96,.64,1)";
   // .favorite-btn 滑鼠移上去本來就放大 1.1：從 1.1 彈，結束時才不會跳一下
-  const base=btn.classList.contains("favorite-btn")&&btn.matches(":hover")?1.1:1;
+  const base=CAN_HOVER&&btn.classList.contains("favorite-btn")&&btn.matches(":hover")?1.1:1;
   btn.animate([{transform:`scale(${base})`,easing:pop},{transform:`scale(${base*.82})`,offset:.3,easing:pop},{transform:`scale(${base})`}],{duration:350});
   const dist=LIKE_DIST[Object.keys(LIKE_DIST).find(c=>btn.classList.contains(c))]||20;
   const wrap=document.createElement("span");
@@ -1266,7 +1320,7 @@ function bumpFavoritesFab(){
 // （動態參考 transitions.dev 的 Number pop-in）
 let favCountShown=false;
 function setFavoritesCount(n){
-  document.dispatchEvent(new CustomEvent("hs:favcount",{detail:n})); // 手機底部「已收藏 N 件」長條（siteFx）聽這個
+  document.dispatchEvent(new CustomEvent("hs:favcount",{detail:{n,text:textOf(state.pageText,"favBar",{vars:{n}})}})); // 手機底部那一條的「已收藏 N 件」（siteFx）聽這個
   const el=document.getElementById("favoritesCount");
   if(!el)return;
   const text=String(n),prev=Number(el.textContent)||0;
@@ -1308,6 +1362,7 @@ function flyHeartToFab(btn){
 }
 // sourceBtn：使用者實際點的那顆愛心，有傳才播按鈕回饋；加入收藏時再飛一顆小愛心到導覽列
 function toggleFavorite(id,sourceBtn){
+  syncFavorites();
   const adding=!isFavorite(id);
   if(adding){
     state.favorites.push({id,qty:1,note:"",addedAt:Date.now()});
@@ -1326,6 +1381,7 @@ function toggleFavorite(id,sourceBtn){
   renderFavorites();
 }
 function setFavoriteQty(id,qty){
+  syncFavorites();
   if(qty<=0){
     state.favorites=state.favorites.filter(f=>f.id!==id);
   }else{
@@ -1337,6 +1393,7 @@ function setFavoriteQty(id,qty){
   renderFavorites();
 }
 function setFavoriteNote(id,note){
+  syncFavorites();
   const fav=getFavorite(id);
   if(!fav)return;
   fav.note=note;
@@ -1375,6 +1432,7 @@ function favoriteProductsWithMeta(){
 }
 // 商品頁上收藏（或已收藏時換了規格、顏色）：把目前選的記到收藏清單
 function rememberLbChoice(){
+  syncFavorites();
   const fav=lbProduct&&getFavorite(lbProduct.id);
   if(!fav)return;
   fav.spec=productVariants(lbProduct)[lbVariant]?.name||"";
@@ -1394,7 +1452,7 @@ function renderFavorites(){
   const barCount=document.getElementById("lbBarFavCount");
   if(barCount)barCount.textContent=allProducts.length;
   updateLbFavoriteBtn(); // 在收藏清單裡移除了正在看的那件，商品頁的按鈕要跟著變回來
-  subtitle.textContent=allProducts.length?`${allProducts.length} 項．共 ${totalQty} 件．這台裝置保留 4 小時`:"";
+  subtitle.textContent=allProducts.length?textOf(state.pageText,"favSub",{vars:{n:allProducts.length,q:totalQty}}):"";
   if(!allProducts.length){
     footer.style.display="none";
     list.innerHTML=`<div class="favorites-empty">${textHtml(state.pageText,"favEmpty")}</div>`;
@@ -1402,30 +1460,32 @@ function renderFavorites(){
   }
   footer.style.display="block";
   const products=allProducts;
-  const total=products.reduce((sum,p)=>{const price=parsePriceNumber(activeSalePrice(p)||p.price);return price!=null?sum+price*p._qty:sum},0);
-  document.getElementById("favoritesTotal").innerHTML=total>0?`<span>合計</span><span>$ ${total.toLocaleString()}</span>`:"";
+  // 合計只算有標價的；有的沒標價就寫清楚幾件有標、幾件要老闆報價，不要讓人以為是全部的價錢
+  const priceOf=p=>parsePriceNumber(activeSalePrice(p)||p.price),t=(key,vars)=>escapeHTML(textOf(state.pageText,key,{vars}));
+  const total=products.reduce((sum,p)=>sum+(priceOf(p)??0)*p._qty,0),priced=products.reduce((sum,p)=>sum+(priceOf(p)!=null?p._qty:0),0);
+  document.getElementById("favoritesTotal").innerHTML=total>0?`<span>${t("favTotal")}${priced<totalQty?`<small>${t("favTotalPart",{a:priced,b:totalQty-priced})}</small>`:""}</span><span>$ ${total.toLocaleString()}</span>`:"";
   list.innerHTML="";
-  products.forEach(product=>{
+  products.forEach((product,i)=>{
     const item=document.createElement("div");
     item.className="favorite-item";
     const photo=normalizePhotoUrl((product.photos||[])[0]||"",200);
-    const price=parsePriceNumber(activeSalePrice(product)||product.price);
+    const price=priceOf(product);
     const subtotal=price!=null?`$ ${(price*product._qty).toLocaleString()}`:"";
     item.innerHTML=`
-      <img src="${escapeHTML(photo)}" alt="">
+      <img src="${escapeHTML(photo)}" alt="">${products.length>1?`<span class="fav-no" aria-hidden="true">${i+1}</span>`:""}
       <div>
         <div class="favorite-item-name">${escapeHTML(product.name)}</div>
         ${product._choice?`<div class="favorite-item-choice">${escapeHTML(product._choice)}</div>`:""}
-        <div class="favorite-item-meta">${escapeHTML(getSizeSummary(product))} ・ ${escapeHTML(product.sku||product.id)}</div>
+        <div class="favorite-item-meta">${escapeHTML(getSizeSummary(product))}</div>
         <div class="favorite-item-row">
           <div class="favorite-item-qty">
-            <button class="qty-btn" data-dir="-1">−</button>
+            <button class="qty-btn" data-dir="-1" aria-label="少一件">−</button>
             <span>${product._qty}</span>
-            <button class="qty-btn" data-dir="1">+</button>
+            <button class="qty-btn" data-dir="1" aria-label="多一件">+</button>
           </div>
           ${subtotal?`<div class="favorite-item-subtotal">${subtotal}</div>`:""}
         </div>
-        <input class="favorite-item-note" type="text" placeholder="＋ 備註（例如：想問能不能換顏色）" value="${escapeHTML(product._note)}">
+        <input class="favorite-item-note" type="text" placeholder="${t("favNoteHint")}" value="${escapeHTML(product._note)}">
       </div>
       <button class="favorite-item-remove" title="移除"><svg viewBox="0 0 24 24" width="14" height="14" data-icon><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
     `;
@@ -1438,6 +1498,7 @@ function renderFavorites(){
     item.querySelector(".favorite-item-note").addEventListener("input",e=>setFavoriteNote(product.id,e.target.value));
     list.appendChild(item);
   });
+  list.insertAdjacentHTML("beforeend",sizeLineupHtml(products.slice(0,12).map((product,i)=>({product,n:i+1})),state)); // 一起比大小
 }
 
 /* ── 每件商品的網址、手機的「上一頁」───────────────────────────
@@ -1445,7 +1506,7 @@ function renderFavorites(){
    每小時自動產生的靜態頁（_tools/build-pages.mjs）也讓 Google 能一件一件收錄、LINE／FB 分享時
    顯示這件商品的照片跟名稱。
    打開商品頁、收藏清單時各多記一筆瀏覽紀錄，手機按「上一頁」就是把它關掉、不會直接離開網站，
-   按「下一頁」會再打開。從商品網址直接進來的沒有上一筆可以退，關掉時就把網址換回首頁、不多記一筆。 */
+   按「下一頁」會再打開。從商品網址直接進來的沒有上一筆可以退，關掉時停在那件商品的分類頁、不多記一筆。 */
 const PAGE_LOAD_ID=Math.random().toString(36).slice(2); // 分辨哪幾筆瀏覽紀錄是這次打開網頁之後自己加的
 const HOME_TITLE=document.querySelector("title")?.dataset.homeTitle||document.title;
 const isLightboxOpen=()=>document.getElementById("lightbox").classList.contains("open");
@@ -1456,6 +1517,8 @@ function productIdFromPath(path){
   if(!m)return null;
   try{return decodeURIComponent(m[1])}catch(e){return null}
 }
+// 網址現在是不是某件商品（從 Google、別人傳的連結直接打開的）
+const atProductUrl=()=>!!productIdFromPath(location.pathname)||location.hash.startsWith("#product-");
 // 目前畫面要記進瀏覽紀錄的樣子：哪件商品開著、收藏清單開著沒
 // lbDepth：從打開商品頁到現在，連續點了幾件商品（同類商品）——關掉時一次退回打開前
 // sheet：手機的篩選面板開著沒，按上一頁要先關面板
@@ -1471,10 +1534,10 @@ window.addEventListener("popstate",event=>{
   if(!s.sheet&&sheet.isOpen())sheet.close({history:false});
   else if(s.sheet==="filter"&&!sheet.isOpen("filter"))sheet.open("filter",filterSheetHtml(),textOf(state.pageText,"filterBtn"));
   if(closingProduct){
-    // 按 × 退回打開商品頁前那一筆：商品頁已經關了；退到的那筆如果是從商品網址直接進來的，網址換回首頁
+    // 按 × 退回打開商品頁前那一筆：商品頁已經關了；退到的那筆如果是從商品網址直接進來的，停在那件商品的分類頁
     closingProduct=false;
     if(isLightboxOpen())closeLightbox({history:false});
-    if(s.product)replaceView(productIdFromPath(location.pathname)||location.hash.startsWith("#product-")?listUrl():location.href);
+    if(s.product){if(atProductUrl())landOnProductCategory(state.products.find(p=>p.id===s.product));else replaceView(location.href)}
     if(!!s.fav!==isFavoritesOpen())toggleFavoritesPanel(!!s.fav,{history:false});
     return;
   }
@@ -1487,13 +1550,12 @@ window.addEventListener("popstate",event=>{
   }else if(isLightboxOpen())closeLightbox({history:false});
   if(!!s.fav!==isFavoritesOpen())toggleFavoritesPanel(!!s.fav,{history:false});
 });
-let lbImages=[],lbCurrent=0,lbScale=1,lbProduct=null,lastFocusedElement=null;
+let lbPhotos=[],lbFull=false,lbCurrent=0,lbZoomed=null,lbProduct=null,lastFocusedElement=null; // lbPhotos：照片原本的網址；lbFull：大張的到了沒；lbZoomed：正在放大的那張
 let lbOption=-1; // 商品頁目前選的顏色（-1＝沒選）
 let lbVariant=0; // 商品頁目前選的規格（有規格的商品一打開先選第一個）
-let lbTouchStartX=0,lbTouchStartY=0;
 // ── 點商品卡片時照片從卡片飛進燈箱 ─────────────────────────────
 // 只有動畫期間會用一張照片複本（.lb-fly）代替燈箱照片；照片落定之後就是原本的
-// 燈箱，滑鼠移上去放大、滾輪、手機左右滑換照片都照舊。
+// 燈箱，滑鼠移上去放大、手機左右滑換照片都照舊。
 let lbFlip=null;        // 進行中的「飛進去」動畫
 let lbFlipSource=null;  // 這次燈箱是從哪張卡片的圖框開的，關閉時飛回那裡
 const LB_STAGE_SHADOW="0 24px 70px rgba(0,0,0,.18)",LB_NO_SHADOW="0 0 0 rgba(0,0,0,0)";
@@ -1589,6 +1651,16 @@ function flyBackToCard(wrap,from,src){
       if(!lightbox.classList.contains("open"))lightbox.classList.remove("lb-flip");
     });
 }
+// 商品頁蓋住整個畫面時，後面的網頁不能用 Tab 跳進去、螢幕報讀也不唸
+function setPageInert(on){document.querySelectorAll("nav,#navLinksMobile,main,footer,#listBar,.modal-overlay").forEach(el=>{el.inert=on})}
+// 從商品網址直接進來（Google、別人傳的連結），看完關掉：停在這件商品的分類頁最上面，不是首頁
+function landOnProductCategory(product){
+  const hit=productListCategory(product,state.catalog,listedProducts());
+  if(!hit){replaceView(listUrl());return}
+  document.body.classList.add("cat-landing");
+  setCategory(hit.main,hit.sub);
+  scrollTo({top:0,behavior:"instant"});
+}
 // options.history："auto"＝點商品打開（多記一筆瀏覽紀錄，商品頁已經開著就換掉那一筆）、
 // "replace"＝從商品網址進來（換掉目前這筆）、false＝上一頁／下一頁造成的（不動瀏覽紀錄）
 function openProductDetail(id,sourceWrap,{history:mode="auto"}={}){
@@ -1610,10 +1682,9 @@ function openProductDetail(id,sourceWrap,{history:mode="auto"}={}){
     const oi=productOptions(product).findIndex(o=>o.name===favChoice.color);if(oi>=0)lbOption=oi;
   }
   lbProduct=product;
-  // 跟商品列表卡片用同一個寬度（600），瀏覽器多半已經有快取，一開燈箱就能立刻
-  // 顯示正確的照片，不用等網路重新抓一張沒快取過的大圖（原本預設 1600 寬）。
-  const cover=(product.photos||[]).filter(Boolean).map(url=>normalizePhotoUrl(url,600));
-  lbImages=cover.length?cover:[sampleSvg(product.name||"商品圖片","#8a7b68","#5b5448")];
+  const cover=(product.photos||[]).filter(Boolean);
+  lbFull=false;
+  lbPhotos=cover.length?cover:[sampleSvg(product.name||"商品圖片","#8a7b68","#5b5448")];
   lbCurrent=0;
   if(!wasOpen)lastFocusedElement=document.activeElement;
   const lightbox=document.getElementById("lightbox");
@@ -1629,8 +1700,10 @@ function openProductDetail(id,sourceWrap,{history:mode="auto"}={}){
   document.body.classList.add("lightbox-open");
   // 換了商品才需要先蓋住畫面：不然新照片還沒下載完之前，畫面會繼續顯示
   // 上一個商品的照片，容易讓人誤以為切換失敗或卡住。
-  lbRender(isProductSwitch&&!prerendered);
-  document.querySelector(".lb-close").focus();
+  renderLbPhotos(isProductSwitch&&!prerendered);
+  renderLbInfo();
+  setPageInert(true);
+  lightbox.focus({preventScroll:true}); // 焦點放在商品頁本身：按 Tab 從第一顆按鈕開始，按鈕上不會先有一圈藍框
   if(flipPrep)startLbFlipOpen(flipPrep);
   // 分頁標題先換（瀏覽紀錄、流量統計記的是換網址那一刻的標題），再換網址
   document.title=`${product.name||"商品"}｜${SITE_NAME}`;
@@ -1642,9 +1715,8 @@ function openProductDetail(id,sourceWrap,{history:mode="auto"}={}){
   if(totalCount>0){
     Storage.getGallery(id).then(full=>{
       if(!full.length||lbProduct?.id!==product.id)return;
-      const photos=full.map(url=>normalizePhotoUrl(url));
-      lbImages=photos;
-      lbRender();
+      lbPhotos=full;lbFull=true;
+      renderLbPhotos();
     });
   }
 }
@@ -1662,7 +1734,7 @@ function closeLightbox({history:useHistory=true}={}){
   const backSrc=lbFlip?lbFlip.box.querySelector("img").src:(lbImgEl.naturalWidth?lbImgEl.currentSrc||lbImgEl.src:"");
   finishLbFlipOpen();
   let from=null;
-  if(wrap&&!midFlight&&backSrc&&lbCurrent===0&&lbScale===1&&document.contains(wrap)&&lightbox.classList.contains("open")&&canFlipLightbox()){
+  if(wrap&&!midFlight&&backSrc&&lbCurrent===0&&!lbZoomed&&document.contains(wrap)&&lightbox.classList.contains("open")&&canFlipLightbox()){
     const r=wrap.getBoundingClientRect();
     if(r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth){
       from=document.getElementById("lbStage").getBoundingClientRect();
@@ -1673,15 +1745,18 @@ function closeLightbox({history:useHistory=true}={}){
   lightbox.setAttribute("aria-hidden","true");
   document.body.classList.remove("lightbox-open");
   resetZoom();
-  if(lastFocusedElement instanceof HTMLElement)lastFocusedElement.focus();
+  setPageInert(false);
+  if(lastFocusedElement instanceof HTMLElement)lastFocusedElement.focus({preventScroll:true});
   lastFocusedElement=null;
   document.title=listTitle();
   if(useHistory){
     if(canStepBack()&&history.state.product){closingProduct=true;history.go(-(history.state.lbDepth||1))}
-    else replaceView(productIdFromPath(location.pathname)||location.hash.startsWith("#product-")?listUrl():location.href);
+    else if(atProductUrl())landOnProductCategory(lbProduct);
+    else replaceView(location.href);
   }
   syncDock();
-  renderRecent();
+  renderRecent({keepView:true});
+  renderHeroPhoto(); // 從商品網址直接進來的，首頁大圖到這時候才需要下載
   // 捲軸回來之後才量卡片的落點
   if(from)flyBackToCard(wrap,from,backSrc);
 }
@@ -1743,6 +1818,7 @@ function bounceHeart(btn){
 // 選的規格、顏色會記在收藏清單裡，用 LINE 詢問時一起帶上
 // 再按一次同一個款式就取消選取
 document.getElementById("lbInfo").addEventListener("click",e=>{
+  if(e.target.closest("[data-share]")){shareProduct();return}
   // 同類商品：在商品頁裡換成那件商品，多記一筆瀏覽紀錄（上一頁回到原本這件）；按住 Ctrl／⌘ 照樣開新分頁
   const sim=e.target.closest("a[data-similar]");
   if(sim){
@@ -1759,8 +1835,9 @@ document.getElementById("lbInfo").addEventListener("click",e=>{
     if(!productVariants(lbProduct)[i])return;
     lbVariant=i;
     rememberLbChoice();
-    lbRender();
-    document.querySelector(`#lbInfo .lb-var[data-var="${i}"]`)?.focus();
+    renderLbInfo();
+    renderLbCompare();
+    document.querySelector(`#lbInfo .lb-var[data-var="${i}"]`)?.focus({preventScroll:true});
     return;
   }
   const btn=e.target.closest(".lb-opt");
@@ -1768,54 +1845,91 @@ document.getElementById("lbInfo").addEventListener("click",e=>{
   const i=Number(btn.dataset.opt),opt=productOptions(lbProduct)[i];
   if(!opt)return;
   lbOption=lbOption===i?-1:i;
-  if(lbOption>=0&&Number.isInteger(opt.photo)&&opt.photo>=0&&opt.photo<lbImages.length)lbCurrent=opt.photo;
   rememberLbChoice();
-  lbRender();
-  document.querySelector(`#lbInfo .lb-opt[data-opt="${i}"]`)?.focus();
+  renderLbInfo();
+  if(lbOption>=0&&Number.isInteger(opt.photo)&&opt.photo>=0&&opt.photo<lbPhotos.length)lbGo(opt.photo);
+  document.querySelector(`#lbInfo .lb-opt[data-opt="${i}"]`)?.focus({preventScroll:true});
 });
-let lbImgToken=0;
-function lbRender(resetImage){
-  const img=document.getElementById("lbImg");
-  const thumbs=document.getElementById("lbThumbs");
-  const counter=document.getElementById("lbCounter");
-  const info=document.getElementById("lbInfo");
-  const nextSrc=lbImages[lbCurrent]||"";
-  const token=++lbImgToken;
-  // 只有「換到別的商品」才需要先蓋住舊照片；同一個商品內切換照片、或稍後
-  // 換成原始畫質照片，本來就是同一張圖片的內容，維持顯示舊版本不會有誤導。
-  if(resetImage)img.classList.add("lb-img-loading");
-  if(nextSrc){
-    const preload=new Image();
-    preload.onload=preload.onerror=()=>{
-      if(token!==lbImgToken)return; // 使用者已經切到別張照片／別的商品了，這次載入結果不算數
-      img.src=nextSrc;
-      img.classList.remove("lb-img-loading");
-    };
-    preload.src=nextSrc;
-  }else{
-    img.src="";
+/* ── 商品頁的照片：一格一張橫著排，手機手指直接滑，電腦按兩邊箭頭或鍵盤 ← →，到頭就停、不繞圈。
+   最後一格是「尺寸對照」（跟房門、大人畫在一起，shop-render.js 的 sizeCompareHtml；尺寸沒填齊的商品沒有這一格）。
+   第一張先用列表那個大小（多半有快取，馬上看得到）再換成大張的；其他張滑到附近才下載 */
+const lbTrack=document.getElementById("lbTrack"),lbDots=document.getElementById("lbDots"),lbThumbs=document.getElementById("lbThumbs");
+let lbImgToken=0,lbDotsKey="",lbScrollLock=0,lbScrollTimer=0,lbTrackW=0;
+const lbSlides=()=>[...lbTrack.children];
+const lbOnCompare=()=>!!lbSlides()[lbCurrent]?.classList.contains("lb-cmp");
+const lbSrc=i=>normalizePhotoUrl(lbPhotos[i]||"",lbFull?1600:600);
+// reset：換到別的商品。不是的話（大張的到了、資料更新）只換網址，不重建格子，客人正在滑也不會被打斷
+function renderLbPhotos(reset=false){
+  const img=document.getElementById("lbImg"),src=lbSrc(0),token=++lbImgToken,onCompare=lbOnCompare();
+  // 只有「換到別的商品」才需要先蓋住舊照片；同一件稍後換成大張的，內容一樣，維持顯示舊的就好
+  if(reset)img.classList.add("lb-img-loading");
+  const preload=new Image();
+  preload.onload=preload.onerror=()=>{
+    if(token!==lbImgToken)return; // 已經換到別的商品了，這次載入結果不算數
+    img.src=src;
     img.classList.remove("lb-img-loading");
+  };
+  preload.src=src;
+  img.alt=photoAlt(lbProduct,state.catalog,1);
+  const more=lbSlides().slice(1).filter(slide=>!slide.classList.contains("lb-cmp"));
+  more.splice(reset?0:Math.max(0,lbPhotos.length-1)).forEach(slide=>slide.remove());
+  for(let i=1;i<lbPhotos.length;i++){
+    let slide=more[i-1];
+    if(!slide){
+      slide=document.createElement("div");slide.className="lb-stage";
+      slide.append(document.createElement("img"));
+      lbTrack.insertBefore(slide,lbTrack.querySelector(".lb-cmp"));
+    }
+    const photo=slide.firstElementChild;
+    photo.alt=photoAlt(lbProduct,state.catalog,i+1);
+    photo.dataset.src=lbSrc(i); // 滑到附近才真的下載（syncLbDots）
   }
-  img.alt=lbProduct?photoAlt(lbProduct,state.catalog,lbCurrent+1):"商品照片";
-  resetZoom();
-  document.getElementById("lbPrev").style.display=lbImages.length>1?"grid":"none";
-  document.getElementById("lbNext").style.display=lbImages.length>1?"grid":"none";
-  counter.textContent=lbImages.length>1?`${lbCurrent+1} / ${lbImages.length}`:"";
-  thumbs.innerHTML="";
-  if(lbImages.length>1){
-    lbImages.forEach((src,index)=>{
-      const thumb=document.createElement("img");
-      thumb.className="lb-thumb"+(index===lbCurrent?" active":"");
-      thumb.src=src;
-      thumb.alt=`第 ${index+1} 張照片`;
-      thumb.onclick=()=>{lbCurrent=index;lbRender()};
-      thumbs.appendChild(thumb);
-    });
+  renderLbCompare();
+  lbGo(onCompare&&!reset?lbSlides().length-1:lbCurrent,false);
+}
+// 「尺寸對照」那一格（換規格時跟著換）、照片下面的小圓點和小圖
+function renderLbCompare(){
+  const html=sizeCompareHtml(productWithVariant(lbProduct,lbVariant),state);
+  let slide=lbTrack.querySelector(".lb-cmp");
+  if(!html)slide?.remove();
+  else{
+    if(!slide){slide=document.createElement("div");slide.className="lb-stage lb-cmp";lbTrack.append(slide)}
+    if(slide.innerHTML!==html)slide.innerHTML=html;
   }
-  if(lbProduct){
-    info.innerHTML=productInfoHtml(lbProduct,state,{option:lbOption,variant:lbVariant,similar:similarProducts(lbProduct,listedProducts(),state.catalog)});
-    updateLbFavoriteBtn();
+  const n=lbPhotos.length,key=[lbProduct.id,!!html,...lbPhotos].join("|"),label=i=>`第 ${i+1} 張照片`;
+  if(key!==lbDotsKey){
+    lbDotsKey=key;
+    lbDots.innerHTML=html||n>1?lbPhotos.map((_,i)=>`<button type="button" data-slide="${i}" aria-label="${label(i)}"></button>`).join("")+(html?`<button type="button" class="is-cmp" data-slide="${n}">${textHtml(state.pageText,"sizeCompare")}</button>`:""):"";
+    lbThumbs.innerHTML=n>1?lbPhotos.map((url,i)=>`<img class="lb-thumb" data-slide="${i}" src="${escapeHTML(normalizePhotoUrl(url,200))}" alt="${label(i)}">`).join(""):"";
   }
+  if(lbCurrent>lbTrack.children.length-1)lbGo(lbCurrent,false); // 這個規格沒有尺寸對照：退回最後一張照片
+  else syncLbDots();
+}
+function syncLbDots(){
+  const slides=lbSlides(),last=slides.length-1;
+  slides.forEach((slide,i)=>{ // 現在這張和前後各一張才下載
+    const photo=Math.abs(i-lbCurrent)<=1&&slide.querySelector("img[data-src]");
+    if(photo){photo.src=photo.dataset.src;photo.removeAttribute("data-src")}
+  });
+  lbDots.querySelectorAll("button").forEach((d,i)=>d.setAttribute("aria-current",String(i===lbCurrent)));
+  lbThumbs.querySelectorAll(".lb-thumb").forEach((t,i)=>t.classList.toggle("active",i===lbCurrent));
+  [["lbPrev",0],["lbNext",last]].forEach(([id,end])=>{const b=document.getElementById(id);b.style.display=last>0?"grid":"none";b.disabled=lbCurrent===end});
+}
+function renderLbInfo(){
+  document.getElementById("lbInfo").innerHTML=productInfoHtml(lbProduct,state,{option:lbOption,variant:lbVariant,similar:similarProducts(lbProduct,listedProducts(),state.catalog)});
+  updateLbFavoriteBtn();
+  renderOpenStatus();
+}
+// 分享這件：手機跳出系統的分享選單，電腦直接複製連結
+async function shareProduct(){
+  if(!lbProduct)return;
+  const url=SITE_ORIGIN+productPath(lbProduct.id),done=method=>track("share",{method,content_type:"product",item_id:lbProduct.id});
+  if(navigator.share&&window.matchMedia("(pointer:coarse)").matches){
+    try{await navigator.share({title:lbProduct.name,url});done("system");return}catch(e){if(e.name==="AbortError")return}
+  }
+  try{await navigator.clipboard.writeText(url)}catch(e){toast(textOf(state.pageText,"favCopyManual"));return}
+  toast(textOf(state.pageText,"shareCopied"));
+  done("copy_link");
 }
 /* ── 流量統計的事件（Google Analytics 4，設定在 <head> 的 GA_ID；沒設定、或不是正式網站時 track() 什麼都不做）──
    view_item 看了哪件商品、add_to_wishlist 收藏、generate_lead 按了詢問（LINE／電話）、
@@ -1863,13 +1977,13 @@ function buildFavoritesMessage(products,wishlistUrl){
     if(p._note)line+=`\n　　備註：${p._note}`;
     return line;
   });
-  return `想詢問這幾件，麻煩幫我報價和運送時間：\n\n${lines.join("\n")}\n\n${wishlistUrl}`;
+  return `${textOf(state.pageText,"favMsgHead")}\n\n${lines.join("\n")}\n\n${wishlistUrl}`;
 }
 function inquireAllFavorites(){
   const lineId=(state.contact?.line||"").trim();
-  if(!lineId){toast("店家尚未設定 LINE");return}
+  if(!lineId){toast(textOf(state.pageText,"favNoLine"));return}
   const products=favoriteProductsWithMeta();
-  if(!products.length){toast("收藏清單是空的");return}
+  if(!products.length){toast(textOf(state.pageText,"favNone"));return}
   const link=wishlistLink(products);
   const msg=buildFavoritesMessage(products,link.url);
   // 按下去的當下就開 LINE（不能先等資料庫，原因見 wishlistLink 上面）
@@ -1895,24 +2009,24 @@ function resetFavoritesPreview(){
 }
 async function copyFavoritesLink(){
   const products=favoriteProductsWithMeta();
-  if(!products.length){toast("收藏清單是空的");return}
+  if(!products.length){toast(textOf(state.pageText,"favNone"));return}
   const link=wishlistLink(products);
   try{
     // 按下去的當下就複製（不能先等資料庫，原因見 wishlistLink 上面）
     await navigator.clipboard.writeText(link.url);
   }catch(e){
-    toast("複製失敗，請手動複製連結");
+    toast(textOf(state.pageText,"favCopyManual"));
     return;
   }
   track("share",{method:"copy_link",content_type:"wishlist",item_id:link.url.split("#")[1]||""});
-  if(await link.saved)toast("清單連結已複製");
+  if(await link.saved)toast(textOf(state.pageText,"favCopied"));
   else toast(textOf(state.pageText,"favCopyFailed"),5000);
 }
 // 打開客人傳來的清單連結：items 是 [{id,qty,note,spec,color}]（見 Storage.getWishlist），照客人選的規格顯示尺寸
 function renderSharedWishlist(items){
   const container=document.getElementById("wishlistItems");
   if(!items){
-    container.innerHTML='<div class="favorites-empty">這個連結已經失效了（超過 30 天，或連結有誤）。</div>';
+    container.innerHTML=`<div class="favorites-empty">${textHtml(state.pageText,"sharedExpired")}</div>`;
     openModal("wishlistModal");
     return;
   }
@@ -1925,7 +2039,7 @@ function renderSharedWishlist(items){
       _choice:[vi>=0?it.spec:"",color].filter(Boolean).join("／")};
   }).filter(Boolean);
   if(!products.length){
-    container.innerHTML='<div class="favorites-empty">找不到這些商品，可能已下架。</div>';
+    container.innerHTML=`<div class="favorites-empty">${textHtml(state.pageText,"sharedMissing")}</div>`;
   }else{
     // 數量、備註的寫法跟 LINE 詢問訊息一樣（buildFavoritesMessage）
     container.innerHTML=products.map(p=>{
@@ -1948,62 +2062,70 @@ function renderSharedWishlist(items){
   }
   openModal("wishlistModal");
 }
-function lbNav(dir){
-  if(!lbImages.length)return;
-  lbCurrent=(lbCurrent+dir+lbImages.length)%lbImages.length;
-  lbRender();
+// 換到第幾格（從 0 開始）；smooth=false 直接跳過去（打開商品、重畫、手機轉向時）
+function lbGo(i,smooth=true){
+  const glide=smooth&&!prefersReducedMotion();
+  lbCurrent=Math.max(0,Math.min(lbTrack.children.length-1,i));
+  resetZoom();
+  lbTrackW=lbTrack.clientWidth;
+  const left=lbCurrent*lbTrackW;
+  if(Math.abs(lbTrack.scrollLeft-left)>1){
+    lbScrollLock=performance.now()+(glide?600:60);
+    lbTrack.scrollTo({left,behavior:glide?"smooth":"instant"});
+  }
+  syncLbDots();
 }
-function applyZoom(){
-  document.getElementById("lbImg").style.transform=`scale(${lbScale})`;
-  document.getElementById("lbStage").classList.toggle("zoomed",lbScale>1);
-}
+function lbNav(dir){lbGo(lbCurrent+dir)}
+// 手指滑過去的：照停的位置換小圓點。按箭頭、點小圖是程式在捲，捲完才對一次，途中不要換來換去
+lbTrack.addEventListener("scroll",()=>{
+  clearTimeout(lbScrollTimer);
+  const settle=()=>{
+    const i=Math.min(lbTrack.children.length-1,Math.round(lbTrack.scrollLeft/Math.max(1,lbTrack.clientWidth)));
+    if(i!==lbCurrent){lbCurrent=i;resetZoom();syncLbDots()}
+  };
+  const wait=lbScrollLock-performance.now();
+  if(wait>0)lbScrollTimer=setTimeout(settle,wait+30);else settle();
+},{passive:true});
+for(const box of [lbDots,lbThumbs])box.addEventListener("click",e=>{const d=e.target.closest("[data-slide]");if(d)lbGo(Number(d.dataset.slide))});
+addEventListener("resize",()=>{if(isLightboxOpen()&&lbTrack.clientWidth!==lbTrackW)lbGo(lbCurrent,false)}); // 每一格的寬度變了，重新對齊
+/* 滑鼠移到照片上放大。只給真正有滑鼠的電腦：觸控裝置點一下瀏覽器有時會補送滑鼠事件，手機會誤觸放大。
+   滾輪照常捲頁面 */
 function resetZoom(){
-  lbScale=1;
-  document.getElementById("lbImg").style.transformOrigin="center center";
-  applyZoom();
+  if(!lbZoomed)return;
+  lbZoomed.style.transform="";lbZoomed.style.transformOrigin="";
+  lbZoomed=null;
 }
-const lbStage=document.getElementById("lbStage");
-// 只有真正有滑鼠的桌面裝置才啟用「滑過去放大」；觸控裝置點擊時瀏覽器有時會
-// 補送 mouseenter/mousemove 事件，用 hover+pointer:fine 判斷可以避免手機誤觸放大。
-const lbHoverZoomEnabled=window.matchMedia("(hover:hover) and (pointer:fine)").matches;
-lbStage.addEventListener("mouseenter",()=>{
-  if(!lbHoverZoomEnabled)return;
-  lbScale=2.35;
-  applyZoom();
-});
-lbStage.addEventListener("mousemove",event=>{
-  if(lbScale===1)return;
-  const rect=lbStage.getBoundingClientRect();
-  const x=((event.clientX-rect.left)/rect.width*100).toFixed(2);
-  const y=((event.clientY-rect.top)/rect.height*100).toFixed(2);
-  document.getElementById("lbImg").style.transformOrigin=`${x}% ${y}%`;
-});
-lbStage.addEventListener("mouseleave",resetZoom);
-lbStage.addEventListener("wheel",event=>{
-  event.preventDefault();
-  lbScale=Math.max(1.5,Math.min(3.6,lbScale+(event.deltaY<0?.18:-.18)));
-  applyZoom();
-},{passive:false});
-lbStage.addEventListener("touchstart",event=>{
-  const touch=event.changedTouches[0];
-  lbTouchStartX=touch.clientX;
-  lbTouchStartY=touch.clientY;
-},{passive:true});
-lbStage.addEventListener("touchend",event=>{
-  const touch=event.changedTouches[0];
-  const deltaX=touch.clientX-lbTouchStartX;
-  const deltaY=touch.clientY-lbTouchStartY;
-  if(Math.abs(deltaX)>40&&Math.abs(deltaX)>Math.abs(deltaY))lbNav(deltaX<0?1:-1);
-},{passive:true});
-document.getElementById("lightbox").addEventListener("click",event=>{
-  // 整頁式之後沒有「點旁邊的暗色背景關閉」：頁面兩側的空白只是版面留白，點到不該跳走
-
-});
-document.addEventListener("keydown",event=>{
-  if(!document.getElementById("lightbox").classList.contains("open"))return;
-  if(event.key==="Escape")closeLightbox();
-  if(event.key==="ArrowRight")lbNav(1);
-  if(event.key==="ArrowLeft")lbNav(-1);
+if(window.matchMedia("(hover:hover) and (pointer:fine)").matches){
+  lbTrack.addEventListener("mousemove",e=>{
+    const stage=e.target.closest(".lb-stage:not(.lb-cmp)"),img=stage?.querySelector("img")||null;
+    if(img!==lbZoomed)resetZoom();
+    if(!img||performance.now()<lbScrollLock)return;
+    const r=stage.getBoundingClientRect();
+    img.style.transformOrigin=`${((e.clientX-r.left)/r.width*100).toFixed(2)}% ${((e.clientY-r.top)/r.height*100).toFixed(2)}%`;
+    img.style.transform="scale(2.35)";
+    lbZoomed=img;
+  });
+  lbTrack.addEventListener("mouseleave",resetZoom);
+}
+/* ── 鍵盤（整個網站只有這一個）：Esc 一次只關最上面那一層；商品頁按 ← → 換照片，正在打字時不算 ── */
+document.addEventListener("keydown",e=>{
+  if(e.isComposing||e.keyCode===229)return;
+  if(e.key==="Escape"){
+    const modal=document.querySelector(".modal-overlay.open");
+    if(isFavoritesOpen())toggleFavoritesPanel(false);
+    else if(isLightboxOpen())closeLightbox();
+    else if(sheet.isOpen())sheet.close();
+    else if(modal)modal.classList.remove("open");
+    else if(suggest.isOpen())suggest.close();
+    else if(document.getElementById("navLinksMobile").classList.contains("open"))toggleMobileNav(false);
+    else return;
+    e.preventDefault();
+    return;
+  }
+  const dir=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0;
+  if(!dir||e.altKey||e.ctrlKey||e.metaKey||!isLightboxOpen()||isFavoritesOpen()||e.target.closest?.("input,textarea,select"))return;
+  e.preventDefault();
+  lbNav(dir);
 });
 
 function renderBuyInfo(){
@@ -2052,6 +2174,11 @@ function renderContact(){
   // 兩次資料通常相同）。
   const contactItemsEl=document.getElementById("contactItems");
   if(contactItemsEl.innerHTML!==contactHtml)contactItemsEl.innerHTML=contactHtml;
+  // 分類頁標題上面那一行店址，點了開地圖（沒填地圖連結就到聯繫我們）
+  const addr=document.getElementById("catStoreAddr"),text=storeAddress(c);
+  if(addr.textContent!==text)addr.textContent=text;
+  addr.href=c?.mapUrl||"#contact";
+  addr.target=c?.mapUrl?"_blank":"";
   renderOpenStatus();
 }
 /* ── 營業中／幾點開門（2026-12 B1）：首頁大圖按鈕旁、聯繫我們標題下（[data-open-status]）。
@@ -2090,7 +2217,6 @@ Object.assign(window,{
   closeModal,
   toggleLbFavorite,
   inquireAllFavorites,
-  handleSearchInput,
   clearSearch,
   toggleMobileNav,
   copyFavoritesLink,
@@ -2119,6 +2245,12 @@ function paintSnapshot(meta,products){
   renderHeroPhoto();
   renderFavorites();
 }
+// 兩份資料一不一樣（欄位、商品的先後不算）：畫面上的跟最新的一樣，就不用整頁重畫一次
+const META_KEYS=["catalog","contact","pageText","layout","tagDefs","buyInfo"];
+function dataKey(meta,products){
+  const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
+  return JSON.stringify([META_KEYS.map(k=>stable(meta?.[k]??null)),[...products].sort((a,b)=>a.id<b.id?-1:1).map(stable)]);
+}
 // 從商品網址（/p/商品編號，或舊格式的 #product-商品編號）進來：有資料就打開那件商品
 const routeProductId=productIdFromPath(location.pathname)||(location.hash.match(/^#product-(.+)$/)||[])[1]||null;
 let routeHandled=!routeProductId;
@@ -2138,7 +2270,7 @@ function openRoutedProduct(final){
   // 商品已下架或網址打錯：跟收藏清單分享連結一樣提示一下，不然看起來像連結壞了
   closeLightbox({history:false});
   replaceView("/");
-  toast("這件商品已下架或不存在了");
+  toast(textOf(state.pageText,"productGone"));
 }
 (async()=>{
   // 分享出去的心願清單短碼（例如 LINE 詢問訊息裡帶的網址）提早發出讀取請求，
@@ -2150,12 +2282,12 @@ function openRoutedProduct(final){
   // 最先發出去，下面先畫快取／site.json 的時候它們在背景跑。
   const metaPromise=Storage.getMeta();
   const productsPromise=loadFreshProducts();
-  let painted=false;
+  let painted=""; // 已經畫在畫面上的是哪一份資料（dataKey），還沒畫就是空的
   try{
     const cached=JSON.parse(localStorage.getItem(SWR_CACHE_KEY)||"null");
     if(cached&&cached.savedAt&&Date.now()-cached.savedAt<SWR_CACHE_MAX_AGE_MS&&cached.meta&&cached.products&&cached.products.length){
       paintSnapshot(cached.meta,cached.products);
-      painted=true;
+      painted=dataKey(cached.meta,cached.products);
     }
   }catch(e){}
   if(!painted&&window.__siteData){
@@ -2164,14 +2296,14 @@ function openRoutedProduct(final){
     try{
       if(snap&&snap.meta&&Array.isArray(snap.products)&&snap.products.length){
         paintSnapshot(snap.meta,snap.products);
-        painted=true;
+        painted=dataKey(snap.meta,snap.products);
       }
     }catch(e){console.warn("site.json 格式不對，略過",e)}
   }
   if(painted){openRoutedProduct(false);landOnce()}
 
   const meta=await metaPromise;
-  if(meta)Object.assign(state,meta);
+  if(meta)Object.assign(state,meta,{products:state.products,favorites:state.favorites}); // 網站設定裡可能還留著舊版存的這兩項，不要蓋掉畫面上正在用的
   // 網站設定讀不到時不要動：頁面上的字已經是每小時更新時寫好的老闆文字，換成預設反而不對
   if(meta)applyPageText();
   applyLayoutVisibility();
@@ -2179,8 +2311,9 @@ function openRoutedProduct(final){
   renderHeroPhoto();
 
   const products=await productsPromise;
+  const same=!!painted&&!!meta&&!!products?.length&&dataKey(meta,products)===painted;
   if(products&&products.length){
-    state.products=products.map(p=>({...p,photos:p.photos||[p.img,p.img2].filter(Boolean)}));
+    if(!same)state.products=products.map(p=>({...p,photos:p.photos||[p.img,p.img2].filter(Boolean)}));
     // Firebase 資料確實拿到了（meta 跟 products 都有），才更新 stale-while-revalidate 快取，
     // 避免把不完整的資料存起來，下次回訪反而看到殘缺畫面。
     if(meta){
@@ -2191,27 +2324,27 @@ function openRoutedProduct(final){
     productsLoadFailed=true;
   }
 
-  state.products=state.products.map(normalizeProduct);
-  state.products.forEach((p,i)=>{if(typeof p.sortOrder!=="number")p.sortOrder=i});
-  // 喜愛清單一律以「這台瀏覽器」的本機資料為準，不使用從雲端讀回來的舊資料
-  state.favorites=loadFavoritesLocal();
-
-  renderCategories();
-  renderProducts(false);
-  renderPicks();
-  renderCategoryTiles();
-  renderHeroPhoto(); // 沒設定自訂大圖的話，要等商品資料到齊才找得到可用照片，這裡再跑一次
-  renderFavorites();
+  if(!same){
+    state.products=state.products.map(normalizeProduct);
+    state.products.forEach((p,i)=>{if(typeof p.sortOrder!=="number")p.sortOrder=i});
+    state.favorites=loadFavoritesLocal();
+    renderCategories();
+    renderProducts(false);
+    renderPicks();
+    renderCategoryTiles();
+    renderHeroPhoto(); // 沒設定自訂大圖的話，要等商品資料到齊才找得到可用照片，這裡再跑一次
+    renderFavorites();
+  }
   landOnce(); // 沒有快取、site.json 先畫的話，在這裡才第一次畫好
   // 商品頁已經用快取／site.json 的資料打開了：換成最新的資料再畫一次（照片、選的款式不動）；
   // 最新資料裡已經沒有這件商品（剛下架）就關掉
   if(isLightboxOpen()&&lbProduct){
     const fresh=state.products.find(p=>p.id===lbProduct.id);
-    if(fresh){if(fresh!==lbProduct){lbProduct=fresh;lbRender()}}
+    if(fresh){if(fresh!==lbProduct){lbProduct=fresh;renderLbInfo();renderLbCompare()}}
     else if(products&&products.length){
       closeLightbox({history:false});
       replaceView("/");
-      toast("這件商品已下架或不存在了");
+      toast(textOf(state.pageText,"productGone"));
     }
   }
   // 分享出去的商品連結／收藏清單連結（例如 LINE 詢問訊息裡帶的網址）直接開啟對應畫面
@@ -2228,7 +2361,7 @@ function openRoutedProduct(final){
 })();
 
 /* ── siteFx：視覺 2.1 的互動（樣式在 site.css 最後「視覺 2.1」那段）───────────
-   跟上面的主程式透過事件溝通（不讀主程式的變數）：hs:favcount（detail＝收藏件數）、hs:favpanel（detail＝收藏清單是否打開）、
+   跟上面的主程式透過事件溝通（不讀主程式的變數）：hs:favcount（detail＝{n 收藏幾件, text 底部那一條上的字}）、hs:listbar（底部那一條的篩選鈕出現／收起）、hs:favpanel（detail＝收藏清單是否打開）、
    hs:landed（開頁回到原本位置做完了，見主程式 landOnce）；siteFx 送 hs:gridall（先把商品列表畫完）。
    「3.」整頁翻頁會看首頁幾個區塊的位置和顯示狀態（#hero、#homeB2、#categories、#buyInfo、#contact 和選單的字），
    改這些 id 或選單時要一起看。 */
@@ -2237,29 +2370,36 @@ function openRoutedProduct(final){
   const el=(tag,cls,html)=>{const n=document.createElement(tag);n.className=cls;if(html)n.innerHTML=html;return n};
   // 1. 捲動進度條、回到頂端、手機底部的「已收藏 N 件」長條（有收藏才出現，點了打開收藏清單去一次詢問）
   const bar=document.body.appendChild(el("div","fx-progress"));
-  const top=document.body.appendChild(el("button","fx-top",'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>'));
+  const listBar=document.getElementById("listBar"); // 手機底部那一條：篩選（主程式放的）｜已收藏 N 件｜回到頂端
+  const line=listBar.appendChild(el("button","fx-line",'<span class="fx-line-t"></span>')),lineText=line.firstElementChild;
+  line.type="button";
+  const top=listBar.appendChild(el("button","fx-top",'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>'));
   top.type="button";top.setAttribute("aria-label","回到頂端");
   top.addEventListener("click",()=>scrollTo({top:0,behavior:reduce?"auto":"smooth"}));
-  const line=document.body.appendChild(el("button","fx-line"));
-  line.type="button";
   line.addEventListener("click",()=>document.querySelector(".favorites-fab")?.click());
-  let favCount=0,favPanelOpen=false;
+  let favCount=0,favText="",favPanelOpen=false;
   const hero=document.getElementById("hero"),contact=document.getElementById("contact"),list=document.getElementById("categories");
   const onScroll=()=>{
-    const max=document.documentElement.scrollHeight-innerHeight;
+    const max=document.documentElement.scrollHeight-innerHeight,box=list?.getBoundingClientRect();
     bar.style.setProperty("--p",max>0?Math.min(1,scrollY/max):0);
-    // 商品列表還在畫面下半以下（大圖、本月選品＋分類磚那兩個整頁）：這兩顆浮動鈕先不出現，
-    // 不然矮手機上會蓋住分類磚（第二塊的綠色收藏方塊一樣可以打開收藏清單）
-    const early=list?list.getBoundingClientRect().top>innerHeight*.5:false;
+    // 商品列表還在畫面下半以下（大圖、本月選品＋分類磚那兩個整頁）：底部的按鈕先不出現，不然矮手機上會蓋住分類磚
+    const early=box?box.top>innerHeight*.5:false;
     top.classList.toggle("show",scrollY>innerHeight*.8&&!early);
-    const count=favCount;
-    line.textContent=`已收藏 ${count} 件・一次問老闆 →`;
+    if(lineText.textContent!==favText)lineText.textContent=favText;
     const atContact=contact?contact.getBoundingClientRect().top<innerHeight-80:false;
-    line.classList.toggle("show",count>0&&!atContact&&!favPanelOpen&&!early);
-    // 長條出現時，手機的「篩選」鈕往上讓開（index.html：body.fx-line-on .filter-fab）
-    document.body.classList.toggle("fx-line-on",line.classList.contains("show"));
+    line.classList.toggle("show",favCount>0&&!atContact&&!favPanelOpen&&!early);
+    document.body.classList.toggle("in-list",!!box&&box.top<innerHeight*.5&&box.bottom>innerHeight*.5); // 手機在列表裡收起右邊小圓點、進度條（site.css）
+    syncListBar();
   };
-  document.addEventListener("hs:favcount",e=>{favCount=e.detail;onScroll()});
+  // 手機底部那一條：哪幾格要出現。都沒有就整條滑下去，滑的時候格子先不動，才不會邊收邊變形
+  const syncListBar=()=>{
+    const [filter,fav,up]=["filter-fab","fx-line","fx-top"].map(c=>!!listBar.querySelector(`.${c}.show`)),any=filter||fav||up;
+    listBar.classList.toggle("show",any);
+    if(!any)return;
+    for(const [cls,on] of [["has-filter",filter],["has-line",fav],["has-top",up],["only-top",up&&!filter&&!fav]])listBar.classList.toggle(cls,on);
+  };
+  document.addEventListener("hs:listbar",syncListBar);
+  document.addEventListener("hs:favcount",e=>{favCount=e.detail.n;favText=e.detail.text;onScroll()});
   document.addEventListener("hs:favpanel",e=>{favPanelOpen=e.detail;onScroll()});
   onScrollFrame(onScroll,{resize:true});onScroll();
 
@@ -2305,6 +2445,7 @@ function openRoutedProduct(final){
   const clampY=y=>Math.min(Math.max(0,y),root.scrollHeight-innerHeight);
   const syncSnap=()=>{
     if(!snapReady||document.body.classList.contains("lightbox-open")||root.classList.contains("sheet-lock"))return;
+    if(!shown(byId("hero"))&&!shown(byId("homeB2"))){root.classList.remove("snap");return} // 分類頁沒有整頁的塊，不用對齊
     const list=byId("categories"),y=scrollY;
     const rest=shown(list)?clampY(snapTop(list)):Infinity;
     if(y>=rest-4){root.classList.remove("snap");tries=0;return}

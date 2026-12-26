@@ -101,6 +101,8 @@ export async function openCard(pg,card,wait=1500){
   await card.click();await pg.waitForTimeout(450);
   await pg.waitForTimeout(wait);
 }
+// 把互不相干的檢查分成幾路同時跑，省時間；每一段要自己開視窗（newContext），不要共用
+export async function together(parts,n=3){const q=[...parts];await Promise.all(Array.from({length:n},async()=>{while(q.length)await q.shift()()}))}
 export async function launch(){return chromium.launch({...(existsSync(CHROME)?{executablePath:CHROME}:{}),args:["--no-proxy-server"]})}
 export function checker(){
   let pass=0,fail=0;const fails=[];

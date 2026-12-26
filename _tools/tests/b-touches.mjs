@@ -31,7 +31,8 @@ async function open(w,h,{at,reduce=false,url="/"}={}){
   await pg.goto(ORIGIN+url);await pg.waitForTimeout(2200);
   return {ctx,pg};
 }
-const statusOf=pg=>pg.$$eval("[data-open-status]",els=>els.map(e=>({hidden:e.hidden,text:e.textContent,open:e.classList.contains("is-open")})));
+// 首頁上看得到的兩處（分類頁標題上面那一行平常藏著，不算）
+const statusOf=pg=>pg.$$eval("[data-open-status]",els=>els.filter(e=>!e.closest(".cat-store")).map(e=>({hidden:e.hidden,text:e.textContent,open:e.classList.contains("is-open")})));
 
 // 2. 首頁：營業狀態、明體大標題、紙紋（英文小標保留）
 {

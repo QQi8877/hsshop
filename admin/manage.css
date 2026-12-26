@@ -102,11 +102,11 @@ header{
 .header-links{display:flex;gap:14px;align-items:center;font-size:13px}
 .header-links a{color:var(--muted);text-decoration:none}
 .header-links a:hover{color:var(--tan-dark)}
+.needs-data[inert]{opacity:.45}
 
-/* 寬度隨螢幕大小按比例調整（92% 視窗寬），螢幕變寬版面就跟著變寬，
-   不會再留下固定的大片留白；但超過 1800px 之後就不再繼續放大，
+/* 版面跟著視窗變寬；超過 1800px 之後不再放大，
    避免在超寬螢幕上表格被拉得過寬、欄位之間空得不自然。 */
-.layout{display:flex;align-items:flex-start;gap:24px;padding:22px 28px 60px;max-width:clamp(1200px,92vw,1800px)}
+.layout{display:flex;align-items:flex-start;gap:24px;padding:22px 28px 60px;max-width:1800px}
 
 /* ── 左側分類收合列表 ───────────────────────────── */
 .sidebar{
@@ -288,6 +288,7 @@ tbody tr.is-archived{opacity:.55}
 }
 .row-actions a:hover{border-color:var(--tan);background:rgba(185,146,99,.08)}
 .empty-state{padding:60px 20px;text-align:center;color:var(--soft)}
+.empty-state button{margin-top:14px}
 .summary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;color:var(--soft);font-size:12.5px;margin-bottom:14px}
 .loading{padding:60px 20px;text-align:center;color:var(--soft)}
 .sync-btn{
@@ -372,7 +373,7 @@ tbody tr.is-archived{opacity:.55}
   @starting-style{.dropdown:hover .dropdown-menu-inner{opacity:0;transform:scale(.97)}}
 }
 @media (prefers-reduced-motion:reduce){
-  .dropdown-menu,.dropdown-menu-inner{transition:none}
+  .dropdown-menu,.dropdown-menu-inner,.sort-slide{transition:none}
 }
 .dropdown-menu button{
   border:0;
@@ -392,9 +393,13 @@ tbody tr.is-archived{opacity:.55}
 body.quickcat-mode .qc-cell{display:table-cell;text-align:center}
 .qc-cell input[type="checkbox"]{width:20px;height:20px;cursor:pointer;accent-color:var(--tan-dark)}
 .drag-handle-cell{text-align:center;color:var(--soft)}
+/* 拖曳排序（見 makeSortable）：拖著的那一個浮起來、跟著滑鼠（手指）走，別的讓出位置 */
+.drag-handle,.slot-drag-handle{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 tr.reorderable{cursor:grab}
-tr.dragging{opacity:.4}
-tr.drag-over{box-shadow:inset 0 2px 0 var(--tan),inset 0 -2px 0 var(--tan)}
+.dragging{position:relative;z-index:9;opacity:.92;pointer-events:none;box-shadow:0 10px 28px rgba(52,40,20,.28)}
+tr.dragging{background:var(--white)}
+.sort-slide{transition:transform .16s ease}
+body.is-sorting,body.is-sorting *{cursor:grabbing!important;user-select:none;-webkit-user-select:none}
 .quickcat-bar{
   display:none;
   align-items:center;
@@ -443,6 +448,7 @@ body.quickcat-mode .quickcat-bar{display:flex}
   background:rgba(34,29,24,.72);
 }
 .modal-overlay.open{display:flex}
+.modal[inert]>.modal-scroll{opacity:.6;transition:opacity .2s .3s} /* 儲存中（見 savingIn）：很快存好的不要閃一下 */
 .modal{
   width:min(590px,100%);
   max-height:92vh;
@@ -461,12 +467,11 @@ body.quickcat-mode .quickcat-bar{display:flex}
   overflow-y:auto;
   padding:32px;
 }
-.csv-diff-table{width:100%;border-collapse:collapse;font-size:13px}
-.csv-diff-table th{text-align:left;padding:8px 12px;background:var(--cream);border-bottom:1px solid var(--line);position:sticky;top:0}
-.csv-diff-table td{padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.csv-diff-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:2px 16px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13px;line-height:1.7}
+.csv-diff-row:last-child{border-bottom:0}
+.csv-diff-row.is-skipped{display:block;color:var(--soft)}
 .csv-diff-old{color:var(--soft);text-decoration:line-through}
 .csv-diff-new{color:var(--sage);font-weight:600}
-.csv-diff-skip-row{opacity:.55}
 .csv-diff-skip-tag{font-size:11px;color:var(--danger);background:rgba(184,66,54,.1);border-radius:999px;padding:2px 8px}
 .modal-title{
   font-family:"Noto Serif TC",serif;
@@ -568,9 +573,10 @@ body.quickcat-mode .quickcat-bar{display:flex}
 .upload-method-btn.active{background:var(--charcoal);border-color:var(--charcoal);color:var(--white)}
 .helper-text{font-size:11px;color:var(--soft);margin-bottom:8px}
 .catmgr-hint{font-size:12px;color:var(--soft);margin:-4px 0 14px;line-height:1.6}
+.layout-cat-name{margin-top:4px;font-size:11.5px;text-align:center;color:var(--muted)}
 .buyinfo-row{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#fff}
 .buyinfo-row input,.buyinfo-row textarea{width:100%;margin:0 0 6px}
-.buyinfo-row textarea{min-height:70px;resize:vertical;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+.buyinfo-row textarea{min-height:70px;max-height:50vh;field-sizing:content;resize:vertical;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
 .buyinfo-row-tools{display:flex;gap:6px;justify-content:flex-end}
 .buyinfo-row-tools button{border:1px solid var(--line);background:transparent;border-radius:6px;padding:3px 9px;font-size:12px;color:var(--muted);cursor:pointer}
 .buyinfo-row-tools button:disabled{opacity:.35;cursor:default}
@@ -840,27 +846,29 @@ body.quickcat-mode .quickcat-bar{display:flex}
   letter-spacing:.04em;
   cursor:grab;
   white-space:nowrap;
-  pointer-events:all;
 }
 .has-img:hover .slot-drag-handle{display:block}
-.photo-slot.drag-over{
-  border:2px solid var(--tan);
-  background:rgba(185,146,99,.12);
-  transform:scale(1.04);
-  transition:transform .15s;
+.photo-slot.drag-over{box-shadow:0 0 0 3px var(--tan-dark)} /* 照片是兩張對調：把要對調的那一格框起來 */
+.photo-slot.is-loading .slot-overlay{color:var(--muted);font-size:12px}
+.photo-slot.is-loading .slot-img{opacity:.45}
+/* 照片清單讀不到時的說明，佔滿整排 */
+.photo-load-note{grid-column:1/-1;padding:12px 14px;border:1px solid var(--warn);border-radius:8px;background:rgba(199,138,58,.1);font-size:13px;line-height:1.7}
+.photo-load-note button{display:block;margin-top:8px;padding:8px 14px;background:var(--white)}
+/* 手機、平板沒有滑鼠可以移上去：刪除、裁切、拖曳的按鈕直接顯示，大一點才按得到 */
+@media(hover:none){
+  .has-img .slot-del,.has-img .slot-crop{display:grid;place-items:center;width:34px;height:34px;font-size:16px}
+  .has-img .slot-drag-handle{display:block;padding:8px 10px;font-size:11px}
+  .has-img .slot-num{top:auto;bottom:5px}
 }
-.photo-slot.dragging{opacity:.4}
 .modal-actions{display:flex;gap:10px;margin-top:26px}
 .catmgr-main-row{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--cream)}
-.catmgr-main-row.dragging{opacity:.4}
-.catmgr-main-row.drag-over{box-shadow:inset 0 2px 0 var(--tan),inset 0 -2px 0 var(--tan)}
 .catmgr-row-top{display:flex;align-items:center;gap:6px}
 .catmgr-row-top input[type="text"]{flex:1;padding:8px 10px;font-size:14px;border:1px solid var(--line);border-radius:6px}
 .catmgr-icon-btn{border:1px solid var(--line);background:var(--white);width:30px;height:30px;border-radius:6px;font-size:13px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--muted)}
-.tagmgr-row{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--cream);cursor:grab}
-.tagmgr-row.dragging{opacity:.4}
-.tagmgr-row.drag-over{box-shadow:inset 0 2px 0 var(--tan),inset 0 -2px 0 var(--tan)}
-.drag-handle{flex-shrink:0;color:var(--soft);font-size:15px;line-height:1;padding:0 2px;cursor:grab;user-select:none}
+.tagmgr-row{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--cream)}
+.drag-handle{flex-shrink:0;color:var(--soft);font-size:15px;line-height:1;padding:0 2px}
+.drag-handle:active{color:var(--tan-dark)} /* 有按下的樣式，手機瀏覽器才會當成可以按的東西，不會把手指點到的位置改判給旁邊的輸入框 */
+@media(hover:none){.drag-handle{padding:12px 10px;margin:-8px -6px;font-size:18px}}
 .tagmgr-row input[type="text"]{flex:1;padding:8px 10px;font-size:14px;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
 .tagmgr-row input[type="color"]{width:34px;height:30px;padding:2px;border:1px solid var(--line);border-radius:6px;cursor:pointer;flex-shrink:0}
 .catmgr-icon-btn:hover{border-color:var(--tan);color:var(--tan-dark)}
@@ -868,8 +876,8 @@ body.quickcat-mode .quickcat-bar{display:flex}
 .catmgr-icon-btn.on{background:var(--sage);border-color:var(--sage);color:var(--white)}
 .catmgr-subs{margin:8px 0 0 18px;display:flex;flex-direction:column;gap:6px}
 .catmgr-sub-row{display:flex;align-items:center;gap:6px}
-.catmgr-sub-row.dragging{opacity:.4}
-.catmgr-sub-row.drag-over{box-shadow:inset 0 2px 0 var(--tan),inset 0 -2px 0 var(--tan)}
+.catmgr-sub-row{border-radius:6px}
+.catmgr-sub-row.dragging{background:var(--cream)}
 .catmgr-sub-row input[type="text"]{flex:1;padding:6px 9px;font-size:13px;border:1px solid var(--line);border-radius:6px}
 .catmgr-intro{margin:8px 0 2px}
 .catmgr-intro textarea{width:100%;min-height:70px;padding:8px 10px;font-size:13px;line-height:1.6;border:1px solid var(--line);border-radius:6px;background:var(--paper);resize:vertical;cursor:text}
@@ -888,7 +896,7 @@ body.quickcat-mode .quickcat-bar{display:flex}
 .pt-section>summary::after{content:"▾";color:var(--soft);font-weight:400;transition:transform .15s}
 .pt-section[open]>summary::after{transform:rotate(180deg)}
 .pt-sec-name{flex:1 1 auto}
-.pt-sec-meta{font-size:12px;font-weight:400;color:var(--soft)}
+.pt-sec-meta{flex:none;white-space:nowrap;font-size:12px;font-weight:400;color:var(--soft)}
 .pt-sec-body{padding:0 14px 14px;border-top:1px solid var(--line)}
 .pt-field[hidden]{display:none}
 .pt-changed{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;background:rgba(185,146,99,.16);color:var(--tan-dark);font-size:11px;line-height:18px;vertical-align:1px}
@@ -901,7 +909,8 @@ body.quickcat-mode .quickcat-bar{display:flex}
 }
 .btn-secondary{border:1px solid var(--line);background:transparent;color:var(--muted)}
 .btn-primary{flex:1;border:0;background:var(--charcoal);color:var(--white)}
-.btn-primary:hover{background:var(--tan-dark)}
+.btn-primary:hover:enabled{background:var(--tan-dark)}
+.btn-primary:disabled{opacity:.35;cursor:default}
 
 /* 詢價熱度：一個系列、一個顏色（長條的顏色 #9c6a2c 對背景的對比度已驗證），數字寫在長條尾端 */
 .heat-range{display:flex;gap:6px;flex-wrap:wrap;margin:-6px 0 18px}
@@ -1009,11 +1018,13 @@ body.quickcat-mode .quickcat-bar{display:flex}
   .figure-preview{flex-wrap:wrap}
   .figure-toggle{margin-left:auto}
   .modal-scroll{padding:22px 18px}
-  .photo-slots{grid-template-columns:repeat(3,1fr)}
+  .photo-slots{grid-template-columns:repeat(2,1fr)} /* 照片上有刪除、裁切、拖曳三個按鈕，一格太小會整張蓋住 */
   .heat-row{grid-template-columns:22px minmax(0,1fr);row-gap:3px}
   .heat-track{grid-column:2}
   .heat-kpi{padding:10px}
   .heat-kpi-v{font-size:22px}
+  .uniform-steps{flex-direction:column}
+  .csv-diff-row{grid-template-columns:minmax(0,1fr)}
 }
 
 /* ── Google 搜尋說明＋預覽（商品視窗）──────────────── */

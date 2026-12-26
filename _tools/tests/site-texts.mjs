@@ -155,11 +155,14 @@ const b=await launch();const errs=[];
   ok(store.get("sitedata/hsshop-10bd9").catalog.find(c=>c.id==="cat-table").intro==="桌子介紹測試","category intro saved");
   // 分類列只有按住「⠿」才能拖（在輸入框裡反白文字不會變成拖動整列）
   await pg.evaluate(()=>openCategoryManage());await pg.waitForTimeout(300);
-  const dragState=await pg.evaluate(()=>{const r=document.querySelector('.catmgr-main-row[data-cat-id="cat-table"]');const before=r.draggable;
-    r.querySelector(".catmgr-intro textarea")?.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));const onText=r.draggable;
-    r.querySelector(".drag-handle").dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));const onHandle=r.draggable;
-    document.dispatchEvent(new PointerEvent("pointerup",{bubbles:true}));return [before,onText,onHandle,r.draggable]});
-  ok(JSON.stringify(dragState)==="[false,false,true,false]","category rows drag only from the handle "+dragState);
+  const order=()=>pg.$$eval("#catmgrList .catmgr-main-row",r=>r.map(x=>x.dataset.catId).join());
+  const drag=async (from,to)=>{const a=await from.boundingBox(),z=await to.boundingBox();await pg.mouse.move(a.x+a.width/2,a.y+a.height/2);await pg.mouse.down();await pg.mouse.move(z.x+z.width/2,z.y+z.height/2,{steps:8});await pg.mouse.up();await pg.waitForTimeout(150)};
+  const cats=pg.locator("#catmgrList .catmgr-main-row"),before=await order();
+  await drag(cats.nth(0).locator(".catmgr-row-top input"),cats.nth(0).locator(".catmgr-sub-row input").first());
+  ok(await order()===before,"dragging inside a name box selects text, it does not move the category");
+  await drag(cats.nth(0).locator(".catmgr-row-top .drag-handle"),cats.nth(1).locator(".catmgr-row-top .drag-handle"));
+  const [first,second]=before.split(",");
+  ok((await order()).startsWith(`${second},${first},`)||(await order())===`${second},${first}`,"dragging the ⠿ handle moves the category "+await order());
   await pg.evaluate(()=>closeModal("catMgrModal"));
   await ctx.close();
 }

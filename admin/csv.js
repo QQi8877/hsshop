@@ -1,43 +1,56 @@
-// CSV 匯出／匯入的格式處理（表頭、跳脫、解析）
+// CSV 匯出／匯入的格式：表頭、跳脫、解析。
+// 匯出的檔案拿去 Excel、Google 試算表改過再存，編碼、分隔符號、欄位順序都可能不一樣，匯入時都要讀得懂。
 
-const CSV_HEADERS=["商品ID(請勿修改)","商品名稱(僅供參考,匯入不會套用)","主分類","子分類","寬cm","深cm","高cm","價格","狀態(上架或封存)"];
-function csvEscapeCell(val){
+// 匯出的欄位。匯入時照表頭的名稱認欄位（括號裡的說明、cm 不算），所以欄位可以調換順序，也可以只留要改的那幾欄
+export const CSV_COLUMNS=[
+  {key:"id",title:"商品ID(請勿修改)"},
+  {key:"name",title:"商品名稱(僅供參考,匯入不會套用)"},
+  {key:"mainCat",title:"主分類"},
+  {key:"subCat",title:"子分類"},
+  {key:"width",title:"寬cm"},
+  {key:"depth",title:"深cm"},
+  {key:"height",title:"高cm"},
+  {key:"price",title:"價格"},
+  {key:"status",title:"狀態(上架或封存)"}
+];
+const bareTitle=text=>String(text||"").replace(/[(（].*$/s,"").replace(/\s|cm/gi,"").toLowerCase();
+// 表頭那一列 → {欄位 key: 第幾欄}，沒有的欄位是 -1
+export function csvColumnIndex(header){
+  const titles=(header||[]).map(bareTitle);
+  return Object.fromEntries(CSV_COLUMNS.map(c=>[c.key,titles.indexOf(bareTitle(c.title))]));
+}
+export function csvEscapeCell(val){
   const s=String(val??"");
-  if(/[",\n]/.test(s))return `"${s.replace(/"/g,'""')}"`;
-  return s;
+  return /[",\r\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s;
 }
-function csvParseLine(line){
-  // 簡易 CSV 解析：支援雙引號包住的欄位、欄位內逗號與跳脫的雙引號
-  const cells=[];
-  let cur="",inQuotes=false;
-  for(let i=0;i<line.length;i++){
-    const ch=line[i];
-    if(inQuotes){
-      if(ch==='"'){
-        if(line[i+1]==='"'){cur+='"';i++}
-        else inQuotes=false;
-      }else cur+=ch;
-    }else{
-      if(ch==='"')inQuotes=true;
-      else if(ch===","){cells.push(cur);cur=""}
-      else cur+=ch;
-    }
-  }
-  cells.push(cur);
-  return cells;
+// 檔案內容 → 文字。中文版 Excel 直接按「儲存」的 CSV 是 Big5，存成「Unicode 文字」是 UTF-16；用錯編碼讀會整份變亂碼
+export function decodeCSV(buffer){
+  const bytes=new Uint8Array(buffer),read=(encoding,options)=>new TextDecoder(encoding,options).decode(bytes);
+  if(bytes[0]===0xFF&&bytes[1]===0xFE)return read("utf-16le");
+  if(bytes[0]===0xFE&&bytes[1]===0xFF)return read("utf-16be");
+  try{return read("utf-8",{fatal:true})}catch(e){return read("big5")}
 }
-function parseCSV(text){
-  // 拿掉 UTF-8 BOM，統一換行符號後逐行解析
-  const clean=text.replace(/^﻿/,"").replace(/\r\n/g,"\n").replace(/\r/g,"\n");
-  const lines=clean.split("\n").filter(l=>l.length>0);
-  if(!lines.length)return [];
+// 文字 → 一列一列的格子（含表頭，整列空白的不算）。引號裡可以有逗號、換行；第一個分隔符號是定位字元的話就照定位字元分
+export function parseCSV(text){
+  const separator=/^[^\n,]*\t/.test(text)?"\t":",";
   const rows=[];
-  for(let i=1;i<lines.length;i++){ // 跳過表頭
-    const cells=csvParseLine(lines[i]);
-    if(!cells.some(c=>c.trim()!==""))continue; // 跳過空行
-    rows.push(cells);
+  let row=[],cell="",quoted=false;
+  const endRow=()=>{
+    row.push(cell);cell="";
+    if(row.some(c=>c.trim()))rows.push(row);
+    row=[];
+  };
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(quoted){
+      if(ch!=='"')cell+=ch;
+      else if(text[i+1]==='"'){cell+='"';i++}
+      else quoted=false;
+    }else if(ch==='"'&&!cell)quoted=true;
+    else if(ch===separator){row.push(cell);cell=""}
+    else if(ch==="\n"||ch==="\r"){if(ch==="\r"&&text[i+1]==="\n")i++;endRow()}
+    else cell+=ch;
   }
+  endRow();
   return rows;
 }
-
-export{CSV_HEADERS,csvEscapeCell,parseCSV};

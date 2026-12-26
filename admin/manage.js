@@ -13,13 +13,14 @@ import{getFirestore,doc,getDoc,setDoc,deleteDoc,collection,getDocs,writeBatch}fr
 import{getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/11.8.1/firebase-auth.js";
 // 尺寸示意圖跟前台共用同一份（改了那個檔案要把 ?v= 加一，見檔案開頭說明）
 import{DIM_FIGURES,dimFigureSvg,figureDimsOf,autoDimFigureKey,hasSeatHeight}from"../dim-figures.js?v=6";
-// 商品說明的過濾、「前台順序」的排法跟前台用同一份規則（改了 shop-render.js 要把 ?v= 加一）
-import{catalogOrderCompare,productPageTitle,productSearchDesc,TEXT_FIELDS,categoryIntro,isListedProduct,
-  priceDigits,groupThousands,formatPrice,smallestVariantIndex,getSizeSummary}from"../shop-render.js?v=28";
+// 商品說明的過濾、「前台順序」的排法、搜尋跟前台用同一份規則（改了 shop-render.js 要把 ?v= 加一）。
+// photoUrlAt(網址, 寬)＝指定寬度的照片網址，畫面上只顯示小小一張的地方用，不要每張都抓原圖
+import{catalogOrderCompare,productPageTitle,productSearchDesc,TEXT_FIELDS,textOf,categoryIntro,isListedProduct,tagDefsOf,searchProducts,openStatus,
+  priceDigits,groupThousands,formatPrice,smallestVariantIndex,getSizeSummary,normalizePhotoUrl as photoUrlAt}from"../shop-render.js?v=28";
 import{escapeHTML}from"./util.js?v=1";
-import{uniformSubject,uploadToCloudinary,loadImage,PHOTO_BG,PHOTO_TARGET_W,PHOTO_TARGET_H,SUBJECT_TARGET_FRACTION,detectSubjectBBox,resizeImageToUniform,resizeToThumb,isUrl,thumbFor,capOriginalDataUrl,resizeSquareImage,convertGdriveUrl,normalizePhotoUrl}from"./image-tools.js?v=4";
+import{uniformSubject,uploadToCloudinary,loadImage,PHOTO_BG,PHOTO_TARGET_W,PHOTO_TARGET_H,SUBJECT_TARGET_FRACTION,detectSubjectBBox,resizeImageToUniform,thumbFor,capOriginalDataUrl,resizeSquareImage,convertGdriveUrl,normalizePhotoUrl}from"./image-tools.js?v=4";
 import{rteInit,richTextIsEmpty,sanitizeRichText}from"./rich-text.js?v=22";
-import{CSV_HEADERS,csvEscapeCell,parseCSV}from"./csv.js?v=1";
+import{CSV_COLUMNS,csvEscapeCell,decodeCSV,parseCSV,csvColumnIndex}from"./csv.js?v=2";
 
 const firebaseConfig={
   apiKey:"AIzaSyBssTXYLERqDDcuW62MkGxdydPR_hfMBrw",
@@ -62,7 +63,8 @@ window.unlockGate=async function(){
     // 登入成功後的畫面切換交給 onAuthStateChanged 統一處理
   }catch(e){
     console.warn("登入失敗",e);
-    errEl.textContent="登入失敗，請確認帳號密碼是否正確";
+    const code=String(e?.code||"");
+    errEl.textContent=/network/.test(code)?"網路不穩，請確認網路後再試一次":/too-many/.test(code)?"試太多次了，請等幾分鐘再登入":"登入失敗，請確認帳號密碼是否正確";
     errEl.style.display="block";
     document.getElementById("gatePw").select();
   }
@@ -103,16 +105,6 @@ let contact={};
 let pageText={};
 let layout={};
 let metaRaw={};
-const DEFAULT_TAG_DEFS=[
-  {key:"sale",label:"特價促銷",color:"#b84236"},
-  {key:"limited",label:"限量",color:"#8c491a"},
-  {key:"preorder",label:"預購",color:"#4d5d6b"},
-  {key:"new",label:"新品",color:"#5b6746"},
-  {key:"bestseller",label:"熱銷",color:"#905229"},
-  {key:"multicolor",label:"多色",color:"#201e1d"},
-  {key:"custom",label:"可客製化",color:"#696255"},
-  {key:"madeintw",label:"台灣製造",color:"#645c50"},
-];
 let tagDefs=[];
 let currentFilter="all";
 let sortKey="name";
@@ -146,7 +138,7 @@ function toast(msg,dur=2600){
 }
 
 function getMainCat(id){return catalog.find(c=>c.id===id)}
-function getMainName(id){return getMainCat(id)?.name||(id?id:"待分類")}
+function getMainName(id){return getMainCat(id)?.name||"待分類"}
 function getSubName(mainId,subId){return (getMainCat(mainId)?.subs||[]).find(s=>s.id===subId)?.name||""}
 function categoryLabel(p){
   const sub=getSubName(p.mainCat,p.subCat);
@@ -175,24 +167,17 @@ const sorters={
 };
 function sortCompare(a,b){return sorters[sortKey]?sorters[sortKey](a,b):0}
 async function syncOrderToFrontend(){
-  const btn=document.getElementById("syncBtn");
-  const active=products.filter(isLive);
-  const archived=products.filter(p=>p.status==="archived"); // 垃圾桶裡的商品不參與排序
-  const sorted=active.slice().sort((a,b)=>sortDir*sortCompare(a,b));
   if(sortKey==="order"){toast("先點表格上面的欄位標題（例如「商品名稱」）排好順序，再用這個按鈕");return}
-  if(!confirm(`將依「${sortLabel()}」重新排列前台商品的顯示順序（每個分類裡面照這個順序排），共 ${sorted.length} 個商品。確定要套用嗎？`))return;
+  const active=products.filter(isLive).sort((a,b)=>sortDir*sortCompare(a,b));
+  if(!confirm(`將依「${sortLabel()}」重新排列前台商品的顯示順序（每個分類裡面照這個順序排），共 ${active.length} 個商品。確定要套用嗎？`))return;
+  const order=new Map([...active,...products.filter(p=>p.status==="archived")].map((p,i)=>[p.id,i])); // 垃圾桶裡的商品不參與排序
+  const btn=document.getElementById("syncBtn");
   btn.disabled=true;btn.dataset.busy="1";
   btn.textContent="同步中…";
-  try{
-    const all=[...sorted,...archived];
-    all.forEach((p,i)=>p.sortOrder=i);
-    await patchProducts(all,["sortOrder"]);
-    toast("已套用到前台，前台重新整理後就會是這個順序 ☁️");
-  }catch(e){
-    toast("同步失敗："+(e.message||String(e)),4000);
-  }
+  const ok=await saveProductFields(products.filter(p=>order.has(p.id)),p=>{p.sortOrder=order.get(p.id)},"順序沒有存成功");
   btn.disabled=false;delete btn.dataset.busy;
-  renderTable();
+  updateSyncBtn();
+  if(ok)toast("已套用到前台，前台重新整理後就會是這個順序 ☁️");
 }
 // 目前表格照哪一欄排（給「依○○重排前台順序」按鈕用）
 function sortLabel(){
@@ -209,46 +194,179 @@ function updateSyncBtn(){
 }
 window.syncOrderToFrontend=syncOrderToFrontend;
 
-/* ── 儲存 catalog／contact（存在 sitedata/{SITE_DOC} 主文件）───── */
-async function saveMeta(){
-  metaRaw.catalog=catalog;
-  metaRaw.contact=contact;
-  metaRaw.pageText=pageText;
-  metaRaw.layout=layout;
-  metaRaw.tagDefs=tagDefs;
+/* ── 儲存網站設定（分類、標籤、聯繫資訊、網站文字、購買須知、首頁版面都在 sitedata/{SITE_DOC} 同一份文件）─────
+   changes 是這次要改的，例如 {contact:{…}}。確定寫進資料庫了才換掉畫面上的：沒存成功的內容不會留在畫面上，
+   之後存別的設定時就不會偷偷跟著寫進去。 */
+async function saveMeta(changes={}){
+  const next={...metaRaw,catalog,contact,pageText,layout,tagDefs,...changes};
   const ref=doc(db,"sitedata",SITE_DOC);
   try{
     // 網站設定也一樣：別的裝置剛存過（分類、聯繫資訊、首頁版面…），先問再蓋
     let remote=null;
     try{remote=await getDoc(ref)}catch(e){console.warn("沒辦法先檢查網站設定有沒有被別的裝置改過",e)}
-    if(remote?.exists()&&(remote.data().updatedAt??null)!==(metaRaw.updatedAt??null)){
+    if(remote?.exists()&&stampOf(remote.data())!==stampOf(metaRaw)){
       const when=remote.data().updatedAt?`（${clockText(remote.data().updatedAt)}）`:"";
-      if(!confirm(`網站設定（分類、標籤、聯繫資訊、頁面文字、購買須知、首頁版面）剛剛在別的裝置或別的分頁被修改過${when}，這個畫面上的還是舊的內容。\n\n按「確定」：用你現在的版本蓋掉。\n按「取消」：先不要存，重新整理頁面看最新的內容。`))throw new SaveCancelled();
+      if(!confirm(`網站設定（分類、標籤、聯繫資訊、網站文字、購買須知、首頁版面）剛剛在別的裝置或別的分頁被修改過${when}，這個畫面上的還是舊的內容。\n\n按「確定」：用你現在的版本蓋掉。\n按「取消」：先不要存，重新整理頁面看最新的內容。`))throw new SaveCancelled();
     }
     const stamp=Date.now();
-    await setDoc(ref,{...metaRaw,updatedAt:stamp});
-    metaRaw.updatedAt=stamp;
+    await setDoc(ref,{...next,updatedAt:stamp});
+    metaRaw={...next,updatedAt:stamp};
+    ({catalog,contact,pageText,layout,tagDefs}=metaRaw);
     return true;
   }catch(e){
     toast(saveErrorText(e,"儲存失敗"),e.cancelled?7000:4000);
     return false;
   }
 }
-window.saveMeta=saveMeta;
+
+/* ── 設定視窗共用：存到一半的樣子、沒儲存就關掉要先問 ───────────────── */
+// 儲存中：視窗先不能動（免得連按兩次、存到一半又改），按鈕寫「儲存中…」；太久沒回應就說一聲。回傳 fn 的結果
+async function savingIn(modalId,fn,text="儲存中…"){
+  const modal=document.querySelector(`#${modalId} .modal`),btn=modal.querySelector(".btn-primary");
+  if(modal.inert)return;
+  const label=btn.textContent,focused=document.activeElement;
+  modal.inert=true;btn.textContent=text;
+  const slow=setTimeout(()=>toast("網路有點慢，還在儲存，請先不要關掉這個頁面",8000),8000);
+  try{return await fn()}finally{
+    clearTimeout(slow);
+    modal.inert=false;btn.textContent=label;
+    focused?.focus?.({preventScroll:true});
+  }
+}
+// 開著的設定視窗：id → {state:現在填的內容（函式）, baseline:打開時的內容, restore:放棄修改時怎麼還原}
+const settingForms={};
+function openSettingForm(id,state,restore){settingForms[id]={state,restore,baseline:state()};openModal(id)}
+function closeSettingForm(id){delete settingForms[id];closeModal(id)}
+const settingFormDirty=id=>!!settingForms[id]&&settingForms[id].state()!==settingForms[id].baseline;
+window.requestCloseForm=function(id){
+  if(settingFormDirty(id)&&!confirm("這個視窗還有修改沒有儲存，確定要關閉嗎？（沒儲存的修改會不見）"))return;
+  closeSettingForm(id);
+};
+// 分類管理、標籤管理按「完成」（這兩個視窗的 × 也是完成）：名稱空白的先不給存；沒有改東西就直接關掉、不用寫資料庫。
+// 沒存成功視窗留著，改的內容還在，可以再按一次；第二次還是不行就問要不要放棄，才不會關不掉。回傳視窗有沒有關掉
+async function finishManager(id,nameInputs,blankText,doneText){
+  if(document.querySelector(`#${id} .modal`).inert)return false; // 還在存
+  const blank=[...document.querySelectorAll(nameInputs)].find(i=>!i.value.trim());
+  if(blank){toast(blankText,4500);blank.focus();return false}
+  const form=settingForms[id],changed=settingFormDirty(id);
+  if(changed&&!await savingIn(id,()=>saveMeta())){
+    if(!form.failed){form.failed=true;return false}
+    if(!confirm("還是沒有存成功。要放棄這次的修改、先把視窗關掉嗎？"))return false;
+    form.restore(JSON.parse(form.baseline));
+    closeSettingForm(id);
+    return true;
+  }
+  closeSettingForm(id);
+  if(changed)toast(doneText);
+  return true;
+}
+
+/* ── 拖曳排序（分類、子分類、標籤、商品照片、商品列共用）───────────────────
+   按住 ⠿ 拖到另一個位置放開，拖的時候別的會讓出位置。不用瀏覽器內建的拖放：那個在手機上不能用，而且整列都能拖的話，在名稱框裡反白文字會變成拖動整列。
+   row：可以拖的東西（分類管理裡有主分類、子分類兩種）；same(拖的, 目標)：這兩個可不可以排在一起，不行又放開時顯示 missText；
+   mouseAnywhere：用滑鼠時整塊都可以拖（照片、商品列），手指一律按 ⠿，才不會想捲動畫面卻拖到東西；
+   swap：一格一格的照片，放開是兩張對調（沒有就是上下排的清單，插到那個位置）。 */
+function makeSortable(container,{row,grip=".drag-handle",mouseAnywhere=false,swap=false,same=()=>true,missText="",onDrop}){
+  container.addEventListener("dragstart",e=>e.preventDefault()); // 圖片、連結自己的拖曳會打斷這裡的
+  container.addEventListener("pointerdown",e=>{
+    if(e.button!==0||!e.isPrimary)return;
+    const src=e.target.closest(row);
+    if(!src||!e.target.closest(grip)&&!(mouseAnywhere&&e.pointerType==="mouse"&&!e.target.closest('button,a,select,textarea,input:not([type="file"])')))return;
+    const scroller=container.closest(".modal-scroll")||document.scrollingElement;
+    const start={x:e.clientX,y:e.clientY,scroll:scroller.scrollTop,max:scroller.scrollHeight-scroller.clientHeight};
+    // spots：可以放的位置，照開始拖的時候量的算（之後別的會讓開、畫面會捲動）；home：自己原本是第幾個；over：現在要放到第幾個，-1＝不能放
+    let spots=[],others=[],home=0,over=0,step=0,shrink=1,last=e,dragging=false,frame=0;
+    const begin=()=>{
+      const all=[...container.querySelectorAll(row)].map(el=>{const r=el.getBoundingClientRect();return{el,left:r.left,right:r.right,top:r.top,bottom:r.bottom}});
+      spots=all.filter(s=>s.el===src||same(src,s.el));
+      others=all.filter(s=>!spots.includes(s)&&!s.el.contains(src)&&!src.contains(s.el));
+      home=over=spots.findIndex(s=>s.el===src);
+      const me=spots[home];
+      step=me.bottom-me.top+(spots.length>1?spots[1].top-spots[0].bottom:0);
+      if(swap){ // 照片縮成小小一張跟著走，才看得到要放到哪一格
+        shrink=Math.min(1,110/(me.right-me.left));
+        src.style.transformOrigin=`${start.x-me.left}px ${start.y-me.top}px`;
+      }else spots.forEach(s=>s.el.classList.toggle("sort-slide",s!==me));
+      src.classList.add("dragging");document.body.classList.add("is-sorting");
+      getSelection()?.removeAllRanges();
+      try{container.setPointerCapture(e.pointerId)}catch(err){}
+      frame=requestAnimationFrame(edgeScroll);
+      dragging=true;
+    };
+    // 別的讓出位置（照片格不動，用框框標出要跟哪一格對調）
+    const mark=()=>spots.forEach((s,i)=>{
+      if(i===home)return;
+      if(swap)s.el.classList.toggle("drag-over",i===over);
+      else s.el.style.transform=over>=0&&i>home&&i<=over?`translateY(${-step}px)`:over>=0&&i<home&&i>=over?`translateY(${step}px)`:"";
+    });
+    const update=()=>{
+      const scrolled=scroller.scrollTop-start.scroll,x=last.clientX,y=last.clientY+scrolled;
+      src.style.transform=`translate(${swap?x-start.x:0}px,${y-start.y}px)${swap?` scale(${shrink})`:""}`;
+      const away=s=>Math.max(s.top-y,y-s.bottom,0)+(swap?Math.max(s.left-x,x-s.right,0):0);
+      let to=spots.reduce((best,s,i)=>away(s)<away(spots[best])?i:best,home);
+      if(away(spots[to])>24)to=others.some(s=>!away(s))?-1:home;
+      if(to!==over){over=to;mark()}
+    };
+    // 拖到上下邊緣時自動捲動，長的清單才拖得到看不見的地方
+    const edgeScroll=()=>{
+      const box=scroller===document.scrollingElement?{top:0,bottom:innerHeight}:scroller.getBoundingClientRect();
+      const by=last.clientY<box.top+50?-9:last.clientY>box.bottom-50?9:0;
+      if(by){scroller.scrollTop=Math.min(start.max,scroller.scrollTop+by);update()}
+      frame=requestAnimationFrame(edgeScroll);
+    };
+    const move=ev=>{
+      if(ev.pointerId!==e.pointerId)return;
+      last=ev;
+      if(!dragging){
+        if(Math.hypot(ev.clientX-start.x,ev.clientY-start.y)<5)return; // 只是點一下，不是要拖
+        begin();
+      }
+      update();
+    };
+    const end=ev=>{
+      if(ev.pointerId!==e.pointerId)return;
+      window.removeEventListener("pointermove",move);
+      window.removeEventListener("pointerup",end);
+      window.removeEventListener("pointercancel",end);
+      if(!dragging)return;
+      cancelAnimationFrame(frame);
+      const to=ev.type==="pointerup"?over:home;
+      src.classList.remove("dragging");src.style.transformOrigin="";
+      spots.forEach(s=>{s.el.classList.remove("sort-slide","drag-over");s.el.style.transform=""});
+      document.body.classList.remove("is-sorting");
+      // 放開滑鼠後瀏覽器還會送一次「點擊」（會打開選檔案、編輯視窗），這一次不算
+      const eat=c=>{c.stopPropagation();c.preventDefault()};
+      window.addEventListener("click",eat,true);
+      setTimeout(()=>window.removeEventListener("click",eat,true),0);
+      if(to<0){if(missText)toast(missText,3500)}
+      else if(to!==home)onDrop(src,spots[to].el);
+    };
+    window.addEventListener("pointermove",move);
+    window.addEventListener("pointerup",end);
+    window.addEventListener("pointercancel",end);
+  });
+}
+// 把清單裡第 from 項移到第 to 項現在的位置
+function moveItem(list,from,to){
+  if(from<0||to<0||from===to)return false;
+  list.splice(to,0,...list.splice(from,1));
+  return true;
+}
 
 /* ── 分類管理（新增／改名／排序／隱藏／刪除，主分類與子分類）───── */
-function openCategoryManage(){
+window.openCategoryManage=function(){
   renderCatMgrList();
-  openModal("catMgrModal");
+  openSettingForm("catMgrModal",()=>JSON.stringify(catalog),saved=>{catalog=saved});
+};
+window.closeCategoryManage=async function(){
+  if(await finishManager("catMgrModal","#catmgrList input","分類名稱不能空白，填好再按「完成」","分類已儲存 ☁️"))refreshCategoryViews();
+};
+// 分類改過之後：左邊分類、表格、批次操作的選單一起更新；左邊正選著的分類如果刪掉了，就回到上一層
+function refreshCategoryViews(){
+  const main=getMainCat(catFilterMain),sub=(main?.subs||[]).find(s=>s.id===catFilterSub);
+  renderBulkChoices();
+  setCatFilter(main?.id??null,sub?.id??null);
 }
-window.openCategoryManage=openCategoryManage;
-async function closeCategoryManage(){
-  closeModal("catMgrModal");
-  renderSidebar();
-  renderCatSelect();
-  if(await saveMeta())toast("分類已儲存 ☁️"); // 存不進去時 saveMeta 自己會顯示原因
-}
-window.closeCategoryManage=closeCategoryManage;
 function addMainCategoryInline(){
   const name=(prompt("請輸入新主分類名稱：")||"").trim();
   if(!name)return;
@@ -259,12 +377,12 @@ function addMainCategoryInline(){
 window.addMainCategoryInline=addMainCategoryInline;
 function renameMainCategory(mainId,value){
   const cat=getMainCat(mainId);
-  if(cat)cat.name=value;
+  if(cat)cat.name=value.trim();
 }
 function renameSubCategory(mainId,subId,value){
   const main=getMainCat(mainId);
   const sub=main?.subs?.find(s=>s.id===subId);
-  if(sub)sub.name=value;
+  if(sub)sub.name=value.trim();
 }
 /* 分類介紹：前台分類標題下面那段話。每個主分類、子分類都可以寫自己的；留空＝自動產生
    （「信通家俱行的椅子共 34 款，像是…」，輸入框裡灰色的字就是自動產生的內容）。存在 catalog 每個分類的 intro。 */
@@ -318,105 +436,64 @@ function addSubCategoryInline(mainId){
   renderCatMgrList();
   toast("子分類已新增");
 }
+const STATUS_LABEL={active:"上架中",archived:"已封存",trashed:"垃圾桶"};
 let pendingCatDelete=null;
-function deleteMainCategoryRequest(mainId){
-  const cat=getMainCat(mainId);
-  if(!cat)return;
-  const affected=products.filter(p=>p.mainCat===mainId&&isLive(p));
+function removeCategory(mainId,subId){
+  if(subId){const main=getMainCat(mainId);main.subs=main.subs.filter(s=>s.id!==subId)}
+  else catalog=catalog.filter(c=>c.id!==mainId);
+  renderCatMgrList();
+}
+// 刪除主分類（沒有 subId）或子分類。裡面還有商品（封存、垃圾桶裡的也算）就先問這些商品要放哪裡
+function deleteCategoryRequest(mainId,subId=null){
+  const main=getMainCat(mainId),target=subId?(main?.subs||[]).find(s=>s.id===subId):main;
+  if(!target)return;
+  const kind=subId?"子分類":"主分類";
+  const affected=products.filter(p=>p.mainCat===mainId&&(!subId||p.subCat===subId));
   if(!affected.length){
-    if(!confirm(`確定要刪除主分類「${cat.name}」嗎？`))return;
-    catalog=catalog.filter(c=>c.id!==mainId);
-    renderCatMgrList();
-    toast("主分類已刪除");
+    if(!confirm(`確定要刪除${kind}「${target.name}」嗎？`))return;
+    removeCategory(mainId,subId);
+    toast(`${kind}已刪除`);
     return;
   }
-  pendingCatDelete={kind:"main",mainId};
-  document.getElementById("catDeleteTitle").textContent=`刪除主分類「${cat.name}」`;
-  document.getElementById("catDeleteDesc").textContent=`此分類底下還有 ${affected.length} 件商品，請選擇要如何處理這些商品：`;
-  const targetSel=document.getElementById("catDelTarget");
-  targetSel.innerHTML=catalog.filter(c=>c.id!==mainId).map(c=>`<option value="${escapeHTML(c.id)}">${escapeHTML(c.name)}</option>`).join("");
-  document.getElementById("catDelMove").checked=true;
+  pendingCatDelete={mainId,subId,affected};
+  const counts=Object.entries(STATUS_LABEL).map(([st,label])=>[label,affected.filter(p=>p.status===st).length]).filter(([,n])=>n).map(([label,n])=>`${label} ${n} 件`);
+  document.getElementById("catDeleteTitle").textContent=`刪除${kind}「${target.name}」`;
+  document.getElementById("catDeleteDesc").textContent=`裡面還有 ${affected.length} 件商品（${counts.join("、")}），這些商品要怎麼處理？`;
+  const others=subId?main.subs.filter(s=>s.id!==subId):catalog.filter(c=>c.id!==mainId);
+  const targetSel=document.getElementById("catDelTarget"),move=document.getElementById("catDelMove");
+  targetSel.innerHTML=(subId?'<option value="">（不指定子分類）</option>':"")+others.map(c=>`<option value="${escapeHTML(c.id)}">${escapeHTML(c.name)}</option>`).join("");
+  // 刪的是最後一個主分類：沒有別的分類可以搬，只能封存
+  const canMove=!!subId||others.length>0;
+  move.disabled=targetSel.disabled=!canMove;
+  document.getElementById(canMove?"catDelMove":"catDelArchive").checked=true;
   openModal("catDeleteModal");
 }
-function deleteSubCategoryRequest(mainId,subId){
-  const main=getMainCat(mainId);
-  const sub=main?.subs?.find(s=>s.id===subId);
-  if(!main||!sub)return;
-  const affected=products.filter(p=>p.mainCat===mainId&&p.subCat===subId&&isLive(p));
-  if(!affected.length){
-    if(!confirm(`確定要刪除子分類「${sub.name}」嗎？`))return;
-    main.subs=main.subs.filter(s=>s.id!==subId);
-    renderCatMgrList();
-    toast("子分類已刪除");
-    return;
-  }
-  pendingCatDelete={kind:"sub",mainId,subId};
-  document.getElementById("catDeleteTitle").textContent=`刪除子分類「${sub.name}」`;
-  document.getElementById("catDeleteDesc").textContent=`此子分類底下還有 ${affected.length} 件商品，請選擇要如何處理這些商品：`;
-  const targetSel=document.getElementById("catDelTarget");
-  const otherSubs=(main.subs||[]).filter(s=>s.id!==subId);
-  targetSel.innerHTML=`<option value="">（不指定子分類）</option>`+otherSubs.map(s=>`<option value="${escapeHTML(s.id)}">${escapeHTML(s.name)}</option>`).join("");
-  document.getElementById("catDelMove").checked=true;
-  openModal("catDeleteModal");
-}
-window.deleteMainCategoryRequest=deleteMainCategoryRequest;
-window.deleteSubCategoryRequest=deleteSubCategoryRequest;
-// 分類被刪掉、選擇「封存商品」時：垃圾桶裡的商品繼續留在垃圾桶，只是之後救回來會回到封存
-function archiveForDeletedCategory(p){
-  if(p.status==="trashed")p.trashedFrom="archived";
-  else p.status="archived";
-}
-function confirmCatDelete(){
+window.confirmCatDelete=async function(){
   if(!pendingCatDelete)return;
-  const action=document.querySelector('input[name="catDelAction"]:checked').value;
-  const targetId=document.getElementById("catDelTarget").value;
-  let catAffected=[];
-  if(pendingCatDelete.kind==="main"){
-    const {mainId}=pendingCatDelete;
-    const affected=products.filter(p=>p.mainCat===mainId);
-    if(action==="move"){
-      if(!targetId){toast("請選擇要移動到的分類");return}
-      affected.forEach(p=>{p.mainCat=targetId;p.subCat=null});
-    }else{
-      affected.forEach(archiveForDeletedCategory);
+  const {mainId,subId,affected}=pendingCatDelete;
+  const move=document.getElementById("catDelMove").checked,targetId=document.getElementById("catDelTarget").value||null;
+  // 商品先處理好，才把分類拿掉：沒存成功的話分類還在，可以再按一次
+  const ok=await savingIn("catDeleteModal",()=>saveProductFields(affected,p=>{
+    if(!move){
+      if(p.status==="trashed")p.trashedFrom="archived"; // 垃圾桶裡的繼續留在垃圾桶，之後救回來會是封存的
+      else p.status="archived";
     }
-    catAffected=affected;
-    catalog=catalog.filter(c=>c.id!==mainId);
-  }else{
-    const {mainId,subId}=pendingCatDelete;
-    const main=getMainCat(mainId);
-    const affected=products.filter(p=>p.mainCat===mainId&&p.subCat===subId);
-    if(action==="move"){
-      affected.forEach(p=>{p.subCat=targetId||null});
-    }else{
-      affected.forEach(archiveForDeletedCategory);
-    }
-    catAffected=affected;
-    if(main)main.subs=main.subs.filter(s=>s.id!==subId);
-  }
-  // 受影響商品需要同步寫回 Firestore（分類異動／封存）
-  (async()=>{
-    try{
-      // 只寫受影響商品的分類／狀態欄位，不會蓋到別的裝置剛改的其他內容
-      if(catAffected.length)await patchProducts(catAffected,["mainCat","subCat","status","trashedFrom"]);
-    }catch(e){
-      toast("商品分類更新寫入失敗："+(e.message||String(e)),4000);
-    }
-  })();
+    if(!subId)p.mainCat=move?targetId:"";
+    p.subCat=subId&&move?targetId:null;
+  },"分類沒有刪除"),"處理中…");
+  if(!ok)return;
   pendingCatDelete=null;
   closeModal("catDeleteModal");
-  renderCatMgrList();
-  renderTable();
-  toast("分類已刪除，商品已處理完成");
-}
-window.confirmCatDelete=confirmCatDelete;
+  removeCategory(mainId,subId);
+  toast(`${affected.length} 件商品${move?"移過去了":"已封存"}，按「完成」就會刪掉這個分類`,4000);
+};
 function renderCatMgrList(){
   const wrap=document.getElementById("catmgrList");
   if(!wrap)return;
   wrap.innerHTML="";
   catalog.forEach((cat)=>{
     const row=document.createElement("div");
-    row.className="catmgr-main-row"; // 能不能拖由下面的拖曳把手決定（按住 ⠿ 才打開 draggable）
+    row.className="catmgr-main-row";
     row.dataset.catId=cat.id;
     const top=document.createElement("div");
     top.className="catmgr-row-top";
@@ -429,7 +506,7 @@ function renderCatMgrList(){
     const [,nameInput,hideBtn,delBtn]=top.children; // 第一個是拖曳把手，不用綁事件
     nameInput.addEventListener("input",()=>renameMainCategory(cat.id,nameInput.value));
     hideBtn.onclick=()=>toggleMainHidden(cat.id);
-    delBtn.onclick=()=>deleteMainCategoryRequest(cat.id);
+    delBtn.onclick=()=>deleteCategoryRequest(cat.id);
     const intro=catIntroEditor(cat.id,null,cat);
     top.insertBefore(intro.btn,hideBtn);
     row.appendChild(top);
@@ -451,7 +528,7 @@ function renderCatMgrList(){
       const [,sName,sHide,sDel]=subRow.children;
       sName.addEventListener("input",()=>renameSubCategory(cat.id,sub.id,sName.value));
       sHide.onclick=()=>toggleSubHidden(cat.id,sub.id);
-      sDel.onclick=()=>deleteSubCategoryRequest(cat.id,sub.id);
+      sDel.onclick=()=>deleteCategoryRequest(cat.id,sub.id);
       const sIntro=catIntroEditor(cat.id,sub.id,sub);
       subRow.insertBefore(sIntro.btn,sHide);
       subsWrap.appendChild(subRow);
@@ -466,132 +543,58 @@ function renderCatMgrList(){
     wrap.appendChild(row);
   });
 }
-/* ── 分類管理：主分類拖曳排序 ───────────────────────────────────── */
-let dragMainCatId=null;
-let dragSubKey=null;
-const catmgrListEl=document.getElementById("catmgrList");
-catmgrListEl.addEventListener("dragstart",e=>{
-  // 子分類列自己有獨立的拖曳處理（見下方），這裡只處理主分類列；
-  // 用 stopPropagation 避免子分類的拖曳事件被主分類列誤判成拖主分類。
-  const subRow=e.target.closest(".catmgr-sub-row");
-  if(subRow){
-    dragSubKey={mainId:subRow.dataset.mainId,subId:subRow.dataset.subId};
-    subRow.classList.add("dragging");
-    e.stopPropagation();
-    return;
+// 主分類跟主分類排，子分類只在同一個主分類裡排
+makeSortable(document.getElementById("catmgrList"),{
+  row:".catmgr-main-row,.catmgr-sub-row",
+  same:(a,b)=>a.dataset.subId?!!b.dataset.subId&&b.dataset.mainId===a.dataset.mainId:!b.dataset.subId,
+  missText:"子分類只能在同一個主分類裡換順序",
+  onDrop:(a,b)=>{
+    const list=a.dataset.subId?getMainCat(a.dataset.mainId).subs:catalog;
+    const at=el=>list.findIndex(x=>x.id===(el.dataset.subId||el.dataset.catId));
+    if(moveItem(list,at(a),at(b)))renderCatMgrList();
   }
-  const row=e.target.closest(".catmgr-main-row");
-  if(!row)return;
-  dragMainCatId=row.dataset.catId;
-  row.classList.add("dragging");
-});
-// 只有按住「⠿」才能拖：整列都能拖的話，在名稱、介紹的輸入框裡反白文字（Firefox 特別明顯）會變成拖動整列、誤改順序
-catmgrListEl.addEventListener("pointerdown",e=>{
-  const row=e.target.closest(".drag-handle")?.closest(".catmgr-sub-row,.catmgr-main-row");
-  if(row)row.draggable=true;
-});
-const stopCatRowDrag=()=>catmgrListEl.querySelectorAll('[draggable="true"]').forEach(r=>r.draggable=false);
-document.addEventListener("pointerup",stopCatRowDrag);
-catmgrListEl.addEventListener("dragend",e=>{
-  stopCatRowDrag();
-  const subRow=e.target.closest(".catmgr-sub-row");
-  if(subRow){
-    catmgrListEl.querySelectorAll(".catmgr-sub-row").forEach(r=>r.classList.remove("dragging","drag-over"));
-    dragSubKey=null;
-    return;
-  }
-  catmgrListEl.querySelectorAll(".catmgr-main-row").forEach(r=>r.classList.remove("dragging","drag-over"));
-  dragMainCatId=null;
-});
-catmgrListEl.addEventListener("dragover",e=>{
-  const subRow=e.target.closest(".catmgr-sub-row");
-  if(subRow&&dragSubKey){
-    if(subRow.dataset.mainId!==dragSubKey.mainId||subRow.dataset.subId===dragSubKey.subId)return;
-    e.preventDefault();
-    e.stopPropagation();
-    subRow.classList.add("drag-over");
-    return;
-  }
-  const row=e.target.closest(".catmgr-main-row");
-  if(!row||!dragMainCatId||row.dataset.catId===dragMainCatId)return;
-  e.preventDefault();
-  row.classList.add("drag-over");
-});
-catmgrListEl.addEventListener("dragleave",e=>{
-  const subRow=e.target.closest(".catmgr-sub-row");
-  if(subRow){subRow.classList.remove("drag-over");return}
-  const row=e.target.closest(".catmgr-main-row");
-  if(row)row.classList.remove("drag-over");
-});
-catmgrListEl.addEventListener("drop",e=>{
-  const subRow=e.target.closest(".catmgr-sub-row");
-  if(subRow&&dragSubKey){
-    e.preventDefault();
-    e.stopPropagation();
-    subRow.classList.remove("drag-over");
-    const targetMainId=subRow.dataset.mainId;
-    const targetSubId=subRow.dataset.subId;
-    const srcKey=dragSubKey;
-    dragSubKey=null;
-    if(targetMainId!==srcKey.mainId||targetSubId===srcKey.subId)return;
-    const main=getMainCat(targetMainId);
-    if(!main||!main.subs)return;
-    const srcIdx=main.subs.findIndex(s=>s.id===srcKey.subId);
-    const targetIdx=main.subs.findIndex(s=>s.id===targetSubId);
-    if(srcIdx<0||targetIdx<0)return;
-    const [moved]=main.subs.splice(srcIdx,1);
-    main.subs.splice(targetIdx,0,moved);
-    renderCatMgrList();
-    return;
-  }
-  const row=e.target.closest(".catmgr-main-row");
-  if(!row||!dragMainCatId)return;
-  e.preventDefault();
-  row.classList.remove("drag-over");
-  const targetId=row.dataset.catId;
-  const srcId=dragMainCatId;
-  dragMainCatId=null;
-  if(targetId===srcId)return;
-  const srcIdx=catalog.findIndex(c=>c.id===srcId);
-  const targetIdx=catalog.findIndex(c=>c.id===targetId);
-  if(srcIdx<0||targetIdx<0)return;
-  const [moved]=catalog.splice(srcIdx,1);
-  catalog.splice(targetIdx,0,moved);
-  renderCatMgrList();
 });
 
 /* ── 聯繫資訊 ─────────────────────────────────────────────────── */
-function openContactManage(){
-  document.getElementById("cAddr").value=contact.addr||"";
-  document.getElementById("cPhone").value=contact.phone||"";
-  document.getElementById("cLine").value=contact.line||"";
-  document.getElementById("cHours").value=contact.hours||"";
-  document.getElementById("cEmail").value=contact.email||"";
-  document.getElementById("cFb").value=contact.fbUrl||"";
-  document.getElementById("cLineUrl").value=contact.lineUrl||"";
-  document.getElementById("cMapUrl").value=contact.mapUrl||"";
-  openModal("contactModal");
+const CONTACT_INPUTS={addr:"cAddr",phone:"cPhone",line:"cLine",hours:"cHours",email:"cEmail",fbUrl:"cFb",lineUrl:"cLineUrl",mapUrl:"cMapUrl"};
+const contactInput=key=>document.getElementById(CONTACT_INPUTS[key]);
+const contactFormValue=()=>Object.fromEntries(Object.keys(CONTACT_INPUTS).map(k=>[k,contactInput(k).value.trim()]));
+// 「營業中・今天開到 21:00」是照營業時間那一格自動算的，看不懂的寫法前台就不顯示：打字時馬上告訴老闆看不看得懂
+function renderHoursHint(){
+  const hours=contactInput("hours").value.trim(),status=openStatus(hours,new Date(),pageText);
+  document.getElementById("cHoursHint").textContent=!hours?"":status
+    ?`看得懂 ✓ 前台現在會顯示「${status.text}」，時間到了會自己換。`
+    :"這樣寫，前台算不出現在有沒有開，就不會顯示「營業中」（營業時間這行字照樣會顯示）。每天時間都一樣的話，寫成「全年無休，每天 10:00-21:00」就可以。";
 }
-window.openContactManage=openContactManage;
-async function saveContactManage(){
-  contact={
-    addr:document.getElementById("cAddr").value,
-    phone:document.getElementById("cPhone").value,
-    line:document.getElementById("cLine").value,
-    hours:document.getElementById("cHours").value,
-    email:document.getElementById("cEmail").value,
-    fbUrl:document.getElementById("cFb").value,
-    lineUrl:document.getElementById("cLineUrl").value,
-    mapUrl:document.getElementById("cMapUrl").value
-  };
-  if(!await saveMeta())return;
-  closeModal("contactModal");
+contactInput("hours").addEventListener("input",renderHoursHint);
+window.openContactManage=function(){
+  Object.keys(CONTACT_INPUTS).forEach(k=>{contactInput(k).value=contact[k]||""});
+  renderHoursHint();
+  openSettingForm("contactModal",()=>JSON.stringify(contactFormValue()));
+};
+// 網址：少了 https:// 幫忙補上；不是網址的回傳 null（前台的按鈕會點了沒反應）
+function cleanLink(text){
+  if(!text)return "";
+  const url=/^https?:\/\//i.test(text)?text:`https://${text}`;
+  try{return !/\s/.test(text)&&new URL(url).hostname.includes(".")?url:null}catch(e){return null}
+}
+window.saveContactManage=async function(){
+  const next=contactFormValue();
+  for(const [key,label] of [["fbUrl","Facebook 連結"],["lineUrl","LINE 加好友連結"],["mapUrl","Google 地圖連結"]]){
+    next[key]=cleanLink(next[key]);
+    if(next[key]===null){
+      toast(`「${label}」看起來不是網址，請把 https:// 開頭的整段網址貼進來`,5000);
+      contactInput(key).focus();
+      return;
+    }
+  }
+  if(!await savingIn("contactModal",()=>saveMeta({contact:next})))return;
+  closeSettingForm("contactModal");
   toast("聯繫資訊已更新 ☁️");
-}
-window.saveContactManage=saveContactManage;
+};
 
 /* ── 網站文字：前台所有固定的字（標題、按鈕、提示…）──────────────────────
-   要改哪些字、預設是什麼，清單在 shop-render.js 的 TEXT_FIELDS（前台、每小時產生頁面也用同一份），
+   要改哪些字、預設是什麼，清單在 shop-render.js 的 TEXT_FIELDS（前台、自動產生的頁面也用同一份），
    這裡照清單自動排出表單：每一格留空＝用預設文字（灰色的字）。存在網站設定的 pageText。 */
 function openPageTextManage(){
   const wrap=document.getElementById("pageTextFields");
@@ -612,7 +615,7 @@ function openPageTextManage(){
   document.getElementById("ptChangedOnly").checked=false;
   wrap.oninput=e=>{if(e.target.dataset&&e.target.dataset.pt)refreshPageTextMarks()};
   refreshPageTextMarks();
-  openModal("pageTextModal");
+  openSettingForm("pageTextModal",()=>JSON.stringify([...wrap.querySelectorAll("[data-pt]")].map(el=>el.value.trim())));
 }
 // 每一格有沒有改過（有填字＝改過，留空＝預設文字），每一組標出共幾格、改了幾格
 function refreshPageTextMarks(){
@@ -650,9 +653,8 @@ async function savePageTextManage(){
     const value=el.value.trim();
     if(value)next[el.dataset.pt]=value;
   });
-  pageText=next;
-  if(!await saveMeta())return;
-  closeModal("pageTextModal");
+  if(!await savingIn("pageTextModal",()=>saveMeta({pageText:next})))return;
+  closeSettingForm("pageTextModal");
   toast("網站文字已更新 ☁️");
 }
 window.savePageTextManage=savePageTextManage;
@@ -662,7 +664,7 @@ window.savePageTextManage=savePageTextManage;
 let buyInfoWorking=[];
 // 運費每件、每個地點都不一樣，預設請客人直接來問；付款方式要店家自己填
 const BUY_INFO_TEMPLATE=[
-  {q:"運送方式與運費",a:"運費依送貨地點與商品大小而定，歡迎透過 LINE 或電話直接詢問，我們會盡快回覆報價。"},
+  {q:"運送方式與運費",a:"運費依送貨地點和商品大小計算，歡迎直接問老闆，我們會盡快回覆報價。"},
   {q:"付款方式",a:""},
   {q:"送貨範圍與時間",a:""},
   {q:"安裝、組裝",a:""},
@@ -686,7 +688,7 @@ function renderBuyInfoRows(){
 function openBuyInfoManage(){
   buyInfoWorking=(Array.isArray(metaRaw.buyInfo)?metaRaw.buyInfo:[]).map(it=>({q:String(it?.q||""),a:String(it?.a||"")}));
   renderBuyInfoRows();
-  openModal("buyInfoModal");
+  openSettingForm("buyInfoModal",()=>JSON.stringify(buyInfoWorking.filter(it=>it.q.trim()||it.a.trim())));
 }
 window.openBuyInfoManage=openBuyInfoManage;
 window.addBuyInfoRow=function(){buyInfoWorking.push({q:"",a:""});renderBuyInfoRows();document.querySelector("#buyInfoRows .buyinfo-row:last-child input")?.focus()};
@@ -711,115 +713,68 @@ async function saveBuyInfoManage(){
   const next=buyInfoWorking.map(it=>({q:it.q.trim(),a:it.a.trim()})).filter(it=>it.q||it.a);
   const half=next.filter(it=>!it.q||!it.a).length;
   if(half&&!confirm(`有 ${half} 項只填了標題或內容，那幾項前台不會顯示。要先存起來嗎？`))return;
-  const prev=metaRaw.buyInfo;
-  metaRaw.buyInfo=next;
-  if(!await saveMeta()){metaRaw.buyInfo=prev;return}
-  closeModal("buyInfoModal");
+  if(!await savingIn("buyInfoModal",()=>saveMeta({buyInfo:next})))return;
+  closeSettingForm("buyInfoModal");
   toast("購買須知已更新 ☁️");
 }
 window.saveBuyInfoManage=saveBuyInfoManage;
 
 /* ── 首頁版面設定：顯示/隱藏區塊、首頁大圖、分類磚縮圖、手動挑選本月選品 ───── */
 let layoutHeroImage="";
-let heroUploading=false;
 let layoutCatImages={};
 let layoutPicksIds=[];
-function openLayoutSettings(){
-  document.getElementById("layoutShowPicks").checked=layout.showPicks!==false;
-  document.getElementById("layoutShowCatTiles").checked=layout.showCatTiles!==false;
+let layoutUploads=new Map(); // 正在上傳的照片格（"hero" 或分類 id）→ 代號；同一格又選了別張、視窗重開，晚到的舊結果就不算
+window.openLayoutSettings=function(){
+  const show=id=>document.getElementById(id);
+  show("layoutShowPicks").checked=layout.showPicks!==false;
+  show("layoutShowCatTiles").checked=layout.showCatTiles!==false;
+  layoutUploads=new Map();
   layoutHeroImage=layout.heroImage||"";
-  layoutCatImages={};
-  catalog.forEach(c=>{layoutCatImages[c.id]=c.image||""});
+  layoutCatImages=Object.fromEntries(catalog.map(c=>[c.id,c.image||""]));
   layoutPicksIds=(layout.picksProductIds||[]).filter(id=>products.some(p=>p.id===id));
-  document.getElementById("picksSearchInput").value="";
-  renderHeroImageSlot();
-  renderCatTileImageSlots();
+  show("picksSearchInput").value="";
+  renderLayoutPhotos();
   renderPicksSelected();
   renderPicksCandidates();
-  openModal("layoutModal");
+  openSettingForm("layoutModal",()=>JSON.stringify([show("layoutShowPicks").checked,show("layoutShowCatTiles").checked,layoutHeroImage,layoutCatImages,layoutPicksIds,layoutUploads.size]));
+};
+// 首頁大圖和每個分類磚的照片格，樣子跟商品照片一樣
+function renderLayoutPhotos(){
+  const slot=(key,img,width)=>`<div class="photo-slot${img?" has-img":""}${layoutUploads.has(key)?" is-uploading":""}">
+      ${img?`<img class="slot-img" src="${escapeHTML(photoUrlAt(img,width))}" alt="">`:""}
+      <div class="slot-overlay">${img?"更換":"上傳照片"}</div>
+      <input type="file" class="slot-file-input" accept="image/*" aria-label="選照片" onchange="handleLayoutPhoto('${key}',event)">
+      ${img?`<button type="button" class="slot-del" title="拿掉這張照片" aria-label="拿掉這張照片" onclick="setLayoutPhoto('${key}','')">×</button>`:""}
+      ${layoutUploads.has(key)?'<div class="slot-uploading-badge">上傳中…</div>':""}
+    </div>`;
+  document.getElementById("heroImageSlotWrap").innerHTML=slot("hero",layoutHeroImage,400);
+  document.getElementById("catTileImagesWrap").innerHTML=catalog.filter(c=>!c.hidden).map(c=>
+    `<div>${slot(c.id,layoutCatImages[c.id],240)}<div class="layout-cat-name">${escapeHTML(c.name)}</div></div>`).join("")||'<div class="catmgr-hint">目前沒有分類</div>';
 }
-window.openLayoutSettings=openLayoutSettings;
-function renderHeroImageSlot(){
-  const wrap=document.getElementById("heroImageSlotWrap");
-  wrap.innerHTML=`
-    <div class="photo-slot${layoutHeroImage?" has-img":""}${heroUploading?" is-uploading":""}">
-      ${layoutHeroImage?`<img class="slot-img" src="${normalizePhotoUrl(layoutHeroImage)}">`:""}
-      <div class="slot-overlay">${layoutHeroImage?"更換":"上傳照片"}</div>
-      <input type="file" class="slot-file-input" accept="image/*" onchange="handleHeroImageFile(event)">
-      ${layoutHeroImage?`<button class="slot-del" onclick="event.stopPropagation();clearHeroImage()">×</button>`:""}
-      ${heroUploading?`<div class="slot-uploading-badge">上傳中…</div>`:""}
-    </div>
-  `;
-}
-let heroUploadToken=0;
-function handleHeroImageFile(event){
+window.setLayoutPhoto=function(key,photo){
+  if(key==="hero")layoutHeroImage=photo;else layoutCatImages[key]=photo;
+  renderLayoutPhotos();
+};
+// 跟商品照片一樣傳到圖床、只存網址：照片直接塞進網站設定的話，每個客人打開網站都要先下載它，首頁會變慢
+window.handleLayoutPhoto=async function(key,event){
   const file=event.target.files[0];
   if(!file)return;
   event.target.value=""; // 清空，方便下次選同一個檔案也會觸發 change
-  // 每次選檔都換一個新代號，兩條非同步流程（本機縮圖／Cloudinary 上傳）
-  // 寫回 layoutHeroImage 前都要確認代號沒變，避免其中一個用比較舊的結果
-  // 蓋掉另一個已經算好的新結果。
-  const token=++heroUploadToken;
-  const reader=new FileReader();
-  reader.onload=async e=>{
-    const preview=await resizeSquareImage(e.target.result,900,0.85);
-    if(heroUploadToken!==token)return;
-    layoutHeroImage=preview;
-    renderHeroImageSlot();
-  };
-  reader.readAsDataURL(file);
-  // 跟商品照片同一套做法：本機先產生預覽版本讓畫面立刻有反應，背景同時
-  // 把原始檔上傳到 Cloudinary，成功就換成網址（存進 Firestore 的網站設定
-  // 才不會被一張大圖塞爆）；失敗就維持本機版本，不影響存檔。
-  heroUploading=true;
-  renderHeroImageSlot();
-  uploadToCloudinary(file).then(url=>{
-    if(heroUploadToken!==token)return;
-    layoutHeroImage=url;
-  }).catch(e=>{
-    console.warn("首頁大圖上傳 Cloudinary 失敗，改用本機暫存",e);
-    if(heroUploadToken===token)toast("圖床上傳失敗，已改用本機暫存，建議稍後重新上傳這張照片",4000);
-  }).finally(()=>{
-    if(heroUploadToken!==token)return;
-    heroUploading=false;
-    renderHeroImageSlot();
-  });
-}
-window.handleHeroImageFile=handleHeroImageFile;
-function clearHeroImage(){layoutHeroImage="";renderHeroImageSlot()}
-window.clearHeroImage=clearHeroImage;
-function renderCatTileImageSlots(){
-  const wrap=document.getElementById("catTileImagesWrap");
-  const visible=catalog.filter(c=>!c.hidden);
-  if(!visible.length){wrap.innerHTML='<div class="catmgr-hint">目前沒有分類</div>';return}
-  wrap.innerHTML=visible.map(c=>{
-    const img=layoutCatImages[c.id]||"";
-    return `
-      <div>
-        <div class="photo-slot${img?" has-img":""}">
-          ${img?`<img class="slot-img" src="${img}">`:""}
-          <div class="slot-overlay">${img?"更換":"上傳"}</div>
-          <input type="file" class="slot-file-input" accept="image/*" onchange="handleCatImageFile('${c.id}',event)">
-          ${img?`<button class="slot-del" onclick="event.stopPropagation();clearCatImage('${c.id}')">×</button>`:""}
-        </div>
-        <div style="font-size:11px;color:var(--muted);text-align:center;margin-top:4px">${escapeHTML(c.name)}</div>
-      </div>
-    `;
-  }).join("");
-}
-function handleCatImageFile(catId,event){
-  const file=event.target.files[0];
-  if(!file)return;
-  const reader=new FileReader();
-  reader.onload=async e=>{
-    layoutCatImages[catId]=await resizeSquareImage(e.target.result,320,0.82);
-    renderCatTileImageSlots();
-  };
-  reader.readAsDataURL(file);
-}
-window.handleCatImageFile=handleCatImageFile;
-function clearCatImage(catId){layoutCatImages[catId]="";renderCatTileImageSlots()}
-window.clearCatImage=clearCatImage;
+  const token={},mine=()=>layoutUploads.get(key)===token;
+  layoutUploads.set(key,token);
+  renderLayoutPhotos();
+  let photo="";
+  try{
+    photo=await uploadToCloudinary(file);
+  }catch(e){
+    console.warn("版面照片上傳圖床失敗，改用縮小過的本機版本",e);
+    try{photo=await resizeSquareImage(await fileToDataUrl(file),key==="hero"?900:320,.85)}catch(e2){}
+    if(mine())toast(photo?"圖床上傳失敗，先用縮小過的版本，建議稍後重新上傳這張照片":"這張照片讀不到，請換一張試試",4000);
+  }
+  if(!mine())return;
+  layoutUploads.delete(key);
+  if(photo)setLayoutPhoto(key,photo);else renderLayoutPhotos();
+};
 function renderPicksSelected(){
   const wrap=document.getElementById("picksSelectedList");
   if(!layoutPicksIds.length){
@@ -864,8 +819,9 @@ function addPick(id){
 window.addPick=addPick;
 function renderPicksCandidates(){
   const wrap=document.getElementById("picksCandidatesList");
-  const q=(document.getElementById("picksSearchInput").value||"").trim().toLowerCase();
-  const list=products.filter(p=>isLive(p)&&!layoutPicksIds.includes(p.id)&&(!q||(p.name||"").toLowerCase().includes(q))).slice(0,30);
+  const q=document.getElementById("picksSearchInput").value.trim();
+  const live=products.filter(p=>isLive(p)&&!layoutPicksIds.includes(p.id));
+  const list=(q?searchList(live,q):live).slice(0,30);
   if(!list.length){wrap.innerHTML='<div class="catmgr-hint" style="padding:6px">沒有符合的商品</div>';return}
   wrap.innerHTML=list.map(p=>`
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 6px;cursor:pointer;border-radius:6px" onclick="addPick('${p.id}')" onmouseover="this.style.background='var(--cream)'" onmouseout="this.style.background='transparent'">
@@ -875,24 +831,20 @@ function renderPicksCandidates(){
   `).join("");
 }
 window.renderPicksCandidates=renderPicksCandidates;
-async function saveLayoutSettings(){
-  if(heroUploading){toast("首頁大圖還在上傳中，請稍候幾秒再儲存");return}
+window.saveLayoutSettings=async function(){
+  if(layoutUploads.size){toast("照片還在上傳中，請稍候幾秒再儲存");return}
   const next={
     showPicks:document.getElementById("layoutShowPicks").checked,
     showCatTiles:document.getElementById("layoutShowCatTiles").checked,
     heroImage:layoutHeroImage,
     picksProductIds:layoutPicksIds.slice()
   };
-  catalog.forEach(c=>{
-    if(layoutCatImages[c.id])c.image=layoutCatImages[c.id];
-    else delete c.image;
-  });
-  layout=next;
-  if(!await saveMeta())return;
-  closeModal("layoutModal");
+  const nextCatalog=catalog.map(({image,...c})=>layoutCatImages[c.id]?{...c,image:layoutCatImages[c.id]}:c);
+  if(!await savingIn("layoutModal",()=>saveMeta({layout:next,catalog:nextCatalog})))return;
+  closeSettingForm("layoutModal");
+  updateMigrateMenu();
   toast("首頁版面已更新 ☁️");
-}
-window.saveLayoutSettings=saveLayoutSettings;
+};
 
 /* ── 批次上傳照片（依檔名比對商品，沿用前台邏輯）───────────────── */
 let bulkReplaceMode=false;
@@ -933,19 +885,6 @@ window.openBulkUploadModal=function(){
   if(!bulkBusy)document.getElementById("bulkLog").innerHTML=""; // 還在處理的話，進度留著
   openModal("bulkUploadModal");
 };
-// 這件商品現在的完整照片＋對應的原圖（原圖補到跟照片一樣長，位置才對得上）。
-// 讀不到就丟出錯誤、這件先不處理——不能拿不完整的照片去蓋掉原本的
-async function currentGallery(p){
-  let photos=(p.photos||[]).filter(Boolean),originals=[];
-  const snap=await getDoc(galleryDocRef(p.id));
-  if(snap.exists()){
-    const data=snap.data();
-    const full=(data.photos||[]).filter(Boolean);
-    if(full.length){photos=full;originals=data.photoOriginals||[]}
-  }
-  photos=photos.slice(0,MAX_PHOTOS);
-  return{photos,originals:photos.map((_,i)=>originals[i]||"")};
-}
 // 一張照片：跟商品編輯一樣先傳到圖床；圖床失敗才退回存在資料庫（畫質、容量都比較差，會提醒）
 async function uploadBulkPhoto(file){
   try{
@@ -995,25 +934,22 @@ async function handleBulkFiles(event){
         if(items.length>picked.length)notes.push(`有 ${items.length-picked.length} 張超過 ${MAX_PHOTOS} 張上限，沒有放進去`);
         if(uploaded.some(u=>u.local))notes.push("有照片沒傳上圖床，先存在資料庫裡，建議之後再上傳一次");
         const noteText=notes.length?`（${notes.join("；")}）`:"";
+        const cover=[await thumbFor(photos[0])];
         if(existing){
-          const next={...existing,photos:[await thumbFor(photos[0])],photoCount:photos.length};
-          // 取代後照片可能變少：顏色／款式指到已經沒有的照片，就改成「不換照片」
-          if(bulkReplaceMode&&Array.isArray(existing.options))next.options=existing.options.map(o=>Number.isInteger(o.photo)&&o.photo>=photos.length?{...o,photo:null}:o);
-          await ensureNoConflict([existing]);
-          await saveGallery(existing.id,photos,originals);
-          await writeProducts([next],{check:false});
-          Object.assign(existing,next); // 兩份都存好了才改畫面上的資料
+          await patchProducts([existing],p=>{
+            p.photos=cover;p.photoCount=photos.length;
+            // 取代後照片可能變少：顏色／款式指到已經沒有的照片，就改成「不換照片」
+            if(Array.isArray(p.options))p.options=p.options.map(o=>Number.isInteger(o.photo)&&o.photo>=photos.length?{...o,photo:null}:o);
+          },{gallery:{photos,originals}});
           counts.matched++;
           lines.push(`✓ 比對到「${safeName}」${existing.status==="archived"?"（封存中）":""}，已${bulkReplaceMode?"取代成":"補上"} ${uploaded.length} 張照片${noteText}`);
         }else{
           // 比對不到就建立新商品，先封存：還沒有分類、尺寸、價格，不要馬上出現在前台
           const product={
             id:uid(),status:"archived",sortOrder:nextSortOrder(),mainCat:"",subCat:null,name,size:"",
-            dimensions:{width:"",depth:"",height:""},specs:[],desc:"",
-            photos:[await thumbFor(photos[0])],photoCount:photos.length
+            dimensions:{width:"",depth:"",height:""},specs:[],desc:"",photos:cover,photoCount:photos.length
           };
-          await saveGallery(product.id,photos,originals);
-          await writeProducts([product],{check:false});
+          await writeProducts([product],{check:false,gallery:{photos,originals}});
           products.push(product);
           counts.created++;
           lines.push(`＋ 找不到「${safeName}」，已建立新商品，先放在「已封存」${noteText}`);
@@ -1021,7 +957,7 @@ async function handleBulkFiles(event){
       }catch(e){
         counts.failed++;
         console.warn("批次上傳失敗",name,e);
-        lines.push(`✗ 「${safeName}」沒有存成功：${escapeHTML(e.message||String(e))}`);
+        lines.push(`✗ 「${safeName}」沒有存成功：${escapeHTML(plainError(e))}`);
       }finally{
         done++;
       }
@@ -1096,7 +1032,7 @@ window.previewUniform=async function(){
         counts.ok++;
         cell.innerHTML=`<div class="uniform-pair"><img alt="現在"><span>→</span><img alt="統一後"></div><div class="uniform-name"></div>`;
         const [before,after]=cell.querySelectorAll("img");
-        before.src=src;after.src=result.dataUrl;
+        before.src=photoUrlAt(p.photos.find(Boolean),400);after.src=result.dataUrl;
       }else{
         counts.skip++;
         cell.innerHTML=`<div class="uniform-pair"><img alt="現在"></div><div class="uniform-name"></div><div class="uniform-skip"></div>`;
@@ -1135,24 +1071,20 @@ window.runUniform=async function(){
         if(skipped.length){counts.skipped++;notes.push(`－ 「${escapeHTML(p.name||"")}」${escapeHTML(skipped.join("；"))}`)}
         const changedCount=next.filter((url,k)=>url!==gallery.photos[k]).length;
         if(!changedCount){if(!skipped.length)counts.same++;continue}
-        await ensureNoConflict([p]);
-        await saveGallery(p.id,next,gallery.originals);
-        const updated={...p,photos:[await thumbFor(next[0])],photoCount:next.length};
-        await patchProducts([updated],["photos","photoCount"]);
-        Object.assign(p,updated);
-        backup.items.push({id:p.id,photos:gallery.photos});
+        const cover=[await thumbFor(next[0])];
+        await patchProducts([p],x=>{x.photos=cover;x.photoCount=next.length},{gallery:{photos:next,originals:gallery.originals}});
+        backup.items.push({id:p.id,photos:gallery.photos,after:next});
         try{localStorage.setItem(UNIFORM_BACKUP_KEY,JSON.stringify(backup))}catch(e){}
         counts.changed++;counts.photos+=changedCount;
       }catch(e){
-        if(e instanceof SaveCancelled){notes.push(`－ 「${escapeHTML(p.name||"")}」剛被別的裝置改過，這件先跳過`);counts.skipped++;continue}
         counts.failed++;
         console.warn("統一照片失敗",p.name,e);
-        notes.push(`✗ 「${escapeHTML(p.name||"")}」沒有處理成功：${escapeHTML(e.message||String(e))}`);
+        notes.push(`✗ 「${escapeHTML(p.name||"")}」沒有處理成功：${escapeHTML(plainError(e))}`);
       }
     }
   }finally{setUniformBusy(false)}
   const summary=[`調整了 ${counts.changed} 件商品、共 ${counts.photos} 張照片`,`${counts.same} 件本來就一致`,counts.skipped&&`${counts.skipped} 件有照片沒動`,counts.failed&&`${counts.failed} 件失敗`].filter(Boolean).join("，");
-  log.innerHTML=`完成：${summary}。前台大約一小時內會跟著更新。${notes.length?"<br><br>"+notes.join("<br>"):""}`;
+  log.innerHTML=`完成：${summary}。前台重新整理就看得到。${notes.length?"<br><br>"+notes.join("<br>"):""}`;
   document.getElementById("uniformPreview").innerHTML="";
   updateUniformUndo();
   renderTable();
@@ -1163,7 +1095,7 @@ window.undoUniform=async function(){
   if(!backup)return;
   if(!confirm(`要把 ${backup.items.length} 件商品的照片換回統一之前的樣子嗎？`))return;
   setUniformBusy(true);
-  const left=[];
+  const left=[],changedSince=[];
   let restored=0;
   try{
     for(let i=0;i<backup.items.length;i++){
@@ -1172,10 +1104,10 @@ window.undoUniform=async function(){
       log.textContent=`復原中…（${i+1}/${backup.items.length}）「${p.name||""}」`;
       try{
         const gallery=await currentGallery(p);
-        await saveGallery(p.id,item.photos,item.photos.map((_,k)=>gallery.originals[k]||""));
-        const updated={...p,photos:[await thumbFor(item.photos[0])],photoCount:item.photos.length};
-        await patchProducts([updated],["photos","photoCount"]);
-        Object.assign(p,updated);
+        // 統一之後又換過、加過照片的不動，不然會把後來的照片蓋掉
+        if(item.after&&JSON.stringify(gallery.photos)!==JSON.stringify(item.after)){changedSince.push(p.name||"");continue}
+        const cover=[await thumbFor(item.photos[0])];
+        await patchProducts([p],x=>{x.photos=cover;x.photoCount=item.photos.length},{gallery:{photos:item.photos,originals:item.photos.map((_,k)=>gallery.originals[k]||"")}});
         restored++;
       }catch(e){
         console.warn("復原照片失敗",p.name,e);
@@ -1187,7 +1119,7 @@ window.undoUniform=async function(){
     if(left.length)localStorage.setItem(UNIFORM_BACKUP_KEY,JSON.stringify({...backup,items:left}));
     else localStorage.removeItem(UNIFORM_BACKUP_KEY);
   }catch(e){}
-  log.textContent=`已換回 ${restored} 件商品原本的照片${left.length?`，還有 ${left.length} 件沒成功，可以再按一次復原`:""}。`;
+  log.textContent=`已換回 ${restored} 件商品原本的照片${left.length?`，還有 ${left.length} 件沒成功，可以再按一次復原`:""}${changedSince.length?`；${changedSince.map(n=>`「${n}」`).join("、")}之後又換過照片，沒有動`:""}。`;
   updateUniformUndo();
   renderTable();
 };
@@ -1212,14 +1144,16 @@ window.toggleQuickCatMode=function(force){
   quickCatSelected.clear();
   document.body.classList.toggle("quickcat-mode",quickCatMode);
   document.getElementById("quickCatToggleBtn").classList.toggle("active",quickCatMode);
-  if(quickCatMode){
-    document.getElementById("quickCatMain").innerHTML=catalog.map(c=>`<option value="${escapeHTML(c.id)}">${escapeHTML(c.name)}</option>`).join("");
-    updateQuickCatSubSelect();
-    updateBulkControls();
-  }
+  renderBulkChoices();
   updateQuickCatCount();
   renderTable();
 };
+// 批次操作列的分類、標籤選單
+function renderBulkChoices(){
+  document.getElementById("quickCatMain").innerHTML=catalog.map(c=>`<option value="${escapeHTML(c.id)}">${escapeHTML(c.name)}</option>`).join("");
+  updateQuickCatSubSelect();
+  updateBulkControls();
+}
 window.updateQuickCatSubSelect=function(){
   const mainId=document.getElementById("quickCatMain").value;
   const sub=document.getElementById("quickCatSub");
@@ -1273,32 +1207,40 @@ function renderBulkFigures(){
     renderBulkFigures();
   }));
 }
-// 改好幾件商品：先寫進資料庫，寫不進去就把畫面上的改動還原，資料庫跟畫面才不會對不上
-async function saveProductsChange(list,mutate){
-  const before=list.map(p=>JSON.parse(JSON.stringify(p)));
-  let saved=0;
+const copyOf=p=>JSON.parse(JSON.stringify(p));
+const replaceData=(p,data)=>{Object.keys(p).forEach(k=>delete p[k]);Object.assign(p,data)};
+// 沒存成功：把畫面還原成改之前的樣子，資料庫跟畫面才不會對不上（很多件分批寫時，前面已經寫進去的留著）
+function undoChange(list,before,e,prefix){
+  list.forEach((p,i)=>{if(stampOf(p)===stampOf(before[i]))replaceData(p,before[i])});
+  toast(saveErrorText(e,prefix),e.cancelled?6000:4000);
+}
+function refreshList(){updateTotalCount();renderSidebar();renderTable()}
+// 上架、封存、垃圾桶：整筆寫入，所以先檢查有沒有被別的裝置改過，有就先問
+async function saveProductsChange(list,change){
+  const before=list.map(copyOf);
   try{
     await ensureNoConflict(list);
-    list.forEach(mutate);
-    while(saved<list.length){
-      const chunk=list.slice(saved,saved+400);
-      await writeProducts(chunk,{check:false});
-      saved+=chunk.length;
-    }
+    list.forEach(p=>change(p));
+    await writeProducts(list,{check:false});
     return true;
   }catch(e){
-    list.forEach((p,i)=>{
-      if(i<saved)return;
-      Object.keys(p).forEach(k=>delete p[k]);
-      Object.assign(p,before[i]);
-    });
-    toast(saveErrorText(e,"儲存失敗"),e.cancelled?6000:4000);
+    undoChange(list,before,e,"儲存失敗");
     return false;
-  }finally{
-    updateTotalCount();
-    renderSidebar();
-    renderTable();
-  }
+  }finally{refreshList()}
+}
+/* 只改幾個欄位（順序、分類、標籤、價格、匯入 CSV…）：只寫有變的，其他欄位維持資料庫裡的樣子，不會蓋到別的裝置剛改的，所以不用問。
+   畫面先變，沒存成功再還原。change 可能跑兩次（別的裝置剛改過的，要拿最新的內容再改一次），所以只能寫成「設成什麼」，也不能刪欄位 */
+async function saveProductFields(list,change,prefix="儲存失敗"){
+  const before=list.map(copyOf);
+  list.forEach(p=>change(p));
+  renderTable();
+  try{
+    await patchProducts(list,change,{before});
+    return true;
+  }catch(e){
+    undoChange(list,before,e,prefix);
+    return false;
+  }finally{refreshList()}
 }
 const moveToTrash=p=>{p.trashedFrom=p.status;p.status="trashed";p.trashedAt=Date.now()};
 // 救回：回到丟掉之前的狀態（上架中或封存）；回到上架的排到最後面
@@ -1313,7 +1255,7 @@ async function applyQuickCat(){
   const subId=document.getElementById("quickCatSub").value||null;
   if(!mainId){toast("還沒有分類，先到「分類管理」新增");return}
   const targets=products.filter(p=>quickCatSelected.has(p.id));
-  if(await saveProductsChange(targets,p=>{p.mainCat=mainId;p.subCat=subId})){
+  if(await saveProductFields(targets,p=>{p.mainCat=mainId;p.subCat=subId})){
     toast(`已將 ${targets.length} 個商品分類為「${getMainName(mainId)}」☁️`);
     finishBulk();
   }
@@ -1329,18 +1271,20 @@ window.applyBulkAction=async function(){
   const action=document.getElementById("bulkAction").value;
   if(action==="category")return applyQuickCat();
   const selected=products.filter(p=>quickCatSelected.has(p.id));
-  let targets,mutate,done;
+  let targets,change,done,save=saveProductFields;
   if(action==="publish"){
     targets=selected.filter(p=>p.status!=="active");
     if(!targets.length){toast("勾選的商品都已經在上架中");return}
     if(!confirm(`把 ${targets.length} 個商品上架嗎？上架後前台就看得到。`))return;
-    mutate=p=>{delete p.trashedFrom;delete p.trashedAt;p.status="active";p.sortOrder=nextSortOrder()};
-    done=`已上架 ${targets.length} 個商品`;
+    save=saveProductsChange;
+    change=p=>{delete p.trashedFrom;delete p.trashedAt;p.status="active";p.sortOrder=nextSortOrder()};
+    done=`已上架 ${targets.length} 個商品${noCatNote(targets)}`;
   }else if(action==="archive"){
     targets=selected.filter(isLive);
     if(!targets.length){toast("勾選的商品裡沒有上架中的");return}
     if(!confirm(`把 ${targets.length} 個商品封存嗎？封存後前台看不到，隨時可以還原上架。`))return;
-    mutate=p=>{p.status="archived"};
+    save=saveProductsChange;
+    change=p=>{p.status="archived"};
     done=`已封存 ${targets.length} 個商品`;
   }else if(action==="addTag"||action==="removeTag"){
     const key=document.getElementById("bulkTag").value;
@@ -1349,97 +1293,67 @@ window.applyBulkAction=async function(){
     const adding=action==="addTag";
     targets=selected.filter(p=>(p.badges||[]).includes(key)!==adding);
     if(!targets.length){toast(adding?`勾選的商品都已經有「${def.label}」`:`勾選的商品都沒有「${def.label}」`);return}
-    mutate=adding?p=>{p.badges=[...(p.badges||[]),key]}:p=>{p.badges=(p.badges||[]).filter(b=>b!==key)};
+    change=p=>{const others=(p.badges||[]).filter(b=>b!==key);p.badges=adding?[...others,key]:others};
     done=`已${adding?"加上":"拿掉"} ${targets.length} 個商品的「${def.label}」標籤`;
   }else if(action==="figure"){
     const choice=validDimFigure(bulkFigureChoice);
     targets=selected.filter(p=>(p.dimFigure||"")!==choice);
     if(!targets.length){toast("勾選的商品已經都是這張示意圖");return}
-    mutate=p=>{p.dimFigure=choice};
+    change=p=>{p.dimFigure=choice};
     done=`已更換 ${targets.length} 個商品的尺寸示意圖`;
   }else if(action==="trash"){
     targets=selected.filter(p=>p.status!=="trashed");
     if(!targets.length){toast("勾選的商品都已經在垃圾桶裡");return}
     if(!confirm(`把 ${targets.length} 個商品丟進垃圾桶嗎？${TRASH_DAYS} 天內都可以在「垃圾桶」救回來。`))return;
-    mutate=moveToTrash;
+    save=saveProductsChange;
+    change=moveToTrash;
     done=`已把 ${targets.length} 個商品丟進垃圾桶，${TRASH_DAYS} 天內可以救回`;
   }else if(action==="untrash"){
     targets=selected.filter(p=>p.status==="trashed");
     if(!targets.length){toast("勾選的商品裡沒有在垃圾桶的");return}
-    mutate=takeOutOfTrash;
+    save=saveProductsChange;
+    change=takeOutOfTrash;
     done=`已救回 ${targets.length} 個商品`;
   }else return;
-  if(await saveProductsChange(targets,mutate)){
-    toast(done+" ☁️");
-    finishBulk();
-  }
+  const bar=document.getElementById("quickCatBar");
+  bar.inert=true; // 存好之前不要連按兩次
+  const ok=await save(targets,change);
+  bar.inert=false;
+  if(!ok)return;
+  toast(done+" ☁️",3200);
+  finishBulk();
 };
+// 上架的商品沒有分類：客人點分類找不到，提醒一聲
+function noCatNote(list){
+  const n=list.filter(p=>!getMainCat(p.mainCat)).length;
+  return !n?"":list.length===1?"，但還沒有分類，客人點分類會找不到它":`，其中 ${n} 個還沒有分類，客人點分類會找不到`;
+}
 
-/* ── 表格列拖曳排序（只在依顯示順序、無篩選時開放）─────────────── */
-let dragProductId=null;
-const tbodyEl=document.getElementById("tbody");
-tbodyEl.addEventListener("dragstart",e=>{
-  const tr=e.target.closest("tr[draggable='true']");
-  if(!tr)return;
-  dragProductId=tr.dataset.id;
-  tr.classList.add("dragging");
-});
-tbodyEl.addEventListener("dragend",()=>{
-  document.querySelectorAll("#tbody tr").forEach(tr=>tr.classList.remove("dragging","drag-over"));
-  dragProductId=null;
-});
-tbodyEl.addEventListener("dragover",e=>{
-  const tr=e.target.closest("tr[draggable='true']");
-  if(!tr||!dragProductId||tr.dataset.id===dragProductId)return;
-  e.preventDefault();
-  tr.classList.add("drag-over");
-});
-tbodyEl.addEventListener("dragleave",e=>{
-  const tr=e.target.closest("tr");
-  if(tr)tr.classList.remove("drag-over");
-});
-tbodyEl.addEventListener("drop",async e=>{
-  const tr=e.target.closest("tr[draggable='true']");
-  if(!tr||!dragProductId)return;
-  e.preventDefault();
-  tr.classList.remove("drag-over");
-  const targetId=tr.dataset.id;
-  const srcId=dragProductId;
-  dragProductId=null;
-  if(targetId===srcId)return;
-  await reorderProductRow(srcId,targetId);
+/* ── 表格列拖曳排序（按表頭的 ⠿ 打開；要先在左邊選一個分類，沒有篩選、搜尋時才能拖）─────────────── */
+const productOfRow=tr=>products.find(p=>p.id===tr.dataset.id);
+const sameGroup=(a,b)=>a.mainCat===b.mainCat&&(a.subCat||null)===(b.subCat||null);
+makeSortable(document.getElementById("tbody"),{
+  row:"tr.reorderable",
+  mouseAnywhere:true,
+  same:(a,b)=>sameGroup(productOfRow(a),productOfRow(b)),
+  missText:"前台是照子分類分組的，只能跟同一個子分類的商品換順序",
+  onDrop:(a,b)=>reorderProductRow(a.dataset.id,b.dataset.id)
 });
 async function reorderProductRow(srcId,targetId){
-  // 拖曳範圍要跟畫面上看到的一致：有選分類時只在該分類內重排，不動其他分類商品的順序
-  let list=products.slice();
-  if(catFilterMain){
-    list=list.filter(p=>p.mainCat===catFilterMain);
-    if(catFilterSub)list=list.filter(p=>p.subCat===catFilterSub);
-  }
-  // 依照畫面上目前的排序欄位排列（可能是名稱、分類…等，不一定是自訂順序），
-  // 這樣拖曳的來源／目標位置才會跟使用者看到的列一致
-  list=list.filter(isLive).sort((a,b)=>sortDir*sortCompare(a,b));
-  const srcIdx=list.findIndex(p=>p.id===srcId);
-  const targetIdx=list.findIndex(p=>p.id===targetId);
-  if(srcIdx<0||targetIdx<0)return;
-  // 重排後把「這個子集合原本占用的 sortOrder 數值」原地重新分配，
-  // 不會影響到子集合以外商品之間的相對順序
-  const orderSlots=list.map(p=>p.sortOrder??0);
-  const [moved]=list.splice(srcIdx,1);
-  list.splice(targetIdx,0,moved);
-  list.forEach((p,i)=>p.sortOrder=orderSlots[i]);
-  renderTable();
-  try{
-    await patchProducts(list,["sortOrder"]);
-    toast("前台順序已更新 ☁️");
-  }catch(e){
-    toast("排序更新失敗："+(e.message||String(e)),4000);
-  }
+  const src=products.find(p=>p.id===srcId);
+  // 同一組（同主分類、同子分類）裡才照 sortOrder 排：只重排這一組，把這一組原本用的號碼重新分配，不會動到別組
+  const list=products.filter(p=>isLive(p)&&sameGroup(p,src)).sort(catalogOrderCompare(catalog));
+  const slots=list.map(p=>p.sortOrder??0);
+  slots.forEach((n,i)=>{if(i&&n<=slots[i-1])slots[i]=slots[i-1]+1}); // 號碼重複的順便錯開，不然換了位置看起來沒變
+  if(!moveItem(list,list.findIndex(p=>p.id===srcId),list.findIndex(p=>p.id===targetId)))return;
+  const order=new Map(list.map((p,i)=>[p.id,slots[i]]));
+  if(await saveProductFields(list,p=>{p.sortOrder=order.get(p.id)},"順序沒有存成功"))toast("前台順序已更新 ☁️");
 }
 
 /* ── 商品新增／編輯（照片處理沿用前台邏輯）───────────────────── */
 const MAX_PHOTOS=5;
-let editingProductId=null;
+let editingProductId=null; // 正在編輯哪一件；新增、複製時是 null
+let newProductId="";       // 新商品的編號，打開視窗時先決定：存到一半斷線、再按一次儲存，才不會變成兩件一樣的
 let workingPhotos=[];
 // 跟 workingPhotos 一一對應的「裁切前原圖」，只有在真的上傳新照片時才會被換掉；
 // 套用裁切／縮放時只改 workingPhotos，這個陣列維持原樣，之後才有辦法回去重新調整。
@@ -1447,12 +1361,19 @@ let workingPhotosOriginal=[];
 let workingSpecs=[];
 let workingVariants=[];  // 規格：[{name,width,depth,height,price}]（前台先選規格，尺寸、價格跟著換；見 shop-render.js「規格」）
 let workingOptions=[];   // 顏色／款式：[{name,color,photo}]，編輯時 photo 是第幾格照片（從 0 開始，跟格子上的號碼一致），存檔時換成第幾張；null＝不換照片
-let productModalToken=0; // 開窗後非同步讀照片期間又開了別的商品時，舊的讀取結果不要蓋掉畫面
 let productFormBaseline=null; // 開窗時表單的內容，用來判斷有沒有還沒儲存的修改
-// 正在背景上傳到 Cloudinary 的照片格編號，畫面上疊「上傳中…」用
-let slotsUploading=new Set();
+// 照片清單讀到哪了（完整照片存在子文件，打開編輯才去讀）：loading 讀取中／ready 讀好了／failed 讀不到，見 loadProductPhotos
+let photoLoad={state:"ready",count:0};
+let photoBaseline=null;  // 讀好時的照片，用來判斷有沒有動過照片
+let photoJobs=[];        // 正在背景上傳的照片，見 startPhotoJob
 
 function productsCol(){return collection(db,"sitedata",SITE_DOC,"products")}
+// 讀整個資料夾。斷線時資料庫不會說失敗，而是給「手邊有的」（多半是空的）：當成讀取失敗，不然會以為商品都不見了
+async function readAll(col){
+  const snap=await getDocs(col);
+  if(snap.metadata?.fromCache)throw Object.assign(new Error("offline"),{code:"unavailable"});
+  return snap.docs;
+}
 function galleryDocRef(id){return doc(db,"sitedata",SITE_DOC,"products",id,"gallery","full")}
 function uid(){return Math.random().toString(36).slice(2,10)}
 function nextSortOrder(){return products.length?Math.max(...products.map(p=>p.sortOrder??0))+1:0}
@@ -1474,100 +1395,120 @@ function sanitizeProductForWrite(p){
 class SaveCancelled extends Error{
   constructor(){super("已取消，沒有儲存。請重新整理頁面（F5）載入最新內容後再改一次");this.cancelled=true}
 }
-const saveErrorText=(e,prefix)=>e?.cancelled?e.message:`${prefix}：${e?.message||String(e)}`;
+const stampOf=data=>data?.updatedAt??null;
+// 資料庫、網路的錯誤訊息是英文的，常見的換成看得懂的話
+function plainError(e){
+  const text=`${e?.code||""} ${e?.message||e||""}`;
+  if(/permission|unauthenticated|insufficient/i.test(text))return "登入可能過期了，請重新整理頁面、再登入一次";
+  if(/resource-exhausted|quota/i.test(text))return "資料庫今天的免費用量用完了，請明天再試";
+  if(/unavailable|network|failed to fetch|offline|deadline|timeout/i.test(text))return "網路不穩，請確認網路後再試一次";
+  return e?.message||String(e);
+}
+const saveErrorText=(e,prefix)=>e?.cancelled?e.message:`${prefix}：${plainError(e)}`;
 const clockText=t=>{const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`};
+// 這幾件商品在資料庫裡現在的樣子：id → 內容（沒有的就是被永久刪除了）
+async function readRemote(list){
+  const snaps=list.length<=3?await Promise.all(list.map(p=>getDoc(doc(productsCol(),p.id)))):await readAll(productsCol());
+  return new Map(snaps.filter(s=>s.exists()).map(s=>[s.id,s.data()]));
+}
 async function ensureNoConflict(list){
   const existing=list.filter(p=>p&&p.id);
   if(!existing.length)return;
-  const remote=new Map();
+  let remote;
   try{
-    if(existing.length<=3){
-      const snaps=await Promise.all(existing.map(p=>getDoc(doc(productsCol(),p.id))));
-      snaps.forEach((s,i)=>{if(s.exists())remote.set(existing[i].id,s.data())});
-    }else{
-      (await getDocs(productsCol())).forEach(s=>remote.set(s.id,s.data()));
-    }
+    remote=await readRemote(existing);
   }catch(e){
     console.warn("沒辦法先檢查別的裝置有沒有改過，直接儲存",e);
     return;
   }
-  const changed=existing.filter(p=>remote.has(p.id)&&(remote.get(p.id).updatedAt??null)!==(p.updatedAt??null));
+  const changed=existing.filter(p=>remote.has(p.id)&&stampOf(remote.get(p.id))!==stampOf(p));
   if(!changed.length)return;
   const names=changed.slice(0,3).map(p=>`「${p.name||"未命名商品"}」`).join("、")+(changed.length>3?` 等 ${changed.length} 個商品`:"");
   const latest=Math.max(...changed.map(p=>remote.get(p.id).updatedAt||0));
   const when=latest?`（${clockText(latest)}）`:"";
   if(!confirm(`${names} 剛剛在別的裝置或別的分頁被修改過${when}，這個畫面上的還是舊的內容。\n\n按「確定」：用你現在的版本蓋掉。\n按「取消」：先不要存，重新整理頁面看最新的內容。`))throw new SaveCancelled();
 }
-// 整筆寫入（存檔前先檢查有沒有被別的裝置改過）
-async function writeProducts(list,{check=true}={}){
+// 整筆寫入（存檔前先檢查有沒有被別的裝置改過）。
+// gallery＝{photos,originals}：那一件商品的照片清單一起寫，同一批要嘛都存好、要嘛都沒動，封面和完整照片不會對不起來
+async function writeProducts(list,{check=true,gallery=null}={}){
   if(check)await ensureNoConflict(list);
+  const galleryData=gallery&&await galleryForWrite(gallery);
   for(let i=0;i<list.length;i+=400){ // 一次批次寫入最多 500 筆
     const chunk=list.slice(i,i+400);
     const stamp=Date.now();
     const batch=writeBatch(db);
     chunk.forEach(p=>batch.set(doc(productsCol(),p.id),{...sanitizeProductForWrite(p),updatedAt:stamp}));
+    if(galleryData)batch.set(galleryDocRef(chunk[0].id),galleryData);
     await batch.commit();
     chunk.forEach(p=>p.updatedAt=stamp);
   }
 }
-// 只寫指定的幾個欄位（沒有值的欄位略過），其他欄位維持資料庫裡的樣子
-async function patchProducts(list,fields){
-  for(let i=0;i<list.length;i+=400){
-    const chunk=list.slice(i,i+400);
-    const stamp=Date.now();
-    const batch=writeBatch(db);
-    chunk.forEach(p=>{
-      const data={updatedAt:stamp};
-      fields.forEach(k=>{if(p[k]!==undefined)data[k]=p[k]});
-      batch.set(doc(productsCol(),p.id),data,{merge:true});
+/* 只寫有變的欄位，其他欄位維持資料庫裡的樣子。change：怎麼改這件商品（只能設值、不能刪欄位）；gallery：同 writeProducts。
+   畫面上的資料已經先改了的話，before 給改之前的樣子（跟 list 一一對應），才知道哪些欄位有變。
+   寫之前先看一眼資料庫：
+   - 別的裝置剛改過的，拿最新的內容來改，寫好後畫面上的也換成最新的。不換的話，這個畫面會以為自己手上的就是最新的，
+     接著編輯同一件商品，就會不問一聲把別人改好的內容蓋回舊的。
+   - 別的裝置已經永久刪除的不寫，不然會多出一件只有幾個欄位的空商品。 */
+async function patchProducts(list,change,{before=null,gallery=null}={}){
+  if(!list.length)return;
+  const galleryData=gallery&&await galleryForWrite(gallery);
+  let remote=null;
+  try{remote=await readRemote(list)}catch(e){console.warn("沒辦法先檢查別的裝置有沒有改過",e)}
+  const jobs=[];
+  list.forEach((p,i)=>{
+    if(remote&&!remote.has(p.id)){products=products.filter(x=>x!==p);return}
+    const latest=remote?.get(p.id),newer=!!latest&&stampOf(latest)!==stampOf(p);
+    const base=newer?latest:before?before[i]:p,next=copyOf(base),patch={};
+    change(next);
+    Object.keys(next).forEach(k=>{if(JSON.stringify(next[k])!==JSON.stringify(base[k]))patch[k]=next[k]});
+    if(Object.keys(patch).length||galleryData)jobs.push({p,next,patch,newer});
+    else if(newer)replaceData(p,latest);
+  });
+  for(let i=0;i<jobs.length;i+=400){
+    const chunk=jobs.slice(i,i+400),stamp=Date.now(),batch=writeBatch(db);
+    chunk.forEach(({p,patch})=>batch.set(doc(productsCol(),p.id),{...patch,updatedAt:stamp},{merge:true}));
+    if(galleryData)batch.set(galleryDocRef(chunk[0].p.id),galleryData);
+    await batch.commit();
+    chunk.forEach(({p,next,patch,newer})=>{
+      if(newer)replaceData(p,next);
+      else if(!before)Object.assign(p,patch);
+      if(remote)p.updatedAt=stamp; // 沒看到資料庫現在的樣子就先不動，之後編輯這件時才會再檢查一次
     });
-    await batch.commit();
-    chunk.forEach(p=>p.updatedAt=stamp);
   }
 }
-// 商品文件只存封面照＋photoCount，完整多張照片存在 products/{id}/gallery/full 子文件，
-// 編輯商品時才讀取，前台清單／表格讀取才不會把所有照片都抓下來。
-// photoOriginals 是跟 photos 一一對應的「裁切前原圖」，讓管理員之後還能回去重新調整裁切／縮放。
-async function loadGallery(id){
-  try{
-    const snap=await getDoc(galleryDocRef(id));
-    if(!snap.exists())return{photos:[],originals:[]};
+/* ── 照片清單 ───────────────────────────────────────────────────
+   商品文件只存封面照＋photoCount，完整多張照片存在 products/{id}/gallery/full 子文件，
+   編輯商品時才讀取，前台清單／表格讀取才不會把所有照片都抓下來。
+   photoOriginals 是跟 photos 一一對應的「裁切前原圖」，讓管理員之後還能回去重新調整裁切／縮放。 */
+// 這件商品現在的完整照片＋對應的原圖（原圖補到跟照片一樣長，位置才對得上）。
+// 讀不到就丟出錯誤，用的地方要停下來、不能當成「沒有照片」——不然會拿不完整的照片去蓋掉原本的
+async function currentGallery(p){
+  let photos=(p.photos||[]).filter(Boolean),originals=[];
+  const snap=await getDoc(galleryDocRef(p.id));
+  if(snap.exists()){
     const data=snap.data();
-    return{
-      photos:(data.photos||[]).filter(Boolean),
-      originals:data.photoOriginals||[]
-    };
-  }catch(e){
-    console.warn("圖庫讀取失敗",e);
-    return{photos:[],originals:[]};
+    const full=(data.photos||[]).filter(Boolean);
+    if(full.length){photos=full;originals=data.photoOriginals||[]}
   }
+  photos=photos.slice(0,MAX_PHOTOS);
+  return{photos,originals:photos.map((_,i)=>originals[i]||"")};
 }
-// Firestore 單一文件硬性上限 1,048,576 bytes；抓保守一點的安全值，
+// 要寫進子文件的內容。Firestore 單一文件硬性上限 1,048,576 bytes，抓保守一點的安全值，
 // 避免加上欄位名稱等其他 JSON 開銷後還是壓線超過。
 const GALLERY_SIZE_BUDGET=950000;
-function galleryPayloadSize(photos,originals,batchBackup){
-  return JSON.stringify({photos,photoOriginals:originals,batchBackup}).length;
-}
-async function saveGallery(id,photos,originals){
+async function galleryForWrite({photos,originals}){
   // batchBackup 是以前「復原上次搬遷」用的備份，那個功能拿掉了，存檔時順便清掉、空出文件空間
-  const batchBackup=null;
-  const cleanPhotos=(photos||[]).filter(Boolean);
-  const rawOriginals=originals||[];
+  const data={photos:photos.filter(Boolean),photoOriginals:originals,batchBackup:null};
   // 原圖畫質/尺寸階梯式往下調，直到整包資料在安全範圍內為止：多數情況第一階
   // 就會過關、畫質幾乎沒差；只有照片內容特別難壓縮（木紋、布紋等細節很多）
   // 或單一商品塞滿 5 張照片時，才會再往下調更保守的尺寸/畫質，確保一定存得進去，
   // 不會因為某張照片特別難壓縮就一直存檔失敗。
   const steps=[{maxDim:1600,quality:0.86},{maxDim:1300,quality:0.8},{maxDim:1000,quality:0.72},{maxDim:750,quality:0.6}];
-  let cleanOriginals=rawOriginals;
   for(const step of steps){
-    cleanOriginals=await Promise.all(rawOriginals.map(o=>capOriginalDataUrl(o,step.maxDim,step.quality)));
-    if(galleryPayloadSize(cleanPhotos,cleanOriginals,batchBackup)<GALLERY_SIZE_BUDGET)break;
+    data.photoOriginals=await Promise.all(originals.map(o=>capOriginalDataUrl(o,step.maxDim,step.quality)));
+    if(JSON.stringify(data).length<GALLERY_SIZE_BUDGET)break;
   }
-  await setDoc(galleryDocRef(id),{
-    photos:cleanPhotos,
-    photoOriginals:cleanOriginals,
-    batchBackup
-  });
+  return data;
 }
 
 window.openModal=function(id){document.getElementById(id).classList.add("open")};
@@ -1576,7 +1517,8 @@ document.addEventListener("keydown",e=>{
   const open=document.querySelectorAll(".modal-overlay.open");
   if(open.length){
     e.preventDefault();
-    open[open.length-1].querySelector(".modal-close")?.click();
+    const top=open[open.length-1];
+    if(!top.querySelector(".modal").inert)top.querySelector(".modal-close")?.click(); // 正在儲存的先不關
   }else closeHeaderDropdowns();
 });
 window.closeModal=function(id){document.getElementById(id).classList.remove("open")};
@@ -1654,7 +1596,7 @@ window.copyAiPrompt=async function(fromTextarea=false){
     if(!document.getElementById("pName").value.trim()){toast("請先填寫商品名稱");return}
     area.value=buildAiDescPrompt();
   }
-  const hasPhoto=workingPhotos.some(Boolean);
+  const hasPhoto=!!firstPhoto();
   document.getElementById("aiPhotoBtn").hidden=!hasPhoto;
   document.getElementById("aiPhotoNote").hidden=!hasPhoto;
   document.getElementById("aiNoPhoto").hidden=hasPhoto;
@@ -1670,9 +1612,11 @@ function closeAiHelper(){
   box.querySelector("details").open=false;
 }
 window.closeAiHelper=closeAiHelper;
+// 第 1 張照片（完整的照片清單還沒讀到時，先用封面）
+const firstPhoto=()=>workingPhotos.find(Boolean)||(photoLoad.state==="ready"?"":photoLoad.product?.photos?.find(Boolean));
 // 下載第 1 張照片給 AI 看：圖床的照片轉成 1600px 以內的 jpg，檔案小、AI 也看得清楚
 window.downloadAiPhoto=async function(){
-  const src=workingPhotos.find(Boolean);
+  const src=firstPhoto();
   if(!src)return;
   const fileName=`${(document.getElementById("pName").value.trim()||"商品照片").replace(/[\\/:*?"<>|]/g,"_")}.jpg`;
   const url=/res\.cloudinary\.com/i.test(src)?src.replace(/\/image\/upload\//,"/image/upload/c_limit,w_1600,f_jpg,q_auto/"):normalizePhotoUrl(src);
@@ -1701,9 +1645,7 @@ function updateMigrateMenu(){
 // 貼連結、還是之前已經搬過的）直接跳過，這個工具可以放心重複執行。
 window.migratePhotosToCloudinary=async function(){
   const targets=products.filter(p=>isLive(p)&&(p.photos||[]).length);
-  const heroIsBase64=/^data:/i.test(layout.heroImage||"");
-  const catImagesBase64=catalog.filter(c=>/^data:/i.test(c.image||"")).length;
-  if(!targets.length&&!heroIsBase64&&!catImagesBase64){toast("目前沒有可以搬遷的照片");return}
+  if(!targets.length&&!isLocalPhoto(layout.heroImage)&&!catalog.some(c=>isLocalPhoto(c.image))){toast("目前沒有可以搬遷的照片");return}
   if(!confirm(`將把還沒搬過去的照片（之前圖床上傳失敗、暫存在資料庫裡的商品照片、首頁大圖、分類磚圖）上傳到 Cloudinary、換成網址儲存，最多會檢查 ${targets.length} 個商品（已經是網址的會自動跳過）。確定要執行嗎？`))return;
   toast(`開始搬遷照片到圖床，共檢查 ${targets.length} 個商品…`,4000);
   let done=0,skipped=0,failed=0;
@@ -1718,9 +1660,8 @@ window.migratePhotosToCloudinary=async function(){
   };
   for(const p of targets){
     try{
-      const gallery=await loadGallery(p.id);
-      const sourcePhotos=gallery.photos.length?gallery.photos:(p.photos||[]);
-      const sourceOriginals=gallery.originals.length?gallery.originals:sourcePhotos;
+      const {photos:sourcePhotos,originals}=await currentGallery(p); // 讀不到就跳到下面的 catch，算這件失敗、不動它
+      const sourceOriginals=originals.map((o,i)=>o||sourcePhotos[i]);
       if(sourcePhotos.every(isMigrated)&&sourceOriginals.every(isMigrated)){skipped++;continue}
       const newFullPhotos=[];
       const newOriginals=[];
@@ -1729,14 +1670,12 @@ window.migratePhotosToCloudinary=async function(){
         // 兩邊共用同一個結果，避免對同一張圖重複打兩次 Cloudinary 上傳。
         const uploaded=await migrateOne(sourcePhotos[i]);
         newFullPhotos.push(uploaded);
-        const origSrc=sourceOriginals[i]||sourcePhotos[i];
+        const origSrc=sourceOriginals[i];
         newOriginals.push(origSrc===sourcePhotos[i]?uploaded:await migrateOne(origSrc));
       }
       if(!newFullPhotos.length)continue;
-      // 先寫圖庫子文件，確定成功以後才更新商品文件的封面縮圖（只寫封面那個欄位）
-      await saveGallery(p.id,newFullPhotos,newOriginals);
-      p.photos=[isUrl(newFullPhotos[0])?newFullPhotos[0]:await resizeToThumb(newFullPhotos[0])];
-      await patchProducts([p],["photos"]);
+      const cover=[await thumbFor(newFullPhotos[0])];
+      await patchProducts([p],x=>{x.photos=cover},{gallery:{photos:newFullPhotos,originals:newOriginals}});
       done++;
     }catch(e){
       console.warn("搬遷照片失敗："+p.name,e);
@@ -1746,27 +1685,20 @@ window.migratePhotosToCloudinary=async function(){
   // 首頁大圖／分類磚圖如果也還是舊的 base64（這個機制上線前設定的），一併搬到
   // Cloudinary——這兩個是使用者打開首頁最先看到的內容，base64 直接塞在網站設定
   // 文件裡，會拖慢抓取設定的速度，也是首頁 LCP（最大內容繪製時間）變慢的常見原因。
-  let metaChanged=false;
-  if(/^data:/i.test(layout.heroImage||"")){
-    try{
-      const blob=await(await fetch(layout.heroImage)).blob();
-      layout.heroImage=await uploadToCloudinary(blob);
-      metaChanged=true;
-    }catch(e){
-      console.warn("首頁大圖搬遷失敗",e);
-    }
-  }
+  const moved={};
+  const migrateMeta=async (src,label)=>{
+    if(!isLocalPhoto(src))return src;
+    try{return await migrateOne(src)}catch(e){console.warn(`${label}搬遷失敗`,e);return src}
+  };
+  const hero=await migrateMeta(layout.heroImage,"首頁大圖");
+  if(hero!==layout.heroImage)moved.layout={...layout,heroImage:hero};
+  const nextCatalog=[];
   for(const c of catalog){
-    if(!/^data:/i.test(c.image||""))continue;
-    try{
-      const blob=await(await fetch(c.image)).blob();
-      c.image=await uploadToCloudinary(blob);
-      metaChanged=true;
-    }catch(e){
-      console.warn("分類磚圖搬遷失敗："+c.name,e);
-    }
+    const image=await migrateMeta(c.image,`分類磚圖「${c.name}」`);
+    nextCatalog.push(image===c.image?c:{...c,image});
   }
-  if(metaChanged)await saveMeta();
+  if(nextCatalog.some((c,i)=>c!==catalog[i]))moved.catalog=nextCatalog;
+  if(Object.keys(moved).length)await saveMeta(moved);
   updateMigrateMenu();
   toast(failed?`完成 ${done} 個，跳過 ${skipped} 個，${failed} 個失敗`:`已搬遷 ${done} 個商品的照片，跳過 ${skipped} 個（本來就是網址）☁️`,4500);
   renderTable();
@@ -1777,22 +1709,20 @@ window.migratePhotosToCloudinary=async function(){
    PHOTO_TARGET_W x PHOTO_TARGET_H 的最終圖片，取代原本自動置中的做法，
    讓每張商品照片可以自己決定要露出哪個部分、佔框架多大比例。 */
 let cropState=null;
+let cropOpening=0; // 照片還在載入時就關掉、又開了另一張：晚到的那張不算
 window.openCropEditor=async function(slotIdx){
   // 一律從「裁切前的原圖」重新裁，不是拿上次裁完的結果再裁一次，
   // 這樣才能保留原始畫質、也才能隨時改變主意調回去。
-  // 如果這個欄位還沒有原圖紀錄（例如這個功能上線前就存在的舊商品），
-  // 就把目前看到的這張照片直接當作原圖存起來，之後至少不會再繼續劣化。
-  if(!workingPhotosOriginal[slotIdx]&&workingPhotos[slotIdx]){
-    workingPhotosOriginal[slotIdx]=workingPhotos[slotIdx];
-  }
   const src=workingPhotosOriginal[slotIdx]||workingPhotos[slotIdx];
   if(!src)return;
+  const opening=++cropOpening;
   const cropImg=document.getElementById("cropImg");
   const viewport=document.getElementById("cropViewport");
   openModal("cropModal");
   cropImg.style.transform="none";
   try{
     const img=await loadImage(normalizePhotoUrl(src));
+    if(opening!==cropOpening)return;
     // 用實際版面量出來的視窗大小來算，不用寫死的數字，避免手機/桌面版尺寸不同時算錯
     const vw=viewport.clientWidth,vh=viewport.clientHeight;
     const iw=img.naturalWidth,ih=img.naturalHeight;
@@ -1809,6 +1739,7 @@ window.openCropEditor=async function(slotIdx){
     document.getElementById("cropRotateSlider").value=0;
     updateCropTransform();
   }catch(e){
+    if(opening!==cropOpening)return;
     toast("圖片載入失敗，無法調整");
     closeCropModal();
   }
@@ -1816,6 +1747,7 @@ window.openCropEditor=async function(slotIdx){
 window.closeCropModal=function(){
   closeModal("cropModal");
   cropState=null;
+  cropOpening++;
 };
 function updateCropTransform(){
   if(!cropState)return;
@@ -1905,7 +1837,7 @@ window.autoCenterCrop=function(){
 };
 window.applyCrop=async function(){
   if(!cropState)return;
-  const slotIdx=cropState.slotIdx;
+  const slot=cropState.slotIdx;
   const img=document.getElementById("cropImg");
   const canvas=document.createElement("canvas");
   canvas.width=PHOTO_TARGET_W;
@@ -1923,47 +1855,44 @@ window.applyCrop=async function(){
     ctx.drawImage(img,-cropState.iw/2,-cropState.ih/2,cropState.iw,cropState.ih);
     dataUrl=canvas.toDataURL("image/jpeg",0.86);
   }catch(e){
-    toast("套用失敗，這張圖片可能不支援線上裁切（跨網域圖片限制），請改用「新增/更換」重新上傳",4000);
+    toast("套用失敗，這張圖片可能不支援線上裁切（跨網域圖片限制），請重新上傳這張照片",4000);
     closeCropModal();
     return;
   }
+  // 還沒有原圖紀錄的（這個功能上線前就存在的舊商品），把裁切前的這張當作原圖存起來，之後才調得回去
+  if(!workingPhotosOriginal[slot])workingPhotosOriginal[slot]=workingPhotos[slot];
   // 先用剛裁好的結果讓畫面立刻有反應，背景再把這張圖傳到 Cloudinary，
   // 傳完會把 workingPhotos 換成 Cloudinary 網址（比較不佔資料庫空間），
   // 如果上傳失敗，這張剛裁好的結果還是留著能用，不會整個操作都白費。
-  workingPhotos[slotIdx]=dataUrl;
+  workingPhotos[slot]=dataUrl;
   closeCropModal();
-  slotsUploading.add(slotIdx);
-  renderPhotoSlots();
+  const job=startPhotoJob(slot);
   try{
-    const blob=await(await fetch(dataUrl)).blob();
-    const url=await uploadToCloudinary(blob);
-    if(workingPhotos[slotIdx]===dataUrl)workingPhotos[slotIdx]=url; // 這段等待期間使用者沒有再做別的變動才覆蓋
+    const url=await uploadToCloudinary(await(await fetch(dataUrl)).blob());
+    if(!job.live())return;
+    workingPhotos[job.slot]=url;
     toast("照片已調整");
   }catch(e){
     console.warn("裁切結果上傳 Cloudinary 失敗，先留在本機",e);
-    toast("照片已調整，但圖床上傳失敗，暫時先存在本機（建議稍後重新裁切一次）",4000);
-  }
-  slotsUploading.delete(slotIdx);
-  renderPhotoSlots();
+    if(job.live())toast("照片已調整，但圖床上傳失敗，暫時先存在本機（建議稍後重新裁切一次）",4000);
+  }finally{endPhotoJob(job)}
 };
 
-window.renderCatSelect=function(){
-  const main=document.getElementById("pMainCat");
-  main.innerHTML=catalog.map(c=>`<option value="${escapeHTML(c.id)}">${escapeHTML(c.name)}</option>`).join("");
+// 商品視窗的主分類、子分類選單（重畫時保留已經選好的）
+function renderCatSelect(){
+  const main=document.getElementById("pMainCat"),sub=document.getElementById("pSubCat"),keep=[main.value,sub.value];
+  main.innerHTML='<option value="">（請選擇主分類）</option>'+catalog.map(c=>`<option value="${escapeHTML(c.id)}">${escapeHTML(c.name)}</option>`).join("");
+  setCatSelect(...keep);
+}
+function setCatSelect(mainId,subId){
+  document.getElementById("pMainCat").value=getMainCat(mainId)?mainId:"";
   updateSubSelect();
-};
+  document.getElementById("pSubCat").value=getSubName(mainId,subId)?subId:"";
+}
 window.updateSubSelect=function(){
-  const mainId=document.getElementById("pMainCat").value;
-  const sub=document.getElementById("pSubCat");
-  const wrap=document.getElementById("pSubCatWrap");
-  const main=getMainCat(mainId);
-  if(main?.subs?.length){
-    sub.innerHTML=main.subs.map(s=>`<option value="${escapeHTML(s.id)}">${escapeHTML(s.name)}</option>`).join("");
-    wrap.style.display="block";
-  }else{
-    sub.innerHTML="";
-    wrap.style.display="none";
-  }
+  const subs=getMainCat(document.getElementById("pMainCat").value)?.subs||[];
+  document.getElementById("pSubCat").innerHTML=subs.length?'<option value="">（不指定子分類）</option>'+subs.map(s=>`<option value="${escapeHTML(s.id)}">${escapeHTML(s.name)}</option>`).join(""):"";
+  document.getElementById("pSubCatWrap").style.display=subs.length?"":"none";
 };
 
 window.addSpecRow=function(part="",w="",d="",h=""){
@@ -2070,6 +1999,9 @@ function syncDimsFromVariants(){
     el.readOnly=lock;
     el.title=lock?"有填規格時，這裡自動用最小的規格；要改請改下面的規格":"";
   });
+  // 寬深高是程式填的，不會觸發打字的事件：示意圖、Google 搜尋預覽要自己更新
+  scheduleFigureRefresh();
+  renderSeoPreview();
 }
 function renderVariantEditor(){
   const editor=document.getElementById("variantEditor");
@@ -2090,23 +2022,26 @@ function renderVariantEditor(){
   syncDimsFromVariants();
 }
 window.addVariantRow=function(){
+  const first=!workingVariants.length;
   // 第一次新增規格：把目前填的寬深高帶進第一個規格，不用重打
-  if(!workingVariants.length){
+  if(first){
     const val=id=>document.getElementById(id).value.trim();
     if(val("pWidth")||val("pDepth")||val("pHeight"))workingVariants.push({name:"",width:val("pWidth"),depth:val("pDepth"),height:val("pHeight"),price:""});
   }
   workingVariants.push({name:"",width:"",depth:"",height:"",price:""});
   renderVariantEditor();
-  document.querySelector("#variantEditor .variant-row:first-child input")?.focus();
+  document.querySelector(`#variantEditor .variant-row:${first?"first":"last"}-child input`)?.focus(); // 第一次先填帶進來的那個規格，之後跳到新的那一列
 };
 
 /* ── 顏色／款式編輯 ─────────────────────────────────────────── */
+const OPTION_COLOR="#d8cbb8"; // 新增一個顏色時先用的色塊
 function renderOptionEditor(){
   const editor=document.getElementById("optionEditor");
   if(!editor)return;
-  const filledSlots=workingPhotos.map((photo,k)=>photo?k:-1).filter(k=>k>=0);
+  // 照片清單還沒讀好（或讀不到）時，照商品記的張數列，已經選好的「換成照片 N」才不會看起來不見
+  const filledSlots=photoLoad.state==="ready"?[...workingPhotos.keys()].filter(k=>workingPhotos[k]):[...Array(photoLoad.count).keys()];
   editor.innerHTML=workingOptions.map((o,i)=>`<div class="option-row" data-i="${i}">
-    <input type="color" value="${/^#[0-9a-f]{6}$/i.test(o.color||"")?o.color:"#d8cbb8"}" title="顏色" aria-label="顏色">
+    <input type="color" value="${/^#[0-9a-f]{6}$/i.test(o.color||"")?o.color:OPTION_COLOR}" title="顏色" aria-label="顏色">
     <input type="text" value="${escapeHTML(o.name||"")}" placeholder="名稱，例：白橡、梧桐木紋" aria-label="顏色名稱">
     <select aria-label="點了換成哪張照片"><option value="">不換照片</option>${filledSlots.map(k=>`<option value="${k}"${o.photo===k?" selected":""}>換成照片 ${k+1}</option>`).join("")}</select>
     <button type="button" class="spec-del-btn" aria-label="刪除這個顏色">×</button>
@@ -2121,18 +2056,10 @@ function renderOptionEditor(){
   });
 }
 window.addOptionRow=function(){
-  workingOptions.push({name:"",color:"#d8cbb8",photo:null});
+  workingOptions.push({name:"",color:OPTION_COLOR,photo:null});
   renderOptionEditor();
   document.querySelector("#optionEditor .option-row:last-child input[type=text]")?.focus();
 };
-// 照片換位置或刪掉時，顏色／款式指定的照片格跟著調整（換掉照片內容、補到空格都不用動）
-function remapOptionPhotos(mapIndex){
-  workingOptions.forEach(o=>{
-    if(!Number.isInteger(o.photo))return;
-    const next=mapIndex(o.photo);
-    o.photo=Number.isInteger(next)?next:null;
-  });
-}
 window.setLeadTime=function(text){document.getElementById("pLeadTime").value=text};
 
 /* ── 價格：自動加「$」和千分位 ───────────────────────────────── */
@@ -2183,170 +2110,161 @@ function productFormState(){
   const val=id=>document.getElementById(id).value;
   return JSON.stringify([val("pMainCat"),val("pSubCat"),val("pName"),val("pPrice"),val("pSalePrice"),val("pSaleEnd"),val("pLeadTime"),
     getCheckedBadges(),val("pWidth"),val("pDepth"),val("pHeight"),workingSpecs.filter(sp=>sp.part||sp.w||sp.d||sp.h),
-    workingDimFigure,document.getElementById("pDesc").innerHTML,workingPhotos,workingOptions,val("pSeoDesc"),workingVariants.filter(v=>v.name||v.width||v.depth||v.height||v.price)]);
+    workingDimFigure,document.getElementById("pDesc").innerHTML,workingOptions,val("pSeoDesc"),workingVariants.filter(v=>v.name||v.width||v.depth||v.height||v.price)]);
 }
-function productFormDirty(){return productFormBaseline!==null&&productFormState()!==productFormBaseline}
-window.requestCloseProductModal=function(){
-  if(productFormDirty()&&!confirm("這個商品還有修改沒有儲存，確定要關閉嗎？（沒儲存的修改會不見）"))return;
+const photosChanged=()=>photoLoad.state==="ready"&&JSON.stringify(workingPhotos)!==photoBaseline;
+const productFormDirty=()=>productFormBaseline!==null&&(photoJobs.length>0||photosChanged()||productFormState()!==productFormBaseline);
+// 關掉商品視窗：還在讀的照片清單、還在上傳的照片都不算了，不會跑進下一件商品
+function closeProductWindow(){
+  photoLoad={state:"ready",count:0};
+  photoJobs=[];
   productFormBaseline=null;
   closeModal("productModal");
+}
+window.requestCloseProductModal=function(){
+  if(productFormDirty()&&!confirm(photoJobs.length
+    ?"還有照片正在上傳，現在關掉，照片和其他修改都不會存。確定要關閉嗎？"
+    :"這個商品還有修改沒有儲存，確定要關閉嗎？（沒儲存的修改會不見）"))return;
+  closeProductWindow();
 };
+// 關掉分頁、重新整理前也先問：商品、設定視窗有還沒儲存的修改，正在儲存，或正在批次處理照片
 window.addEventListener("beforeunload",e=>{
-  if(document.getElementById("productModal").classList.contains("open")&&productFormDirty()){e.preventDefault();e.returnValue=""}
+  const productOpen=document.getElementById("productModal").classList.contains("open");
+  if(productOpen&&productFormDirty()||Object.keys(settingForms).some(settingFormDirty)||document.querySelector(".modal[inert]")||uniformBusy||bulkBusy){e.preventDefault();e.returnValue=""}
 });
 window.duplicateProductRow=function(id){openProductModal(id,{copy:true})};
 
+/* ── 商品照片（5 格）─────────────────────────────────────────── */
+/* 讀這件商品的完整照片清單。讀好之前照片格先不能動；這時按儲存會等它讀完。
+   讀不到的話照片那一塊會說明、可以再讀一次，存檔時照片完全不動——當成「沒有照片」去存，會把原本的照片清掉。 */
+function loadProductPhotos(product){
+  const count=product?Math.min(MAX_PHOTOS,product.photoCount??(product.photos||[]).filter(Boolean).length):0;
+  const load=photoLoad={product,count,state:count?"loading":"ready"};
+  setWorkingPhotos([],[]);
+  if(count)load.done=currentGallery(product).then(({photos,originals})=>{
+    if(load!==photoLoad)return; // 已經關掉、換別件商品了
+    load.state="ready";
+    setWorkingPhotos(photos,originals);
+  }).catch(e=>{
+    console.warn("照片清單讀取失敗",e);
+    load.state="failed";
+    if(load===photoLoad)renderPhotoSlots();
+  });
+}
+window.reloadProductPhotos=()=>loadProductPhotos(photoLoad.product);
+const fiveSlots=list=>Array.from({length:MAX_PHOTOS},(_,i)=>list[i]||"");
+function setWorkingPhotos(photos,originals){
+  workingPhotos=fiveSlots(photos);
+  workingPhotosOriginal=fiveSlots(originals);
+  photoBaseline=JSON.stringify(workingPhotos);
+  renderPhotoSlots();
+}
+/* 正在背景上傳的照片：slot 是它現在在第幾格，前面的照片刪掉、拖曳對調時會跟著搬，傳完才放得進對的那一格。
+   視窗關掉、換別件商品、同一格又選了別張，就從 photoJobs 拿掉（live() 變成 false），晚到的結果不會放進來。 */
+function startPhotoJob(slot){
+  photoJobs=photoJobs.filter(j=>j.slot!==slot);
+  const job={slot,live:()=>photoJobs.includes(job)};
+  photoJobs.push(job);
+  renderPhotoSlots();
+  return job;
+}
+function endPhotoJob(job){
+  if(!job.live())return;
+  photoJobs=photoJobs.filter(j=>j!==job);
+  renderPhotoSlots();
+}
+// 照片換格子：map(原本第幾格) → 新的第幾格，沒有就是不要了。正在上傳的照片、顏色指定的照片一起跟著換
+function moveSlots(map){
+  const photos=[],originals=[];
+  workingPhotos.forEach((photo,k)=>{const to=map(k);if(to!=null){photos[to]=photo;originals[to]=workingPhotosOriginal[k]}});
+  workingPhotos=fiveSlots(photos);
+  workingPhotosOriginal=fiveSlots(originals);
+  photoJobs=photoJobs.filter(j=>{j.slot=map(j.slot);return j.slot!=null});
+  workingOptions.forEach(o=>{if(o.photo!=null)o.photo=map(o.photo)??null});
+  renderPhotoSlots();
+}
+function removePhoto(slot){
+  // 後面的照片往前補；還在上傳的格子就算是空的也留著位置
+  const keep=[...workingPhotos.keys()].filter(k=>k!==slot&&(workingPhotos[k]||photoJobs.some(j=>j.slot===k)));
+  moveSlots(k=>keep.includes(k)?keep.indexOf(k):null);
+}
+makeSortable(document.getElementById("photoSlots"),{
+  row:".photo-slot.has-img",
+  grip:".slot-drag-handle",
+  mouseAnywhere:true,
+  swap:true,
+  onDrop:(a,b)=>{
+    const from=Number(a.dataset.idx),to=Number(b.dataset.idx);
+    moveSlots(k=>k===from?to:k===to?from:k); // 兩張對調
+    toast("照片順序已更新，按「儲存商品」才會存起來");
+  }
+});
 function renderPhotoSlots(){
   const container=document.getElementById("photoSlots");
-  container.innerHTML="";
-  let dragSrcIdx=null;
-  for(let i=0;i<MAX_PHOTOS;i++){
-    const src=workingPhotos[i];
-    const slot=document.createElement("div");
-    slot.className="photo-slot"+(src?" has-img":"")+(slotsUploading.has(i)?" is-uploading":"");
-    slot.dataset.idx=i;
-    if(src){
-      const img=document.createElement("img");
-      img.className="slot-img";
-      img.src=normalizePhotoUrl(src);
-      img.alt="";
-      slot.appendChild(img);
-      slot.draggable=true;
-      slot.addEventListener("dragstart",e=>{
-        dragSrcIdx=i;
-        slot.classList.add("dragging");
-        e.dataTransfer.effectAllowed="move";
-      });
-      slot.addEventListener("dragend",()=>{
-        slot.classList.remove("dragging");
-        container.querySelectorAll(".photo-slot").forEach(s=>s.classList.remove("drag-over"));
-      });
-      slot.addEventListener("dragover",e=>{
-        e.preventDefault();
-        e.dataTransfer.dropEffect="move";
-        if(dragSrcIdx!==i)slot.classList.add("drag-over");
-      });
-      slot.addEventListener("dragleave",()=>slot.classList.remove("drag-over"));
-      slot.addEventListener("drop",e=>{
-        e.preventDefault();
-        slot.classList.remove("drag-over");
-        if(dragSrcIdx===null||dragSrcIdx===i)return;
-        const tmp=workingPhotos[dragSrcIdx];
-        workingPhotos[dragSrcIdx]=workingPhotos[i];
-        workingPhotos[i]=tmp;
-        const tmpOrig=workingPhotosOriginal[dragSrcIdx];
-        workingPhotosOriginal[dragSrcIdx]=workingPhotosOriginal[i];
-        workingPhotosOriginal[i]=tmpOrig;
-        const from=dragSrcIdx;
-        remapOptionPhotos(k=>k===from?i:k===i?from:k);
-        dragSrcIdx=null;
-        renderPhotoSlots();
-        toast("圖片順序已更新");
-      });
-      const handle=document.createElement("div");
-      handle.className="slot-drag-handle";
-      handle.textContent="⠿ 拖曳排序";
-      handle.addEventListener("mousedown",e=>e.stopPropagation());
-      slot.appendChild(handle);
-    }
-    const num=document.createElement("span");
-    num.className="slot-num";
-    num.textContent=i+1;
-    slot.appendChild(num);
-    if(slotsUploading.has(i)){
-      const spinner=document.createElement("div");
-      spinner.className="slot-uploading-badge";
-      spinner.textContent="上傳中…";
-      slot.appendChild(spinner);
-    }
-    const overlay=document.createElement("div");
-    overlay.className="slot-overlay";
-    overlay.innerHTML=src?"更換":"新增";
-    const file=document.createElement("input");
-    file.type="file";
-    file.accept="image/*";
-    file.className="slot-file-input";
-    file.addEventListener("change",event=>handleSlotFile(i,event));
-    slot.appendChild(file);
-    slot.appendChild(overlay);
-    if(src){
-      const del=document.createElement("button");
-      del.className="slot-del";
-      del.textContent="×";
-      del.addEventListener("click",event=>{
-        event.stopPropagation();
-        workingPhotos[i]="";
-        workingPhotosOriginal[i]="";
-        const newIndex=new Map();
-        workingPhotos.forEach((photo,idx)=>{if(photo)newIndex.set(idx,newIndex.size)});
-        remapOptionPhotos(k=>newIndex.get(k));
-        const filledPairs=workingPhotos.map((p,idx)=>[p,workingPhotosOriginal[idx]]).filter(([p])=>Boolean(p));
-        workingPhotos=new Array(MAX_PHOTOS).fill("");
-        workingPhotosOriginal=new Array(MAX_PHOTOS).fill("");
-        filledPairs.forEach(([photo,orig],index)=>{workingPhotos[index]=photo;workingPhotosOriginal[index]=orig});
-        renderPhotoSlots();
-      });
-      slot.appendChild(del);
-      const crop=document.createElement("button");
-      crop.className="slot-crop";
-      crop.title="調整照片位置與縮放";
-      crop.innerHTML="✂";
-      crop.addEventListener("click",event=>{
-        event.stopPropagation();
-        openCropEditor(i);
-      });
-      slot.appendChild(crop);
-    }
-    container.appendChild(slot);
+  if(photoLoad.state==="ready"){
+    container.innerHTML=workingPhotos.map((src,i)=>{
+      const uploading=photoJobs.some(j=>j.slot===i),n=i+1;
+      return `<div class="photo-slot${src?" has-img":""}${uploading?" is-uploading":""}" data-idx="${i}">
+        ${src?`<img class="slot-img" src="${escapeHTML(photoUrlAt(src,700))}" alt="">`:""}
+        <span class="slot-num">${n}</span>
+        <input type="file" class="slot-file-input" accept="image/*" aria-label="${src?`換掉第 ${n} 張照片`:"新增照片"}">
+        <div class="slot-overlay">${src?"更換":"新增"}</div>
+        ${src?`<button type="button" class="slot-del" title="拿掉這張照片" aria-label="拿掉第 ${n} 張照片">×</button>
+        <button type="button" class="slot-crop" title="調整照片位置與縮放" aria-label="調整第 ${n} 張照片的位置與縮放">✂</button>
+        <div class="slot-drag-handle" title="拖曳換順序">⠿ 拖曳排序</div>`:""}
+        ${uploading?'<div class="slot-uploading-badge">上傳中…</div>':""}
+      </div>`;
+    }).join("");
+    container.querySelectorAll(".photo-slot").forEach((el,i)=>{
+      el.querySelector(".slot-file-input").addEventListener("change",event=>handleSlotFile(i,event));
+      el.querySelector(".slot-del")?.addEventListener("click",()=>removePhoto(i));
+      el.querySelector(".slot-crop")?.addEventListener("click",()=>openCropEditor(i));
+    });
+  }else if(photoLoad.state==="loading"){
+    const cover=photoLoad.product.photos?.find(Boolean);
+    container.innerHTML=Array.from({length:photoLoad.count},(_,i)=>`<div class="photo-slot is-loading">${cover&&!i
+      ?`<img class="slot-img" src="${escapeHTML(photoUrlAt(cover,700))}" alt="">`:""}<div class="slot-overlay">讀取中…</div></div>`).join("");
+  }else{
+    container.innerHTML=`<div class="photo-load-note">這件商品的 ${photoLoad.count} 張照片沒有讀到，可能是網路不穩。${editingProductId?"其他欄位照樣可以改、可以存，照片不會動到。":"讀到照片之後才能儲存。"}
+      <button type="button" class="btn-secondary" onclick="reloadProductPhotos()">再讀一次照片</button></div>`;
   }
   renderOptionEditor(); // 照片張數變了，顏色／款式的「換成照片 N」選單跟著更新
 }
-function handleSlotFile(slotIdx,event){
+async function handleSlotFile(slot,event){
   const file=event.target.files[0];
   if(!file)return;
   event.target.value=""; // 清空，方便下次選同一個檔案也會觸發 change
-  const openedFor=editingProductId;
-  slotsUploading.add(slotIdx);
-  renderPhotoSlots();
-  uploadToCloudinary(file).then(url=>{
-    if(editingProductId!==openedFor)return; // 上傳期間切換到別的商品了，不要寫進現在畫面
+  const job=startPhotoJob(slot);
+  try{
+    const url=await uploadToCloudinary(file);
+    if(!job.live())return;
     // 原圖跟顯示用的圖先設成同一個網址（都是剛上傳的原始畫質），
     // 之後如果用裁切編輯器調整過，只有顯示用那份會換成裁切後的新網址，
     // 原圖這份維持不動，才能隨時回去重新調整。
-    workingPhotosOriginal[slotIdx]=url;
-    workingPhotos[slotIdx]=url;
-    // 去背照自動置中、統一大小（原圖那份不動，之後還能回去重新裁切）；處理完使用者沒換掉這格才放進去
-    return autoUniformUrl(url).then(uniform=>{
-      if(editingProductId===openedFor&&workingPhotos[slotIdx]===url)workingPhotos[slotIdx]=uniform;
-    });
-  }).catch(async e=>{
+    workingPhotos[job.slot]=workingPhotosOriginal[job.slot]=url;
+    // 去背照自動置中、統一大小（原圖那份不動，之後還能回去重新裁切）
+    const uniform=await autoUniformUrl(url);
+    if(job.live())workingPhotos[job.slot]=uniform;
+  }catch(e){
     console.warn("Cloudinary 上傳失敗，改用本機暫存",e);
-    if(editingProductId!==openedFor)return;
-    toast("圖床上傳失敗，已改用本機暫存，建議稍後重新上傳這張照片",4000);
+    if(!job.live())return;
     try{
-      const dataUrl=await new Promise((resolve,reject)=>{
-        const reader=new FileReader();
-        reader.onload=ev=>resolve(ev.target.result);
-        reader.onerror=reject;
-        reader.readAsDataURL(file);
-      });
-      if(editingProductId!==openedFor)return;
-      workingPhotosOriginal[slotIdx]=dataUrl;
-      workingPhotos[slotIdx]=await resizeImageToUniform(dataUrl);
+      const dataUrl=await fileToDataUrl(file),photo=await resizeImageToUniform(dataUrl);
+      if(!job.live())return;
+      workingPhotosOriginal[job.slot]=dataUrl;
+      workingPhotos[job.slot]=photo;
+      toast("圖床上傳失敗，已改用本機暫存，建議稍後重新上傳這張照片",4000);
     }catch(e2){
-      toast("圖片讀取失敗，請重試");
+      if(job.live())toast("這張照片讀不到，請換一張試試");
     }
-  }).finally(()=>{
-    slotsUploading.delete(slotIdx);
-    renderPhotoSlots();
-  });
+  }finally{endPhotoJob(job)}
 }
 
 /* ── 商品標籤（可在後台新增／改名／刪除，順序＝優先順序，存進 Firestore 的 tagDefs）── */
 function renderBadgeCheckboxes(selected){
   const wrap=document.getElementById("pBadges");
   if(!tagDefs.length){
-    wrap.innerHTML=`<span style="font-size:13px;color:var(--soft)">尚未建立任何標籤，點右邊「標籤管理」新增</span>`;
+    wrap.innerHTML=`<span style="font-size:13px;color:var(--soft)">還沒有標籤，到最上面的「網站設定 → 標籤管理」新增</span>`;
     return;
   }
   wrap.innerHTML=tagDefs.map(def=>`
@@ -2369,11 +2287,10 @@ function nextTagColor(){
 }
 window.openTagManage=function(){
   renderTagMgrList();
-  openModal("tagMgrModal");
+  openSettingForm("tagMgrModal",()=>JSON.stringify(tagDefs),saved=>{tagDefs=saved});
 };
 window.closeTagManage=async function(){
-  closeModal("tagMgrModal");
-  if(await saveMeta())toast("標籤已儲存 ☁️");
+  if(await finishManager("tagMgrModal",'#tagMgrList input[type="text"]',"標籤名稱不能空白，填好再按「完成」","標籤已儲存 ☁️"))updateBulkControls();
 };
 function renderTagMgrList(){
   const wrap=document.getElementById("tagMgrList");
@@ -2385,7 +2302,6 @@ function renderTagMgrList(){
   tagDefs.forEach((def)=>{
     const row=document.createElement("div");
     row.className="tagmgr-row";
-    row.draggable=true;
     row.dataset.key=def.key;
     row.innerHTML=`
       <span class="drag-handle" title="拖曳調整順序">⠿</span>
@@ -2395,49 +2311,15 @@ function renderTagMgrList(){
     `;
     const [,colorInput,nameInput,delBtn]=row.children;
     colorInput.addEventListener("input",()=>{def.color=colorInput.value});
-    nameInput.addEventListener("input",()=>{def.label=nameInput.value});
+    nameInput.addEventListener("input",()=>{def.label=nameInput.value.trim()});
     delBtn.onclick=()=>deleteTagRequest(def.key);
     wrap.appendChild(row);
   });
 }
-let dragTagKey=null;
-const tagMgrListEl=document.getElementById("tagMgrList");
-tagMgrListEl.addEventListener("dragstart",e=>{
-  const row=e.target.closest(".tagmgr-row");
-  if(!row)return;
-  dragTagKey=row.dataset.key;
-  row.classList.add("dragging");
-});
-tagMgrListEl.addEventListener("dragend",()=>{
-  tagMgrListEl.querySelectorAll(".tagmgr-row").forEach(r=>r.classList.remove("dragging","drag-over"));
-  dragTagKey=null;
-});
-tagMgrListEl.addEventListener("dragover",e=>{
-  const row=e.target.closest(".tagmgr-row");
-  if(!row||!dragTagKey||row.dataset.key===dragTagKey)return;
-  e.preventDefault();
-  row.classList.add("drag-over");
-});
-tagMgrListEl.addEventListener("dragleave",e=>{
-  const row=e.target.closest(".tagmgr-row");
-  if(row)row.classList.remove("drag-over");
-});
-tagMgrListEl.addEventListener("drop",e=>{
-  const row=e.target.closest(".tagmgr-row");
-  if(!row||!dragTagKey)return;
-  e.preventDefault();
-  row.classList.remove("drag-over");
-  const targetKey=row.dataset.key;
-  const srcKey=dragTagKey;
-  dragTagKey=null;
-  if(targetKey===srcKey)return;
-  const srcIdx=tagDefs.findIndex(d=>d.key===srcKey);
-  const targetIdx=tagDefs.findIndex(d=>d.key===targetKey);
-  if(srcIdx<0||targetIdx<0)return;
-  const [moved]=tagDefs.splice(srcIdx,1);
-  tagDefs.splice(targetIdx,0,moved);
-  renderTagMgrList();
-});
+makeSortable(document.getElementById("tagMgrList"),{row:".tagmgr-row",onDrop:(a,b)=>{
+  const at=el=>tagDefs.findIndex(d=>d.key===el.dataset.key);
+  if(moveItem(tagDefs,at(a),at(b)))renderTagMgrList();
+}});
 window.addTagInline=function(){
   const name=(prompt("請輸入新標籤名稱：")||"").trim();
   if(!name)return;
@@ -2446,7 +2328,7 @@ window.addTagInline=function(){
   renderTagMgrList();
   toast("標籤已新增");
 };
-function deleteTagRequest(key){
+async function deleteTagRequest(key){
   const def=tagDefs.find(d=>d.key===key);
   if(!def)return;
   const affected=products.filter(p=>(p.badges||[]).includes(key));
@@ -2454,114 +2336,67 @@ function deleteTagRequest(key){
     ?`確定要刪除標籤「${def.label}」嗎？目前有 ${affected.length} 件商品掛著這個標籤，刪除後會一併從這些商品身上移除。`
     :`確定要刪除標籤「${def.label}」嗎？`;
   if(!confirm(msg))return;
+  // 先從商品身上拿掉，成功了才刪標籤：沒存成功的話標籤還在，可以再刪一次
+  if(affected.length&&!await savingIn("tagMgrModal",()=>saveProductFields(affected,p=>{p.badges=(p.badges||[]).filter(b=>b!==key)},"標籤沒有刪除"),"處理中…"))return;
   tagDefs=tagDefs.filter(d=>d.key!==key);
-  if(affected.length){
-    affected.forEach(p=>{p.badges=(p.badges||[]).filter(b=>b!==key)});
-    (async()=>{
-      try{
-        await patchProducts(affected,["badges"]);
-      }catch(e){
-        toast("商品標籤更新寫入失敗："+(e.message||String(e)),4000);
-      }
-    })();
-  }
   renderTagMgrList();
   toast("標籤已刪除");
 }
 
-// copy：複製這件商品——帶入它的全部內容（含照片）開成「新增商品」，按儲存才會建立新商品
-window.openProductModal=async function(id,{copy=false}={}){
-  const token=++productModalToken;
-  productFormBaseline=null;
-  editingProductId=copy?null:id;
-  workingPhotos=new Array(MAX_PHOTOS).fill("");
-  workingPhotosOriginal=new Array(MAX_PHOTOS).fill("");
-  workingSpecs=[];
-  workingOptions=[];
-  workingVariants=[];
-  const source=id?products.find(p=>p.id===id):null;
-  document.getElementById("productModalTitle").textContent=copy?`新增商品（複製自「${source?.name||""}」）`:id?"編輯商品":"新增商品";
-  const viewLink=document.getElementById("productViewLink");
-  viewLink.hidden=!(id&&!copy&&source?.status==="active");
-  viewLink.href=`index.html#product-${encodeURIComponent(id||"")}`;
+// copy：複製這件商品——帶入它的全部內容（含照片）開成「新增商品」，按儲存才會建立新商品。
+// keepScroll：「儲存並編輯下一件」時停在原本捲到的地方（例如一件一件補說明）
+window.openProductModal=function(id,{copy=false,keepScroll=false}={}){
+  const product=id?products.find(p=>p.id===id):null;
+  if(id&&!product)return;
+  // 批次處理中的照片隨時會換掉：這時打開編輯，存檔會把舊照片蓋回去
+  if(uniformBusy||bulkBusy){toast("正在批次處理照片，請等它做完再編輯商品",3500);return}
+  const p=product||{},dims=p.dimensions||{};
+  const el=key=>document.getElementById(key),set=(key,value)=>{el(key).value=value??""};
+  editingProductId=product&&!copy?id:null;
+  newProductId=uid();
+  el("productModalTitle").textContent=copy?`新增商品（複製自「${p.name||""}」）`:product?"編輯商品":"新增商品";
+  el("productViewLink").hidden=!(editingProductId&&isLive(p));
+  el("productViewLink").href=`index.html#product-${encodeURIComponent(id||"")}`;
+  el("pSeoId").textContent=editingProductId||"商品編號";
   updateSaveNextBtn();
-  renderCatSelect();
-  rteInit("pDesc");
   closeAiHelper(); // 上一件商品的提示詞不要留著
-  if(id){
-    const product=products.find(p=>p.id===id);
-    if(!product)return;
-    document.getElementById("pMainCat").value=product.mainCat||"";
-    updateSubSelect();
-    document.getElementById("pSubCat").value=product.subCat||"";
-    document.getElementById("pName").value=copy?`${product.name||""}（複製）`:product.name||"";
-    setPriceField("pPrice",product.price);
-    setPriceField("pSalePrice",product.salePrice);
-    document.getElementById("pSaleEnd").value=product.saleEnd||"";
-    document.getElementById("pLeadTime").value=product.leadTime||"";
-    // 複製出來的新商品不帶搜尋說明：兩頁一模一樣的說明，Google 容易當成重複內容
-    document.getElementById("pSeoDesc").value=copy?"":product.seoDesc||"";
-    workingVariants=(Array.isArray(product.variants)?product.variants:[]).map(v=>({name:v.name||"",width:String(v.width??""),depth:String(v.depth??""),height:String(v.height??""),price:String(v.price??"")}));
-    workingOptions=(product.options||[]).map(o=>({name:o.name||"",color:o.color||"#d8cbb8",photo:Number.isInteger(o.photo)?o.photo:null}));
-    // 「進階設定」平常收起來；這件商品有填交期、款式或搜尋說明就打開，免得看不到已經填的內容
-    document.getElementById("advFields").open=!!(product.leadTime||workingOptions.length||(!copy&&product.seoDesc));
-    renderBadgeCheckboxes(product.badges||[]);
-    const dims=product.dimensions||{};
-    document.getElementById("pWidth").value=dims.width||"";
-    document.getElementById("pDepth").value=dims.depth||"";
-    document.getElementById("pHeight").value=dims.height||"";
-    workingSpecs=(product.specs||[]).map(spec=>{
-      if("part" in spec)return {...spec};
-      return {part:spec.label||"",w:spec.value||"",d:"",h:""};
-    });
-    // 尺寸文字現在一律照寬深高產生；很早以前只有一段尺寸文字的商品，把那段字放進規格列，看得到也改得到，存檔時才不會不見
-    if(!workingSpecs.length&&![dims.width,dims.depth,dims.height].some(v=>String(v??"").trim())&&isSizeValue(product.size)){
-      workingSpecs=[{part:"尺寸備註",w:String(product.size).trim(),d:"",h:""}];
-    }
-    workingDimFigure=product.dimFigure||"";
-    figurePickerOpen=false;
-    renderFigurePicker();
-    // 商品說明是直接從資料庫讀出來的 HTML，理論上只有存檔時經過這個編輯器
-    // 自己的過濾，但資料庫本身不會強制套用這層過濾——用同一個 sanitizeRichText
-    // 保險起見再過濾一次，才不會有已經寫進資料庫的內容一打開編輯就直接執行。
-    document.getElementById("pDesc").innerHTML=sanitizeRichText(product.desc||"");
-    let cover=(product.photos||[]).filter(Boolean);
-    let coverOriginals=[];
-    // 商品文件的封面只是縮圖，編輯時一律要換成 gallery 子文件裡的原始畫質照片
-    const totalCount=product.photoCount??cover.length;
-    if(totalCount>0){
-      renderPhotoSlots();
-      openModal("productModal");
-      const galleryData=await loadGallery(id);
-      if(token!==productModalToken)return; // 使用者切換到別的商品了，不要覆蓋畫面
-      if(galleryData.photos.length){cover=galleryData.photos;coverOriginals=galleryData.originals}
-    }
-    cover.slice(0,MAX_PHOTOS).forEach((photo,index)=>workingPhotos[index]=photo);
-    workingPhotosOriginal=new Array(MAX_PHOTOS).fill("");
-    coverOriginals.slice(0,MAX_PHOTOS).forEach((orig,index)=>{if(orig)workingPhotosOriginal[index]=orig});
-  }else{
-    document.getElementById("pMainCat").value=catalog[0]?.id||"";
-    updateSubSelect();
-    ["pName","pWidth","pDepth","pHeight"].forEach(fid=>document.getElementById(fid).value="");
-    ["pSaleEnd","pLeadTime","pSeoDesc"].forEach(fid=>document.getElementById(fid).value="");
-    document.getElementById("advFields").open=false;
-    setPriceField("pPrice","");
-    setPriceField("pSalePrice","");
-    renderBadgeCheckboxes([]);
-    document.getElementById("pDesc").innerHTML="";
-    workingDimFigure="";
-    figurePickerOpen=false;
+  renderCatSelect();
+  setCatSelect(...(product?[p.mainCat,p.subCat]:[catFilterMain,catFilterSub])); // 新商品先帶左邊正選著的分類
+  set("pName",copy?`${p.name||""}（複製）`:p.name);
+  setPriceField("pPrice",p.price);
+  setPriceField("pSalePrice",p.salePrice);
+  set("pSaleEnd",p.saleEnd);
+  set("pLeadTime",p.leadTime);
+  set("pSeoDesc",copy?"":p.seoDesc); // 複製出來的新商品不帶搜尋說明：兩頁一模一樣的說明，Google 容易當成重複內容
+  set("pWidth",dims.width);set("pDepth",dims.depth);set("pHeight",dims.height);
+  renderBadgeCheckboxes(p.badges||[]);
+  workingVariants=(Array.isArray(p.variants)?p.variants:[]).map(v=>({name:v.name||"",width:String(v.width??""),depth:String(v.depth??""),height:String(v.height??""),price:String(v.price??"")}));
+  workingOptions=(p.options||[]).map(o=>({name:o.name||"",color:o.color||OPTION_COLOR,photo:Number.isInteger(o.photo)?o.photo:null}));
+  // 「進階設定」平常收起來；這件商品有填交期、款式或搜尋說明就打開，免得看不到已經填的內容
+  el("advFields").open=!!(p.leadTime||workingOptions.length||(!copy&&p.seoDesc));
+  workingSpecs=(p.specs||[]).map(spec=>"part" in spec?{...spec}:{part:spec.label||"",w:spec.value||"",d:"",h:""});
+  // 尺寸文字現在一律照寬深高產生；很早以前只有一段尺寸文字的商品，把那段字放進規格列，看得到也改得到，存檔時才不會不見
+  if(!workingSpecs.length&&![dims.width,dims.depth,dims.height].some(v=>String(v??"").trim())&&isSizeValue(p.size)){
+    workingSpecs=[{part:"尺寸備註",w:String(p.size).trim(),d:"",h:""}];
   }
+  workingDimFigure=p.dimFigure||"";
+  figurePickerOpen=false;
+  rteInit("pDesc");
+  // 商品說明是直接從資料庫讀出來的 HTML，理論上只有存檔時經過這個編輯器
+  // 自己的過濾，但資料庫本身不會強制套用這層過濾——用同一個 sanitizeRichText
+  // 保險起見再過濾一次，才不會有已經寫進資料庫的內容一打開編輯就直接執行。
+  el("pDesc").innerHTML=sanitizeRichText(p.desc||"");
   renderSpecEditor();
   renderVariantEditor();
-  renderPhotoSlots();
-  document.getElementById("pSeoId").textContent=id&&!copy?id:"商品編號";
+  renderFigurePicker();
   renderSeoPreview();
+  loadProductPhotos(product); // 文字欄位馬上可以改，照片清單慢慢讀
   openModal("productModal");
+  if(!keepScroll)document.querySelector("#productModal .modal-scroll").scrollTop=0;
   productFormBaseline=productFormState();
 };
 
-/* ── Google 搜尋預覽：標題、說明跟每小時產生商品頁時用的是同一份規則（shop-render.js）── */
+/* ── Google 搜尋預覽：標題、說明跟自動產生商品頁時用的是同一份規則（shop-render.js）── */
 const SEO_SUGGEST_MAX=80; // 電腦版 Google 搜尋結果大約顯示 80 個中文字，後面會被截掉
 function renderSeoPreview(){
   const val=id=>document.getElementById(id).value;
@@ -2593,127 +2428,97 @@ function sizeTextOf(dimensions,size=""){
   return [d.width,d.depth,d.height].some(v=>String(v??"").trim())?getSizeSummary({dimensions:d}):String(size||"");
 }
 
-// 提醒：前台的標題字型只收網站用得到的字（每小時自動更新時 _tools/subset-fonts.py 重新瘦身）。
-// 商品名稱用到新字也不會壞：在下一次更新前，那個字會先用完整字型補上。
-let productSaving=false; // 儲存中：擋掉連按，新增商品時才不會建立兩件一樣的
 // 「儲存並編輯下一件」：照目前表格的篩選、排序，存好這件就打開下一件（補說明、補照片時不用每次關掉再找）
 function nextEditableId(){
   if(!editingProductId)return null;
   const list=getCurrentFilteredList(),i=list.findIndex(p=>p.id===editingProductId);
   return i>=0&&i+1<list.length?list[i+1].id:null;
 }
-function updateSaveNextBtn(){
-  const btn=document.getElementById("productSaveNextBtn");
-  if(btn)btn.hidden=!nextEditableId();
-}
+function updateSaveNextBtn(){document.getElementById("productSaveNextBtn").hidden=!nextEditableId()}
 window.saveProduct=async function({next=false}={}){
-  if(productSaving)return;
-  const nextId=next?nextEditableId():null;
-  if(slotsUploading.size){toast("還有照片正在上傳中，請稍候幾秒再儲存");return}
-  const name=document.getElementById("pName").value.trim();
-  if(!name){toast("請填寫商品名稱");return}
-  syncDimsFromVariants(); // 有規格時，寬深高＝最小的規格
-  const variants=variantNamed().map(v=>({name:v.name.trim(),width:String(v.width||"").trim(),depth:String(v.depth||"").trim(),height:String(v.height||"").trim(),price:priceForSave(v.price||"")}));
-  const dimensions={
-    width:document.getElementById("pWidth").value.trim(),
-    depth:document.getElementById("pDepth").value.trim(),
-    height:document.getElementById("pHeight").value.trim()
-  };
-  // 尺寸文字跟著寬深高走（前台卡片、收藏清單、LINE 訊息用）；寬深高清空就跟著清空，不會留下舊尺寸
-  const size=sizeTextOf(dimensions,"");
-  const rawDesc=document.getElementById("pDesc").innerHTML.trim();
-  const data={
-    mainCat:document.getElementById("pMainCat").value,
-    subCat:document.getElementById("pSubCat").value||null,
-    name,
-    price:priceForSave(document.getElementById("pPrice").value),
-    badges:getCheckedBadges(),
-    size,
-    dimensions,
-    specs:workingSpecs.filter(spec=>spec.part||spec.w||spec.d||spec.h).map(spec=>({
-      part:(spec.part||"").trim(),
-      w:(spec.w||"").trim(),
-      d:(spec.d||"").trim(),
-      h:(spec.h||"").trim()
-    })),
-    dimFigure:validDimFigure(workingDimFigure),
-    salePrice:priceForSave(document.getElementById("pSalePrice").value),
-    saleEnd:document.getElementById("pSaleEnd").value,
-    leadTime:document.getElementById("pLeadTime").value.trim(),
-    variants,
-    options:workingOptions.filter(o=>o.name.trim()).map(o=>({
-      name:o.name.trim(),
-      color:/^#[0-9a-f]{6}$/i.test(o.color)?o.color:"#d8cbb8",
-      // 照片格位置 → 存起來的第幾張（照片中間有空格時兩者不一樣）
-      photo:Number.isInteger(o.photo)&&workingPhotos[o.photo]?workingPhotos.slice(0,o.photo).filter(Boolean).length:null
-    })),
-    desc:richTextIsEmpty(rawDesc)?"":sanitizeRichText(rawDesc),
-    seoDesc:document.getElementById("pSeoDesc").value.replace(/\s+/g," ").trim()
-  };
-  // 這裡故意不用 normalizePhotoUrl：那個函式現在會幫 Cloudinary 網址加上
-  // f_auto,q_auto 之類的顯示用轉換參數，只適合在「畫面上要顯示」的當下呼叫，
-  // 不能存進資料庫——不然轉換參數會永久烤進存起來的網址，之後想依照顯示位置
-  // 動態加不同尺寸（例如列表縮圖用 w_500）就會疊出一長串重複的轉換參數。
-  // Google Drive 連結例外：分享連結本身不是圖片網址，一定要轉成真正的縮圖
-  // 網址格式才能當 <img src> 使用，所以還是要轉，只是只轉 Drive、不轉 Cloudinary。
-  const saveBtn=document.getElementById("productSaveBtn"),nextBtn=document.getElementById("productSaveNextBtn");
-  productSaving=true;
-  saveBtn.disabled=true;nextBtn.disabled=true;
-  saveBtn.textContent="儲存中…";
-  try{
-    await retryLocalPhotos();
-    const fullPhotos=workingPhotos.filter(Boolean).map(url=>/drive\.google\.com/i.test(url)?convertGdriveUrl(url):url);
-    // 原圖陣列要跟 fullPhotos 用同一套「哪些欄位有值」規則過濾，位置才會對得上
-    const fullOriginals=workingPhotos.map((p,i)=>p?(workingPhotosOriginal[i]||""):null).filter(v=>v!==null);
-    // 商品文件只存封面照的縮圖版本＋photoCount，原始畫質照片另外寫進 gallery 子文件
-    data.photos=fullPhotos.length?[await thumbFor(fullPhotos[0])]:[];
-    data.photoCount=fullPhotos.length;
-    const index=editingProductId?products.findIndex(p=>p.id===editingProductId):-1;
-    let product;
-    if(index>=0){
-      const prev=products[index];
-      product={id:editingProductId,status:prev.status,sortOrder:prev.sortOrder,updatedAt:prev.updatedAt,...data};
-      // 在垃圾桶裡改內容也要記得是什麼時候丟的，30 天到期一樣會自動清掉
-      if(prev.status==="trashed")Object.assign(product,{trashedAt:prev.trashedAt??Date.now(),trashedFrom:prev.trashedFrom||"active"});
-    }else{
-      product={id:uid(),status:"active",sortOrder:nextSortOrder(),...data};
-    }
-    try{
-      await writeProducts([product],{check:index>=0});
-    }catch(e){
-      // 沒存進去：畫面跟表格都不動，編輯視窗留著，改好的內容還在，可以再按一次
-      showProductSaveError(e,"儲存失敗");
-      return;
-    }
-    if(index>=0)products[index]=product;
-    else{
-      products.push(product);
-      editingProductId=product.id; // 新商品已經建立了，照片沒存到而再按一次儲存時，要改同一件、不能再建一件
-    }
-    updateTotalCount();
-    renderSidebar();
-    renderTable();
-    try{
-      await saveGallery(product.id,fullPhotos,fullOriginals);
-    }catch(e){
-      showProductSaveError(e,"商品資料已儲存，但照片沒有存成功");
-      return;
-    }
-    productFormBaseline=null;
-    closeModal("productModal");
-    const nextProduct=nextId&&products.find(p=>p.id===nextId);
-    if(nextProduct){
-      toast(`已存好，接著編輯「${nextProduct.name||""}」☁️`);
-      openProductModal(nextId);
-    }else toast(index>=0?"商品已更新 ☁️":"商品已新增 ☁️");
-  }catch(e){
-    showProductSaveError(e,"儲存失敗");
-  }finally{
-    productSaving=false;
-    saveBtn.disabled=false;nextBtn.disabled=false;
-    saveBtn.textContent="儲存商品";
+  const field=id=>document.getElementById(id),prev=products.find(p=>p.id===editingProductId);
+  // 還不能存：說哪裡要補，游標放到那一格
+  const stop=(message,input)=>{toast(message,4500);input?.focus()};
+  if(photoJobs.length)return stop("還有照片正在上傳中，請稍候幾秒再儲存");
+  if(!field("pName").value.trim())return stop("請填寫商品名稱",field("pName"));
+  if(!field("pMainCat").value&&(!prev||isLive(prev)))return stop("請選擇主分類，客人點分類才找得到這件商品",field("pMainCat"));
+  // 有填內容卻沒有名稱的規格、顏色：以前會直接不見，現在先停下來說
+  const typed=v=>!!String(v||"").trim();
+  const v=workingVariants.findIndex(v=>!typed(v.name)&&[v.width,v.depth,v.height,v.price].some(typed));
+  if(v>=0)return stop(`第 ${v+1} 個規格還沒有名稱（例如「寬 60 cm」）；不需要的話按右邊的 × 刪掉`,document.querySelectorAll('#variantEditor [data-k="name"]')[v]);
+  const o=workingOptions.findIndex(o=>!typed(o.name)&&(o.photo!=null||o.color!==OPTION_COLOR));
+  if(o>=0){
+    field("advFields").open=true;
+    return stop(`第 ${o+1} 個顏色還沒有名稱；不需要的話按右邊的 × 刪掉`,document.querySelectorAll('#optionEditor input[type="text"]')[o]);
   }
+  const nextId=next?nextEditableId():null; // 要在存之前找：補好資料之後，這件可能就不在篩選結果裡了
+  const saved=await savingIn("productModal",()=>saveProductForm(prev));
+  if(!saved)return;
+  closeProductWindow();
+  const nextProduct=products.find(p=>p.id===nextId);
+  if(nextProduct)openProductModal(nextId,{keepScroll:true});
+  toast((nextProduct?`已存好，接著編輯「${nextProduct.name||""}」☁️`:prev?"商品已更新 ☁️":"商品已新增 ☁️")+(saved.photosKept?"（照片沒讀到，維持原本的）":""),saved.photosKept?5000:2600);
 };
+// 把表單的內容存成商品（prev＝原本的，新增時沒有）。沒存成功回傳 null：編輯視窗留著，改好的內容還在，可以再按一次
+async function saveProductForm(prev){
+  const val=id=>document.getElementById(id).value.trim(),clean=v=>String(v||"").trim();
+  try{
+    if(photoLoad.state==="loading")await photoLoad.done; // 照片清單還在讀：等讀到，才知道完整的照片有哪幾張
+    const photosReady=photoLoad.state==="ready";
+    if(!photosReady&&!prev){toast("要複製的照片還沒讀到，請按「再讀一次照片」，讀到之後再儲存",5000);return null}
+    syncDimsFromVariants(); // 有規格時，寬深高＝最小的規格
+    const dimensions={width:val("pWidth"),depth:val("pDepth"),height:val("pHeight")};
+    const desc=document.getElementById("pDesc").innerHTML.trim();
+    const product={
+      ...(prev||{id:newProductId,status:"active",sortOrder:nextSortOrder()}),
+      mainCat:val("pMainCat"),
+      subCat:val("pSubCat")||null,
+      name:val("pName"),
+      price:priceForSave(val("pPrice")),
+      salePrice:priceForSave(val("pSalePrice")),
+      saleEnd:val("pSaleEnd"),
+      leadTime:val("pLeadTime"),
+      badges:getCheckedBadges(),
+      dimensions,
+      size:sizeTextOf(dimensions), // 尺寸文字跟著寬深高走（前台卡片、收藏清單、LINE 訊息用）；寬深高清空就跟著清空，不會留下舊尺寸
+      specs:workingSpecs.map(s=>({part:clean(s.part),w:clean(s.w),d:clean(s.d),h:clean(s.h)})).filter(s=>s.part||s.w||s.d||s.h),
+      dimFigure:validDimFigure(workingDimFigure),
+      variants:variantNamed().map(v=>({name:clean(v.name),width:clean(v.width),depth:clean(v.depth),height:clean(v.height),price:priceForSave(v.price)})),
+      options:workingOptions.filter(o=>o.name.trim()).map(o=>({
+        name:o.name.trim(),
+        color:/^#[0-9a-f]{6}$/i.test(o.color)?o.color:OPTION_COLOR,
+        photo:!photosReady?o.photo
+          :Number.isInteger(o.photo)&&workingPhotos[o.photo]?workingPhotos.slice(0,o.photo).filter(Boolean).length:null // 照片格位置 → 存起來的第幾張（照片中間有空格時兩者不一樣）
+      })),
+      desc:richTextIsEmpty(desc)?"":sanitizeRichText(desc),
+      seoDesc:val("pSeoDesc").replace(/\s+/g," ")
+    };
+    let gallery=null; // 照片清單讀不到：照片相關的都不動，只存其他欄位
+    if(photosReady){
+      await retryLocalPhotos();
+      // 這裡故意不用 normalizePhotoUrl：那個函式會幫 Cloudinary 網址加上 f_auto,q_auto 之類的
+      // 顯示用轉換參數，只適合在「畫面上要顯示」的當下呼叫，不能存進資料庫——不然之後想依照顯示位置
+      // 動態加不同尺寸（例如列表縮圖用 w_500）就會疊出一長串重複的轉換參數。
+      // Google Drive 連結例外：分享連結本身不是圖片網址，一定要轉成真正的縮圖網址才能當 <img src> 使用。
+      const slots=[...workingPhotos.keys()].filter(i=>workingPhotos[i]); // 有照片的格子；原圖要用同一套規則挑，位置才對得上
+      const photos=slots.map(i=>/drive\.google\.com/i.test(workingPhotos[i])?convertGdriveUrl(workingPhotos[i]):workingPhotos[i]);
+      gallery={photos,originals:slots.map(i=>workingPhotosOriginal[i]||"")};
+      // 商品文件只存封面照的縮圖版本＋photoCount，原始畫質照片寫進 gallery 子文件
+      product.photos=photos.length?[await thumbFor(photos[0])]:[];
+      product.photoCount=photos.length;
+    }
+    await writeProducts([product],{check:!!prev,gallery});
+    if(prev)replaceData(prev,product);else products.push(product);
+    refreshList();
+    return{photosKept:!photosReady};
+  }catch(e){
+    console.warn("商品沒有存成功",e);
+    if(e?.cancelled)toast(e.message+"（編輯視窗還開著，改好的內容還在）",7000);
+    else if(/exceeds the maximum allowed size/i.test(e?.message||""))toast("儲存失敗：這個商品的照片加起來太大了，請減少照片張數，或用「調整照片位置與縮放」裁切掉不必要的部分後再試一次",6000);
+    else toast(`儲存失敗：${plainError(e)}（編輯視窗還開著，可以再按一次「儲存商品」）`,6000);
+    return null;
+  }
+}
 // 之前圖床上傳失敗、暫存成 base64 的照片，存檔時再試一次搬到圖床；還是失敗就照舊先存在資料庫
 async function retryLocalPhotos(){
   const upload=async src=>uploadToCloudinary(await(await fetch(src)).blob());
@@ -2729,12 +2534,6 @@ async function retryLocalPhotos(){
     }
   }
 }
-function showProductSaveError(e,prefix){
-  if(e?.cancelled){toast(e.message+"（編輯視窗還開著，改好的內容還在）",7000);return}
-  const msg=e.message||String(e);
-  if(/exceeds the maximum allowed size/i.test(msg))toast(`${prefix}：這個商品的照片加起來太大了，請減少照片張數，或用「調整照片位置與縮放」裁切掉不必要的部分後再試一次`,6000);
-  else toast(`${prefix}：${msg}（編輯視窗還開著，可以再按一次「儲存商品」）`,6000);
-}
 
 window.archiveProductRow=async function(id){
   const p=products.find(p=>p.id===id);
@@ -2744,7 +2543,7 @@ window.restoreProductRow=async function(id){
   const p=products.find(p=>p.id===id);
   // 還原上架時排到最後面，避免沿用封存前的舊排序數值跟現在其他商品「撞號」，
   // 導致還原後的商品出現在畫面上很奇怪的位置。
-  if(p&&await saveProductsChange([p],p=>{p.status="active";p.sortOrder=nextSortOrder()}))toast("已還原上架");
+  if(p&&await saveProductsChange([p],p=>{p.status="active";p.sortOrder=nextSortOrder()}))toast("已還原上架"+noCatNote([p]),3200);
 };
 window.trashProductRow=async function(id){
   const p=products.find(p=>p.id===id);
@@ -2754,7 +2553,7 @@ window.trashProductRow=async function(id){
 };
 window.untrashProductRow=async function(id){
   const p=products.find(p=>p.id===id);
-  if(p&&await saveProductsChange([p],takeOutOfTrash))toast(p.status==="active"?"已救回並上架":"已救回（封存中）");
+  if(p&&await saveProductsChange([p],takeOutOfTrash))toast(p.status==="active"?"已救回並上架"+noCatNote([p]):"已救回（封存中）",3200);
 };
 // 只有垃圾桶裡的商品可以永久刪除
 window.deleteProductRow=async function(id){
@@ -2764,15 +2563,13 @@ window.deleteProductRow=async function(id){
   try{
     await deleteDoc(doc(productsCol(),id));
   }catch(e){
-    toast("刪除失敗："+(e.message||String(e)),4000);
+    toast("刪除失敗："+plainError(e),4000);
     return;
   }
   try{await deleteDoc(galleryDocRef(id))}catch(e){}
   products=products.filter(p=>p.id!==id);
   toast("已永久刪除");
-  updateTotalCount();
-  renderSidebar();
-  renderTable();
+  refreshList();
 };
 
 // 說明太短或重複：看得到的字不到 40 個，或開頭跟別件上架商品一模一樣（多半是以前用公式產生的），要用 AI 提示詞補寫
@@ -2793,7 +2590,7 @@ function descIssue(p){
 function missingFlags(p){
   const photoN=p.photoCount??(p.photos||[]).filter(Boolean).length;
   return {
-    noCat: !p.mainCat,
+    noCat: !getMainCat(p.mainCat), // 分類已經被刪掉的也算
     noSize: !hasSize(p),
     noDesc: richTextIsEmpty(p.desc),
     noPhoto: !(p.photos||[]).filter(Boolean).length,
@@ -2804,7 +2601,7 @@ function missingFlags(p){
   };
 }
 
-/* ── 詢價熱度：統計客人存下的收藏清單（前台「一次詢問」「複製清單連結」都會存一份，
+/* ── 詢價熱度：統計客人存下的收藏清單（前台收藏清單的送出按鈕、「複製清單連結」都會存一份，
    存在 sitedata/{SITE_DOC}/wishlists，每份是 {ids, createdAt}）──────────────── */
 let heatLists=null;
 let heatRange="30";
@@ -2814,16 +2611,16 @@ window.openHeatReport=async function(){
   heatLists=null;
   heatShowAll=false;
   renderHeatRange();
+  document.getElementById("heatNote").textContent=`統計的是客人在收藏清單按「${textOf(pageText,"favSend")}」或「${textOf(pageText,"favCopy")}」時存下來的清單；同一位客人按兩次會算兩次。直接打電話、傳訊息來問的不會記錄，所以實際問過的人只會比這裡多。`;
   document.getElementById("heatBody").innerHTML='<p class="heat-empty">讀取中…</p>';
   openModal("heatModal");
   try{
-    const snap=await getDocs(collection(db,"sitedata",SITE_DOC,"wishlists"));
-    heatLists=snap.docs.map(d=>d.data()).filter(d=>Array.isArray(d.ids));
+    heatLists=(await readAll(collection(db,"sitedata",SITE_DOC,"wishlists"))).map(d=>d.data()).filter(d=>Array.isArray(d.ids));
   }catch(e){
     const denied=/permission/i.test(`${e.code||""} ${e.message||""}`);
     document.getElementById("heatBody").innerHTML=`<p class="heat-empty">${denied
-      ?"讀不到收藏清單：資料庫的權限設定沒有開放後台讀取「wishlists」。"
-      :"讀取收藏清單失敗，請稍後再試一次。"}<br>（${escapeHTML(e.message||String(e))}）</p>`;
+      ?`讀不到收藏清單：資料庫的權限設定沒有開放後台讀取「wishlists」。<br>（${escapeHTML(e.message||String(e))}）`
+      :`讀取收藏清單失敗：${escapeHTML(plainError(e))}`}</p>`;
     return;
   }
   renderHeatReport();
@@ -2874,7 +2671,7 @@ function renderHeatReport(){
   const lists=heatRange==="all"?heatLists:heatLists.filter(l=>typeof l.createdAt==="number"&&l.createdAt>=since);
   const rangeText=heatRange==="all"?"到目前為止":`近 ${heatRange} 天`;
   if(!lists.length){
-    body.innerHTML=`<p class="heat-empty">${rangeText}還沒有客人存收藏清單。客人把商品加進收藏、按「一次詢問」之後，這裡就會開始有資料。</p>`;
+    body.innerHTML=`<p class="heat-empty">${rangeText}還沒有客人存收藏清單。客人把商品加進收藏、按「${escapeHTML(textOf(pageText,"favSend"))}」之後，這裡就會開始有資料。</p>`;
     return;
   }
   const {ranked,topPairs,missing}=heatStats(lists);
@@ -2940,8 +2737,7 @@ const backupFileName=(note="")=>`信通家俱行-完整備份${note?"-"+note:""}
 // 直接從資料庫讀最新的一份（不是用畫面上的資料），照片清單一次讀 8 件
 async function buildFullBackup(onProgress){
   const siteSnap=await getDoc(doc(db,"sitedata",SITE_DOC));
-  const productsSnap=await getDocs(productsCol());
-  const list=productsSnap.docs.map(d=>d.data());
+  const list=(await readAll(productsCol())).map(d=>d.data());
   const galleries={};
   for(let i=0;i<list.length;i+=8){
     await Promise.all(list.slice(i,i+8).map(async p=>{
@@ -2962,7 +2758,7 @@ window.downloadFullBackup=async function(){
     downloadBackup(data);
     toast(`已下載完整備份（${data.products.length} 件商品）`,3500);
   }catch(e){
-    toast("備份失敗："+(e.message||String(e)),5000);
+    toast("備份失敗："+plainError(e),5000);
   }
 };
 // 檢查是不是這個後台下載的備份檔，格式不對就整份不用
@@ -3012,7 +2808,7 @@ function renderRestoreSummary(data){
   const siteParts=[
     Array.isArray(site.catalog)&&`分類 ${site.catalog.length} 個`,
     Array.isArray(site.tagDefs)&&`標籤 ${site.tagDefs.length} 個`,
-    site.contact&&"聯繫資訊",site.pageText&&"頁面文字",site.layout&&"首頁版面"
+    site.contact&&"聯繫資訊",site.pageText&&"網站文字",Array.isArray(site.buyInfo)&&"購買須知",site.layout&&"首頁版面"
   ].filter(Boolean);
   document.getElementById("restoreSummary").innerHTML=`
     <dl class="restore-facts">
@@ -3023,7 +2819,7 @@ function renderRestoreSummary(data){
     <div class="restore-h">按下「確認還原」會：</div>
     <ol class="restore-steps">
       <li>先自動下載一份<strong>現在</strong>的完整備份，還原錯了可以用它再還原回來</li>
-      <li>網站設定（分類、標籤、聯繫資訊、頁面文字、首頁版面）整份換成備份裡的</li>
+      <li>網站設定（分類、標籤、聯繫資訊、網站文字、購買須知、首頁版面）整份換成備份裡的</li>
       <li>備份裡的 ${list.length} 件商品（含照片）改回備份當時的內容</li>
       <li>${extra.length
         ?`現在有、但備份裡沒有的 ${extra.length} 件商品<strong>不會被刪除</strong>，會照原樣留著：<div class="restore-extra">${extra.slice(0,12).map(p=>escapeHTML(p.name||"（未命名）")).join("、")}${extra.length>12?` …等 ${extra.length} 件`:""}</div>`
@@ -3031,17 +2827,20 @@ function renderRestoreSummary(data){
     </ol>`;
 }
 window.confirmRestore=async function(){
-  const data=pendingRestore;
-  if(!data)return;
-  const btn=document.getElementById("restoreConfirmBtn");
-  btn.disabled=true;
+  if(!pendingRestore)return;
+  if(!await savingIn("restoreModal",()=>restoreBackup(pendingRestore),"還原中…"))return;
+  pendingRestore=null;
+  closeModal("restoreModal");
+  await boot();
+};
+// 回傳 false＝還沒開始改就停下來了（視窗留著，可以再按一次）
+async function restoreBackup(data){
   try{
     toast("先下載一份現在的備份…",4000);
     downloadBackup(await buildFullBackup(),"還原前");
   }catch(e){
-    btn.disabled=false;
-    toast("沒辦法先備份現在的資料，所以還沒有還原："+(e.message||String(e)),5000);
-    return;
+    toast("沒辦法先備份現在的資料，所以還沒有還原："+plainError(e),5000);
+    return false;
   }
   let step="網站設定";
   try{
@@ -3061,22 +2860,18 @@ window.confirmRestore=async function(){
       else await deleteDoc(galleryDocRef(p.id));
       if(i%10===9)toast(`還原照片中… ${i+1}/${data.products.length}`,3000);
     }
+    toast(`已還原網站設定和 ${data.products.length} 件商品 ☁️`,4000);
   }catch(e){
-    toast(`還原到「${step}」時失敗：${e.message||String(e)}。可以用剛剛自動下載的「還原前」備份再還原一次，回到原本的樣子。`,8000);
-    return finishRestore();
+    toast(`還原到「${step}」時失敗：${plainError(e)}。可以用剛剛自動下載的「還原前」備份再還原一次，回到原本的樣子。`,8000);
   }
-  toast(`已還原網站設定和 ${data.products.length} 件商品 ☁️`,4000);
-  return finishRestore();
-};
-async function finishRestore(){
-  pendingRestore=null;
-  document.getElementById("restoreConfirmBtn").disabled=false;
-  closeModal("restoreModal");
-  await boot();
+  return true;
 }
 
 async function boot(){
   document.getElementById("tbody").innerHTML='<tr><td colspan="10" class="loading">載入中…</td></tr>';
+  // 資料讀好之前，上面的設定、工具、新增商品先不能按：這時存設定，會拿空的內容蓋掉網站原本的分類、文字
+  const tools=document.querySelectorAll("header .needs-data");
+  tools.forEach(el=>{el.inert=true});
   try{
     const metaSnap=await getDoc(doc(db,"sitedata",SITE_DOC));
     metaRaw=metaSnap.exists()?metaSnap.data():{};
@@ -3084,10 +2879,9 @@ async function boot(){
     contact=metaRaw.contact||{};
     pageText=metaRaw.pageText||{};
     layout=metaRaw.layout||{};
-    // 第一次沒有 tagDefs 時，用內建的8個當預設值，確保舊商品身上已經標記的標籤鍵值不會失效
-    tagDefs=Array.isArray(metaRaw.tagDefs)&&metaRaw.tagDefs.length?metaRaw.tagDefs:DEFAULT_TAG_DEFS.map(d=>({...d}));
-    const productsSnap=await getDocs(collection(db,"sitedata",SITE_DOC,"products"));
-    products=productsSnap.docs.map(d=>d.data());
+    // 第一次沒有 tagDefs 時，用內建的 8 個當預設值（跟前台同一份），確保舊商品身上已經標記的標籤鍵值不會失效
+    tagDefs=tagDefsOf(metaRaw.tagDefs).map(d=>({...d}));
+    products=(await readAll(productsCol())).map(d=>d.data());
     const needsStatusBackfill=[];
     products.forEach((p,i)=>{
       if(typeof p.sortOrder!=="number")p.sortOrder=i;
@@ -3107,11 +2901,10 @@ async function boot(){
     // 就直接補寫回去，不用等下一次剛好觸發別的存檔動作。
     if(needsStatusBackfill.length){
       try{
-        const productsColRef=collection(db,"sitedata",SITE_DOC,"products");
         const backfillBatch=writeBatch(db);
-        // updatedAt 也要記：前台只拿「比每小時匯出那份新」的商品（見 site.js 的 loadFreshProducts）
+        // updatedAt 也要記：前台只拿「比網站上那份 site.json 新」的商品（見 site.js 的 loadFreshProducts）
         const stamp=Date.now();
-        needsStatusBackfill.forEach(p=>backfillBatch.set(doc(productsColRef,p.id),{status:"active",updatedAt:stamp},{merge:true}));
+        needsStatusBackfill.forEach(p=>backfillBatch.set(doc(productsCol(),p.id),{status:"active",updatedAt:stamp},{merge:true}));
         await backfillBatch.commit();
         needsStatusBackfill.forEach(p=>p.updatedAt=stamp);
       }catch(e){
@@ -3119,14 +2912,16 @@ async function boot(){
       }
     }
   }catch(e){
-    document.getElementById("tbody").innerHTML=`<tr><td colspan="10" class="empty-state">讀取失敗：${escapeHTML(e.message||String(e))}</td></tr>`;
+    console.warn("讀取失敗",e);
+    catalog=[];products=[];
+    renderSidebar();
+    document.getElementById("tbody").innerHTML=`<tr><td colspan="10" class="empty-state">讀取失敗：${escapeHTML(plainError(e))}<br><button type="button" class="btn-secondary" onclick="boot()">再試一次</button></td></tr>`;
     return;
   }
   await purgeExpiredTrash();
-  updateTotalCount();
+  tools.forEach(el=>{el.inert=false});
   if(window.innerWidth>760)catalog.forEach(c=>openMainCats.add(c.id));
-  renderSidebar();
-  renderTable();
+  refreshList();
 }
 window.boot=boot;
 async function purgeExpiredTrash(){
@@ -3183,12 +2978,7 @@ window.toggleCatNode=function(id){
 window.setCatFilter=function(mainId,subId){
   catFilterMain=mainId;
   catFilterSub=subId;
-  if(!mainId&&dragModeEnabled){
-    // 拖曳排序只在選了分類的畫面下有意義，回到「全部分類」就順便關掉，
-    // 避免表頭一直顯示拖曳模式已開啟、但商品列其實已經不能拖了
-    dragModeEnabled=false;
-    document.querySelectorAll("thead th").forEach(t=>t.classList.remove("drag-active","sorted"));
-  }
+  if(!mainId)setDragMode(false); // 拖曳排序只在選了分類的畫面下有意義，回到「全部分類」就順便關掉
   renderSidebar();
   renderTable();
 };
@@ -3211,21 +3001,24 @@ function catFilteredProducts(){
 }
 // 再套上篩選籤、搜尋、排序：表格跟匯出 CSV 用同一份
 function filterAndSort(list){
-  const q=(document.getElementById("searchBox").value||"").trim().toLowerCase();
+  const q=document.getElementById("searchBox").value.trim();
   if(currentFilter==="archived"||currentFilter==="trashed"){
     list=list.filter(p=>p.status===currentFilter);
   }else{
     list=list.filter(isLive);
     if(currentFilter!=="all")list=list.filter(p=>missingFlags(p)[currentFilter]);
   }
-  if(q){
-    list=list.filter(p=>{
-      const cat=categoryLabel(p).toLowerCase();
-      const descText=(p.desc||"").replace(/<[^>]*>/g," ").toLowerCase();
-      return (p.name||"").toLowerCase().includes(q)||descText.includes(q)||cat.includes(q);
-    });
-  }
+  if(q)list=searchList(list,q);
   return list.sort((a,b)=>sortDir*sortCompare(a,b));
+}
+// 後台的搜尋（表格、本月選品）跟前台同一套：折疊／摺疊、籐／藤當成一樣，打「60cm」會找尺寸。貼上商品的網址或編號，就找那一件
+function searchList(list,text){
+  const id=text.match(/(?:\/p\/|#product-)([^\s/?#.&]+)/)?.[1]||text;
+  const exact=list.filter(p=>p.id===id);
+  if(exact.length)return exact;
+  // 給它複製的：它會記住每件商品算過的內容，剛改過的商品才不會還照舊的找
+  const {list:found,near}=searchProducts(text,list.map(p=>({...p})),catalog);
+  return near?[]:found.map(hit=>list.find(p=>p.id===hit.id));
 }
 function getCurrentFilteredList(){return filterAndSort(catFilteredProducts())}
 function findMainCatByName(name){
@@ -3241,23 +3034,17 @@ function findSubByName(mainCat,name){
 window.exportProductsCSV=function(){
   const list=getCurrentFilteredList();
   if(!list.length){toast("目前沒有可匯出的商品");return}
-  const lines=[CSV_HEADERS.map(csvEscapeCell).join(",")];
+  const lines=[CSV_COLUMNS.map(c=>csvEscapeCell(c.title)).join(",")];
   list.forEach(p=>{
     const d=p.dimensions||{};
-    const statusLabel=p.status==="trashed"?"垃圾桶":p.status==="archived"?"封存":"上架";
-    lines.push([
-      p.id,
-      p.name||"",
-      getMainName(p.mainCat),
-      getSubName(p.mainCat,p.subCat),
-      d.width||"",
-      d.depth||"",
-      d.height||"",
-      p.price||"",
-      statusLabel
-    ].map(csvEscapeCell).join(","));
+    const cells={
+      id:p.id,name:p.name,mainCat:getMainCat(p.mainCat)?.name,subCat:getSubName(p.mainCat,p.subCat),
+      width:d.width,depth:d.depth,height:d.height,price:p.price,
+      status:p.status==="trashed"?"垃圾桶":CSV_STATUS[p.status]
+    };
+    lines.push(CSV_COLUMNS.map(c=>csvEscapeCell(cells[c.key]||"")).join(","));
   });
-  const csvContent="﻿"+lines.join("\n"); // 加 BOM，Excel 開啟中文才不會亂碼
+  const csvContent="\uFEFF"+lines.join("\n"); // 加 BOM，Excel 開啟中文才不會亂碼
   downloadBlob(new Blob([csvContent],{type:"text/csv;charset=utf-8"}),`hsshop-商品清單-${localDateStr()}.csv`);
   toast(`已匯出 ${list.length} 筆商品`);
 };
@@ -3277,205 +3064,125 @@ function downloadBlob(blob,filename){
   setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
 
-let pendingCSVChanges=[];
+const CSV_STATUS={active:"上架",archived:"封存"};
+let pendingCSVChanges=[]; // [{product, name, set:要改的欄位, fields:[{label,oldVal,newVal}]}]
 window.handleCSVImport=async function(event){
   const file=event.target.files[0];
   event.target.value=""; // 清空，方便下次選同一個檔案也會觸發 change
   if(!file)return;
-  let text;
-  try{
-    text=await file.text();
-  }catch(e){
-    toast("讀取檔案失敗："+(e.message||String(e)));
-    return;
-  }
   let rows;
   try{
-    rows=parseCSV(text);
+    rows=parseCSV(decodeCSV(await file.arrayBuffer()));
   }catch(e){
-    toast("CSV 格式解析失敗，請確認是用「匯出 CSV」產生的檔案再編輯");
+    console.warn("CSV 讀取失敗",e);
+    toast("這個檔案讀不到，請重新選一次",4000);
     return;
   }
-  if(!rows.length){toast("這個 CSV 檔案沒有資料列");return}
-
-  const changes=[];
-  const skipped=[];
-  rows.forEach(cells=>{
-    const [id,,mainCatCell,subCatCell,widthCell,depthCell,heightCell,priceCell,statusCell]=cells;
-    const product=products.find(p=>p.id===(id||"").trim());
-    if(!product){
-      skipped.push({id:(id||"").trim()||"(空白)",reason:"找不到對應的商品 ID"});
-      return;
-    }
-    if(product.status==="trashed"){
-      skipped.push({id:product.id,reason:"這個商品在垃圾桶裡，先救回來再匯入"});
-      return;
-    }
-    const fieldChanges=[];
-
-    // 分類：主分類空白＝不變更；主分類有值但找不到對應分類＝略過分類變更並警告
-    let newMainCat=product.mainCat,newSubCat=product.subCat;
-    const mainCatName=(mainCatCell||"").trim();
-    if(mainCatName){
-      const matchedMain=findMainCatByName(mainCatName);
-      if(!matchedMain){
-        skipped.push({id:product.id,reason:`找不到主分類「${mainCatName}」，此列的分類變更已略過`});
-      }else{
-        newMainCat=matchedMain.id;
-        const subCatName=(subCatCell||"").trim();
-        if(subCatName){
-          const matchedSub=findSubByName(matchedMain,subCatName);
-          if(!matchedSub){
-            skipped.push({id:product.id,reason:`分類「${mainCatName}」底下找不到子分類「${subCatName}」，此列的子分類變更已略過`});
-            newSubCat=matchedMain.id===product.mainCat?product.subCat:null;
-          }else{
-            newSubCat=matchedSub.id;
-          }
-        }else{
-          newSubCat=null;
-        }
-      }
-    }
-    const mainCatChanged=newMainCat!==product.mainCat;
-    const subCatChanged=newSubCat!==(product.subCat||null);
-    if(mainCatChanged||subCatChanged){
-      fieldChanges.push({
-        key:"category",
-        label:"分類",
-        oldVal:categoryLabel(product),
-        newVal:[getMainName(newMainCat),newSubCat?getSubName(newMainCat,newSubCat):""].filter(Boolean).join(" / ")
-      });
-    }
-
-    // 尺寸：寬/深/高，空白視為清空該欄位
-    const d=product.dimensions||{};
-    const newWidth=(widthCell||"").trim();
-    const newDepth=(depthCell||"").trim();
-    const newHeight=(heightCell||"").trim();
-    const dimsChanged=newWidth!==(d.width||"")||newDepth!==(d.depth||"")||newHeight!==(d.height||"");
-    if(dimsChanged){
-      const oldSize=sizeTextOf(d,product.size)||"（空白）";
-      const newSize=sizeTextOf({width:newWidth,depth:newDepth,height:newHeight},"")||"（空白）";
-      fieldChanges.push({key:"dims",label:"尺寸",oldVal:oldSize,newVal:newSize});
-    }
-
-    // 價格：金額跟編輯商品一樣只存數字，「3,200」「NT$ 3,200」都算 3200，比對時才不會把沒改的當成有改
-    const newPrice=priceForSave(priceCell);
-    const priceChanged=newPrice!==priceForSave(product.price);
-    if(priceChanged){
-      fieldChanges.push({key:"price",label:"價格",oldVal:priceLabel(product.price)||"（空白）",newVal:priceLabel(newPrice)||"（空白）"});
-    }
-
-    // 狀態
-    const statusText=(statusCell||"").trim();
-    let newStatus=product.status==="archived"?"archived":"active";
-    if(statusText==="封存")newStatus="archived";
-    else if(statusText==="上架")newStatus="active";
-    else if(statusText){
-      skipped.push({id:product.id,reason:`狀態欄位「${statusText}」看不懂，只接受「上架」或「封存」，此列的狀態變更已略過`});
-    }
-    const statusChanged=newStatus!==(product.status==="archived"?"archived":"active");
-    if(statusChanged){
-      fieldChanges.push({key:"status",label:"狀態",oldVal:product.status==="archived"?"封存":"上架",newVal:newStatus==="archived"?"封存":"上架"});
-    }
-
-    if(fieldChanges.length){
-      changes.push({
-        product,name:product.name||"（未命名）",fieldChanges,
-        newMainCat,newSubCat,mainCatChanged,subCatChanged,
-        newWidth,newDepth,newHeight,dimsChanged,
-        newPrice,priceChanged,
-        newStatus,statusChanged
-      });
-    }
-  });
-
+  const at=csvColumnIndex(rows.shift());
+  if(at.id<0){toast("這個檔案裡沒有「商品ID」這一欄，沒辦法知道是哪一件商品。請用「匯出 CSV」存下來的檔案來改，第一列的標題也要留著",7000);return}
+  if(!rows.length){toast("這個 CSV 檔案沒有資料列",4000);return}
+  if(!rows.some(cells=>products.some(p=>p.id===(cells[at.id]||"").trim()))){toast("這個檔案裡沒有任何一列對得到現在的商品，請確認是不是選錯檔案",6000);return}
+  const {changes,skipped}=csvChanges(rows,at);
   pendingCSVChanges=changes;
   renderCSVImportPreview(changes,skipped,rows.length);
   openModal("csvImportModal");
 };
+// 跟現在的商品比對，算出每件要改什麼。檔案裡沒有的欄位（例如整欄刪掉了）一律不改；有那一欄但格子空白，才是清空
+function csvChanges(rows,at){
+  const changes=[],skipped=[],seen=new Set();
+  let sortOrder=nextSortOrder();
+  for(const cells of rows){
+    const cell=key=>at[key]<0?null:String(cells[at[key]]??"").trim(); // null＝檔案裡沒有這一欄
+    const id=cell("id"),product=products.find(p=>p.id===id);
+    const skip=reason=>skipped.push({name:product?.name||cell("name")||id||"（空白）",reason});
+    if(!product){skip(id?`找不到編號「${id}」的商品`:"沒有商品 ID");continue}
+    if(seen.has(id)){skip("這件商品前面已經有一列了，只看第一列");continue}
+    seen.add(id);
+    if(product.status==="trashed"){skip("在垃圾桶裡，先救回來再匯入");continue}
+    const set={},fields=[];
+    const change=(label,oldVal,newVal,patch)=>{Object.assign(set,patch);fields.push({label,oldVal:oldVal||"（空白）",newVal:newVal||"（空白）"})};
+
+    // 分類：主分類空白＝主分類不變；寫的名稱找不到＝不改分類，說明原因
+    const mainName=cell("mainCat"),subName=cell("subCat");
+    const main=mainName?findMainCatByName(mainName):getMainCat(product.mainCat);
+    if(!main){
+      if(mainName||subName)skip(mainName?`找不到主分類「${mainName}」，分類沒有改`:"還沒有主分類，子分類沒有改");
+    }else{
+      const moved=main.id!==product.mainCat,oldSub=product.subCat||null;
+      const sub=subName?findSubByName(main,subName):null;
+      if(subName&&!sub)skip(`分類「${main.name}」裡沒有子分類「${subName}」，子分類沒有改`);
+      // 子分類那格空白：主分類有寫才算「不指定子分類」
+      const subCat=sub?sub.id:moved||(subName===""&&mainName)?null:oldSub;
+      if(moved||subCat!==oldSub)change("分類",categoryLabel(product),categoryLabel({mainCat:main.id,subCat}),{mainCat:main.id,subCat});
+    }
+
+    // 尺寸
+    const old=product.dimensions||{},dims={...old};
+    for(const key of ["width","depth","height"])if(cell(key)!==null&&cell(key)!==String(old[key]??"").trim())dims[key]=cell(key);
+    if(["width","depth","height"].some(key=>dims[key]!==old[key])){
+      // 有規格的商品，寬深高是照最小的規格自動填的，只改這三格會跟規格對不上
+      if((product.variants||[]).length)skip("這件有填「規格」，尺寸要到編輯商品裡改，尺寸沒有改");
+      else change("尺寸",sizeTextOf(old,product.size),sizeTextOf(dims),{dimensions:dims,size:sizeTextOf(dims)});
+    }
+
+    // 價格：跟編輯商品一樣只存數字，「3,200」「NT$ 3,200」都算 3200，比對時才不會把沒改的當成有改
+    if(cell("price")!==null){
+      const price=priceForSave(cell("price"));
+      if(price!==priceForSave(product.price))change("價格",priceLabel(product.price),priceLabel(price),{price});
+    }
+
+    // 狀態：重新上架的排到最後面，跟「還原上架」一樣
+    const text=cell("status"),status=Object.keys(CSV_STATUS).find(k=>CSV_STATUS[k]===text);
+    if(text&&!status)skip(`狀態「${text}」看不懂，只能寫「上架」或「封存」，狀態沒有改`);
+    else if(status&&status!==product.status)change("狀態",CSV_STATUS[product.status],text,status==="active"?{status,sortOrder:sortOrder++}:{status});
+
+    if(fields.length)changes.push({product,name:product.name||"（未命名）",set,fields});
+  }
+  return{changes,skipped};
+}
 function renderCSVImportPreview(changes,skipped,totalRows){
   const summary=document.getElementById("csvImportSummary");
   const preview=document.getElementById("csvImportPreview");
-  summary.textContent=`讀到 ${totalRows} 列，其中 ${changes.length} 筆有變更需要套用${skipped.length?`，${skipped.length} 項略過`:""}。請確認以下變更沒問題再套用。`;
-  if(!changes.length&&!skipped.length){
-    preview.innerHTML='<div style="padding:20px;color:var(--soft)">沒有偵測到任何變更。</div>';
-    document.getElementById("csvImportConfirmBtn").disabled=true;
-    return;
-  }
-  document.getElementById("csvImportConfirmBtn").disabled=changes.length===0;
-  let html='<table class="csv-diff-table"><thead><tr><th>商品</th><th>變更內容</th></tr></thead><tbody>';
-  changes.forEach(c=>{
-    const changeHtml=c.fieldChanges.map(fc=>
-      `<div><b>${escapeHTML(fc.label)}：</b><span class="csv-diff-old">${escapeHTML(fc.oldVal)}</span> → <span class="csv-diff-new">${escapeHTML(fc.newVal)}</span></div>`
-    ).join("");
-    html+=`<tr><td>${escapeHTML(c.name)}</td><td>${changeHtml}</td></tr>`;
-  });
-  skipped.forEach(s=>{
-    html+=`<tr class="csv-diff-skip-row"><td colspan="2"><span class="csv-diff-skip-tag">略過</span> ${escapeHTML(s.id)}：${escapeHTML(s.reason)}</td></tr>`;
-  });
-  html+="</tbody></table>";
-  preview.innerHTML=html;
+  document.getElementById("csvImportConfirmBtn").disabled=!changes.length;
+  summary.textContent=`讀到 ${totalRows} 件商品，${changes.length?`${changes.length} 件有改`:"跟現在的內容都一樣，沒有要改的"}${skipped.length?`；${skipped.length} 項略過，原因寫在${changes.length?"最":""}下面`:""}。${changes.length?"看過沒問題再按「確認套用變更」。":""}`;
+  preview.hidden=!changes.length&&!skipped.length;
+  preview.innerHTML=changes.map(c=>`<div class="csv-diff-row"><b>${escapeHTML(c.name)}</b><div>${c.fields.map(f=>
+    `<div>${escapeHTML(f.label)}：<span class="csv-diff-old">${escapeHTML(f.oldVal)}</span> → <span class="csv-diff-new">${escapeHTML(f.newVal)}</span></div>`).join("")}</div></div>`).join("")
+    +skipped.map(s=>`<div class="csv-diff-row is-skipped"><span class="csv-diff-skip-tag">略過</span> ${escapeHTML(s.name)}：${escapeHTML(s.reason)}</div>`).join("");
 }
 window.confirmCSVImport=async function(){
   if(!pendingCSVChanges.length){closeModal("csvImportModal");return}
-  const btn=document.getElementById("csvImportConfirmBtn");
-  btn.disabled=true;
-  btn.textContent="套用中…";
-  try{
-    await ensureNoConflict(pendingCSVChanges.map(c=>c.product));
-    pendingCSVChanges.forEach(c=>{
-      if(c.mainCatChanged)c.product.mainCat=c.newMainCat;
-      if(c.subCatChanged)c.product.subCat=c.newSubCat;
-      if(c.dimsChanged){
-        c.product.dimensions=c.product.dimensions||{};
-        c.product.dimensions.width=c.newWidth;
-        c.product.dimensions.depth=c.newDepth;
-        c.product.dimensions.height=c.newHeight;
-        c.product.size=sizeTextOf(c.product.dimensions,""); // 跟編輯商品一樣，尺寸文字跟著寬深高走
-      }
-      if(c.priceChanged)c.product.price=c.newPrice;
-      if(c.statusChanged)c.product.status=c.newStatus;
-    });
-    await writeProducts(pendingCSVChanges.map(c=>c.product),{check:false});
-    toast(`已套用 ${pendingCSVChanges.length} 筆變更 ☁️`);
-  }catch(e){
-    toast(saveErrorText(e,"套用失敗"),e.cancelled?6000:4000);
-  }
-  btn.disabled=false;
-  btn.textContent="確認套用變更";
+  const sets=new Map(pendingCSVChanges.map(c=>[c.product.id,c.set]));
+  const list=products.filter(p=>sets.has(p.id));
+  if(!await savingIn("csvImportModal",()=>saveProductFields(list,p=>Object.assign(p,sets.get(p.id)),"沒有套用成功"),"套用中…"))return; // 預覽留著，可以再按一次
   pendingCSVChanges=[];
   closeModal("csvImportModal");
-  updateTotalCount();
-  renderSidebar();
-  renderTable();
+  toast(`已套用 ${list.length} 件商品的變更 ☁️`);
 };
 
+// 拖曳排序的開關（表頭的 ⠿）
+function setDragMode(on){
+  dragModeEnabled=on;
+  document.querySelector('thead th[data-sort="order"]').classList.toggle("drag-active",on);
+}
 document.querySelectorAll("thead th[data-sort]").forEach(th=>{
   th.addEventListener("click",()=>{
     const key=th.dataset.sort;
     if(key==="order"){
-      // 拖曳排序現在只在「已選一個主分類」的畫面下開放：因為自訂順序只在同一個
+      // 拖曳排序只在「已選一個主分類」的畫面下開放：因為自訂順序只在同一個
       // 主／子分類內才有意義（跨分類的話，畫面重新整理時會依分類分組跳回原位，
       // 拖曳看起來像沒生效），選了分類才能保證拖曳的結果會真的被記住。
       if(!dragModeEnabled&&!catFilterMain){
         toast("請先在左側選一個分類，才能拖曳調整該分類內的順序");
         return;
       }
-      // 開啟拖曳排序時，強制把目前排序欄位切成「自訂順序」本身，
-      // 拖曳時看到的、動到的都是真正的自訂順序，不會因為表格當下剛好用
-      // 名稱／分類等其他欄位排序，而讓拖曳結果變成「不是你以為的順序」。
-      dragModeEnabled=!dragModeEnabled;
-      if(dragModeEnabled){sortKey="order";sortDir=1}
-      th.classList.toggle("drag-active",dragModeEnabled);
-      document.querySelectorAll("thead th").forEach(t=>t.classList.remove("sorted"));
-      if(sortKey==="order")th.classList.add("sorted");
-      renderTable();
-      return;
+      setDragMode(!dragModeEnabled);
+      sortKey="order";sortDir=1; // 拖曳時看到的一定是真正的前台順序
+    }else{
+      setDragMode(false); // 照別的欄位排的時候不能拖：存下來的順序會跟看到的不一樣
+      if(sortKey===key)sortDir*=-1;else{sortKey=key;sortDir=1}
     }
-    if(sortKey===key)sortDir*=-1;else{sortKey=key;sortDir=1}
-    document.querySelectorAll("thead th").forEach(t=>t.classList.remove("sorted"));
-    th.classList.add("sorted");
+    document.querySelectorAll("thead th").forEach(t=>t.classList.toggle("sorted",t===th));
     renderTable();
   });
 });
@@ -3514,7 +3221,7 @@ document.getElementById("tbody").addEventListener("click",e=>{
     done=true;
     const value=priceForSave(input.value);
     if(!save||value===now){renderTable();return}
-    if(await saveProductsChange([p],x=>{x.price=value}))toast(value?`「${p.name}」參考售價：${priceLabel(value)} ☁️`:`「${p.name}」的參考售價已清空 ☁️`);
+    if(await saveProductFields([p],x=>{x.price=value}))toast(value?`「${p.name}」參考售價：${priceLabel(value)} ☁️`:`「${p.name}」的參考售價已清空 ☁️`);
   };
   input.addEventListener("keydown",ev=>{
     if(ev.key==="Enter"){ev.preventDefault();finish(true)}
@@ -3523,7 +3230,7 @@ document.getElementById("tbody").addEventListener("click",e=>{
   input.addEventListener("blur",()=>finish(true));
 });
 window.renderTable=function(){
-  const q=(document.getElementById("searchBox").value||"").trim().toLowerCase();
+  const q=document.getElementById("searchBox").value.trim();
   // 左邊分類是第一層篩選，上面的篩選籤（含數字）只在左邊選到的分類範圍內統計／篩選
   const catFiltered=catFilteredProducts();
   refreshDescDup();
@@ -3588,7 +3295,7 @@ window.renderTable=function(){
     const m=missingFlags(p);
     const photos=(p.photos||[]).filter(Boolean);
     const thumb=photos.length
-      ? `<img class="cell-thumb" src="${escapeHTML(photos[0])}" alt="">`
+      ? `<img class="cell-thumb" src="${escapeHTML(photoUrlAt(photos[0],240))}" alt="" loading="lazy">`
       : `<div class="cell-thumb-empty">無圖</div>`;
     // 還缺哪些資料直接寫在商品名稱下面（原本只有幾個沒標字的小圓點）
     const missing=[m.noCat&&"分類",m.noSize&&"尺寸",m.noDesc&&"說明",m.noPhoto&&"照片"].filter(Boolean);
@@ -3596,7 +3303,7 @@ window.renderTable=function(){
     const missingNote=(missing.length?`<div class="missing-text">缺：${missing.join("、")}</div>`:"")
       +(issue?`<div class="missing-text">說明${issue==="dup"?"跟別件商品一樣":`太短（${descPlain(p).length} 字）`}</div>`:"");
     return `
-      <tr class="${isLive(p)?"":"is-archived"}${canReorder?" reorderable":""}" data-id="${p.id}"${canReorder?' draggable="true"':""}>
+      <tr class="${isLive(p)?"":"is-archived"}${canReorder?" reorderable":""}" data-id="${p.id}">
         <td class="qc-cell"><input type="checkbox" ${quickCatSelected.has(p.id)?"checked":""} onchange="toggleQuickCatSelect('${p.id}')"></td>
         <td class="drag-handle-cell">${canReorder?'<span class="drag-handle" title="拖曳調整順序">⠿</span>':""}</td>
         <td class="cell-thumb-link" onclick="openProductModal('${p.id}')" title="編輯這件商品">${thumb}</td>

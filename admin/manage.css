@@ -838,6 +838,7 @@ body.quickcat-mode .quickcat-bar{display:flex}
   letter-spacing:.03em;border-radius:inherit;
 }
 .photo-slot.is-uploading{pointer-events:none}
+.photo-slot.is-uploading .slot-overlay{visibility:hidden} /* 空的那一格：「上傳中…」不要疊在「＋ 新增照片」上面 */
 .photo-slot:hover{border-color:var(--tan)}
 .slot-img{width:100%;height:100%;object-fit:cover;display:block;cursor:pointer}
 .slot-num{

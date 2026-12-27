@@ -224,25 +224,30 @@ function cleanEdge(d,alpha,w,h){
   }
   for(let k=0;k<fix.length;k+=4){const i=fix[k];d[i]=fix[k+1];d[i+1]=fix[k+2];d[i+2]=fix[k+3]}
 }
-// 自動調整：看商品本身（不算底色）偏暗、偏灰多少，算出建議的亮度、對比，滑桿會跟著動、可以再自己改
+// 自動調整：看商品本身（不算底色）偏暗、偏灰多少，算出建議的亮度、對比，滑桿會跟著動、可以再自己改。
+// 整張照片最亮的地方也不亮，才是拍得太暗（under），可以大膽調亮；有亮的地方、只是商品深色，就只調一點點，黑色的櫃子才不會變灰
 export function autoAdjust(photo){
-  const w=200,h=Math.max(1,Math.round(200*photo.ih/photo.iw)),ctx=pixelCtx(makeCanvas(w,h));
+  const w=200,h=Math.max(1,Math.round(200*photo.ih/photo.iw)),ctx=pixelCtx(makeCanvas(w,h)),bg=photo.plain;
+  const lumaOf=skip=>{
+    const d=ctx.getImageData(0,0,w,h).data,list=[];
+    for(let i=0;i<d.length;i+=4){
+      if(d[i+3]<200||skip&&bg&&Math.hypot(d[i]-bg.r,d[i+1]-bg.g,d[i+2]-bg.b)<40)continue;
+      list.push((d[i]*.299+d[i+1]*.587+d[i+2]*.114)/255);
+    }
+    return list.sort((a,b)=>a-b);
+  };
   ctx.drawImage(photo.work,0,0,w,h);
+  const all=lumaOf(false),under=clamp((.8-(all[Math.floor(all.length*.9)]??1))/.4,0,1);
   if(photo.mask){ctx.globalCompositeOperation="destination-in";ctx.drawImage(photo.mask,0,0,w,h)}
-  const d=ctx.getImageData(0,0,w,h).data,luma=[],bg=photo.plain;
-  for(let i=0;i<d.length;i+=4){
-    if(d[i+3]<200||bg&&Math.hypot(d[i]-bg.r,d[i+1]-bg.g,d[i+2]-bg.b)<40)continue;
-    luma.push((d[i]*.299+d[i+1]*.587+d[i+2]*.114)/255);
-  }
+  const luma=lumaOf(true);
   if(luma.length<50)return null;
-  luma.sort((a,b)=>a-b);
   const at=q=>luma[Math.floor(q*(luma.length-1))],middle=clamp(at(.5),.08,.92),spread=Math.max(.15,at(.98)-at(.02));
   return{
-    bright:Math.round(clamp(-110*Math.log2(Math.log(.54)/Math.log(middle)),-10,45)*.7), // 太暗的調亮；太亮的只收一點點，家具照寧可亮
+    bright:Math.round(clamp(-110*Math.log2(Math.log(.54)/Math.log(middle)),-10,30+52*under)*(.7+.15*under)), // 太亮的只收一點點，家具照寧可亮
     contrast:Math.round(clamp((.8/spread-1)*45,-8,32)),
-    light:at(.95)>.96?-15:0,
+    light:at(.95)>.96?-15:Math.round(45*under),
     dark:at(.12)<.12?18:0,
-    vivid:6,warm:0,sharp:18
+    vivid:Math.round(6+12*under),warm:0,sharp:18
   };
 }
 

@@ -4,8 +4,10 @@ const ok=checker(),b=await launch(),wait=ms=>new Promise(r=>setTimeout(r,ms));
 const SITE="sitedata/hsshop-10bd9",ID="photo1",U=n=>`https://res.cloudinary.com/x/image/upload/v1/${n}.jpg`;
 const BOX="#7a5a3c",CREAM=[255,250,243];
 const svg=(body,w=800,h=800)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${body}</svg>`;
-// 測試用的照片：clear 透明背景、white 白底的框（中間是空的，像椅子）、room 有牆有地板的實拍、wide 橫的實拍
+// 測試用的照片：dim 拍得太暗的、ink 白底的黑櫃子、clear 透明背景、white 白底的框（中間是空的，像椅子）、room 有牆有地板的實拍、wide 橫的實拍
 const PHOTOS={
+  dim:svg(`<rect width="800" height="800" fill="#4a4238"/><rect y="500" width="800" height="300" fill="#2c1e12"/><rect x="200" y="200" width="400" height="420" fill="#5a3d1f"/>`),
+  ink:svg(`<rect width="800" height="800" fill="#fff"/><rect x="200" y="200" width="400" height="420" fill="#1d1c1b"/>`),
   clear:svg(`<rect x="300" y="120" width="200" height="560" fill="${BOX}"/>`),
   white:svg(`<rect width="800" height="800" fill="#fff"/><path d="M100 200h400v400h-400z m90 90v220h220v-220z" fill-rule="evenodd" fill="${BOX}"/>`),
   room:svg(`<rect width="800" height="800" fill="#9fb0b8"/><rect y="500" width="800" height="300" fill="#6d4a2c"/><rect x="260" y="180" width="280" height="460" fill="#c23b2e"/><circle cx="90" cy="90" r="50" fill="#222"/><rect x="640" width="160" height="500" fill="#d8c25a"/>`),
@@ -73,6 +75,18 @@ const near=(a,b,far=10)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<far,hex=c=>[1
 const CORNERS=[[.02,.02],[.98,.02],[.02,.98],[.98,.98]];
 
 await together([
+async()=>{ // 自動調整：照片拍得太暗才大膽調亮；商品本來就是黑的，不會被調成灰的
+  const a=await admin({photos:["dim","ink"]});
+  await a.edit();await a.open();
+  const [before]=await a.look([[.5,.5]]);
+  await a.tab("tone");await a.act("auto");
+  const [after]=await a.look([[.5,.5]]);
+  ok(await a.val("bright")>45&&after[0]>before[0]*1.5,`自動調整 rescues an underexposed photo: ${before.slice(0,3)} → ${after.slice(0,3)}`);
+  await a.act("cancel");await a.open(1);await a.tab("tone");await a.act("auto");
+  const [ink]=await a.look([[.5,.5]]);
+  ok(await a.val("bright")<=25&&ink[0]<70,"自動調整 keeps a black cabinet black: "+ink.slice(0,3));
+  await a.done();
+},
 async()=>{ // 透明背景的去背照不能變黑（2026-12 老闆反映）；自動置中跟其他商品一樣大；看看就關不會重傳
   const a=await admin(),{pg}=a;
   await a.edit();await a.open();

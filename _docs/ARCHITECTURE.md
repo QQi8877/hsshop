@@ -26,6 +26,15 @@
 | `_tools/tests/` | 測試工具（不會發佈到網站） | — | 改完驗證用 |
 | `404.html` | 舊網址轉址 | — | — |
 
+後台的 `admin/`（都能碰畫面）：
+
+| 檔案 | 負責 |
+|---|---|
+| `manage.js`、`manage.css` | 後台主程式：登入、商品列表、商品視窗、網站設定、批次工具、報表、備份；後台樣式 |
+| `photo-editor.js` → `photo-engine.js` | 點商品照片打開的「編輯照片」：視窗和手指操作 → 算圖（構圖、調色、去背、影子、標註） |
+| `rich-text.js` → `rich-edit.js`、`rich-paste.js` | 商品說明編輯器：工具列、小視窗、上傳 → 怎麼改內容、復原；貼上 Word、Google 文件、AI 內容的整理 |
+| `image-tools.js`、`csv.js`、`util.js` | 上傳圖床、縮圖、白底置中；CSV 的格式；共用小工具 |
+
 依賴方向只能往下：`index.html → site.js → shop-render.js → dim-figures.js`。
 `shop-render.js` 不能 import `site.js`，也不能碰畫面，否則後台和 `build-pages.mjs`（Node，沒有畫面）會壞。
 
@@ -68,6 +77,17 @@
   （class：`has-filter`、`has-line`、`has-top`、`only-top`）。電腦、平板照舊分開放。
 - **直接打開的分類頁、商品頁**：`body.cat-landing` 時不顯示首頁大圖（也不下載），標題上面多一行 `.cat-store`（地址＋營業狀態）。
   從商品網址進來、看完關掉，停在 `productListCategory` 算出來的分類（靜態頁先寫在 `#lightbox` 的 `data-back`，程式還沒載完也回得去）。
+- **商品說明**：存在商品的 `desc`，是一小段 HTML。哪些格式可以用只由 `shop-render.js` 的 `sanitizeRichHtml` 決定（`RICH_TAGS`、`RICH_CLASSES`、`CSS_RULES`），
+  後台存檔和前台顯示都過濾一次；照片只收圖床上的、影片只收 YouTube（存成 `<a class="rt-video">`，客人按了才由 `site.js` 的 `playNoteVideo` 換成播放器）。
+  特別的樣子用 class：`rt-small` 小字、`rt-check` 勾勾清單、`rt-tip`（`rt-ok`、`rt-warn`）提醒框、`rt-fold` 折疊段落、
+  `rt-pic`（`rt-s`、`rt-m`、`rt-left`、`rt-right`、`rt-side`）照片。樣子寫在 `site.css` 的 `.lb-product-note` 那一段，**編輯器直接讀那一段的文字**
+  （`rich-text.js` 的 `borrowLook`），所以那裡每條規則自己一行、用 `.lb-product-note` 開頭、不要包在 `@media` 裡。
+  要多一種格式：過濾（shop-render）→ 樣子（site.css）→ 怎麼放進去（rich-edit）→ 按鈕（rich-text）→ `rich-edit`、`rich-text` 兩個測試。
+  搜尋、Google 說明、「說明太短」都用 `productDescText` 變成純文字再算。老闆存的「常用段落」在網站設定的 `descSnippets`，不會公開。
+- **照片編輯**：每次都從原圖加上「調整紀錄」重新畫，不是調過的再調。`gallery/full` 裡 `photos`（套用後的）、`photoOriginals`（原圖）、`photoEdits`（調整紀錄，JSON 文字）
+  三個陣列一一對應，搬動、刪除照片時三個要一起動。去背有兩種：純色背景在瀏覽器裡算；「AI 去背」用 Cloudinary 的 `e_background_removal`（會扣圖床的免費額度）。
+- **「新到的商品」排序**看 `createdAt`：2026-12 以後新增的商品自己有記，以前的由 `build-pages.mjs` 用資料庫的建立時間補進 `site.json`。
+- **頁尾「© 2026」**的年份由 `shop-render.js` 的 `textOf` 自動換成今年（`TEXT_FIELDS` 裡有 `year:true` 的那一筆）。
 - **收藏**：每次都先讀這台裝置存的那份再改再存，另一個分頁改了會收到 `storage` 事件跟著更新，兩個分頁不會互相蓋掉。
 
 ## 4. 會壞的接點（改之前一定要看）
@@ -102,12 +122,13 @@
 |---|---|
 | `site.css` | `index.html` 一處（`<link rel="stylesheet">`） |
 | `site.js` | `index.html` 兩處（modulepreload、script） |
-| `shop-render.js` | `index.html`、`site.js`、`admin/manage.js`、`admin/rich-text.js` |
+| `shop-render.js` | `index.html`、`site.js`、`admin/manage.js`、`admin/rich-text.js`、`admin/rich-edit.js`、`admin/rich-paste.js` |
 | `dim-figures.js` | `index.html`、`shop-render.js`、`admin/manage.js` |
-| `admin/*.js`、`manage.css` | 引用它的那一行（`manage.html` 或 `admin/manage.js`） |
+| `admin/*.js`、`manage.css` | 引用它的那幾行（`manage.html` 或 `admin/` 裡的其他檔案；`image-tools.js`、`util.js` 有好幾個檔案在用） |
 
 一個檔案的 import 網址變了，它自己的內容也算改了，要再往上加一層（例如 `shop-render.js` 改版號 → `admin/rich-text.js` 內容變了 → `admin/manage.js` 裡 `rich-text.js?v=` 也要加）。
-目前版本：site.css 8、site 20、shop-render 28、dim-figures 6、manage.js 27、rich-text 22、image-tools 4、manage.css 10、csv 2、util 1。
+引用的地方數字要一樣，不然同一個檔案會載入兩份（`grep -rn '檔名?v=' index.html manage.html site.js shop-render.js admin/` 檢查）。
+目前版本：site.css 9、site 21、shop-render 29、dim-figures 6、manage.js 27、manage.css 10、rich-text 23、rich-edit 1、rich-paste 1、photo-editor 1、photo-engine 1、image-tools 5、csv 2、util 1。
 
 **(5) 網站文字（後台「網站文字」）**：給客人看的固定文字都登記在 `shop-render.js` 的 `TEXT_FIELDS`（key、預設文字、後台分組）。
 HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文字；每小時更新會把根目錄 `index.html` 換成老闆的字，所以 main 上看到的可能是老闆改過的字），前台 `applyPageText` 和 `build-pages.mjs` 的 `fillPageText` 都會換成後台填的字；
@@ -142,6 +163,8 @@ HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文
 | 搜尋認得的寫法 | `shop-render.js` 的 `searchNorm` 上面那幾張對照表 | 改完跑 `search` |
 | 滑鼠移過去的效果 | `site.css`，一律包在 `@media(hover:hover)` 裡 | 不然手機點完會停在那個樣子（`landing` 會檢查） |
 | 尺寸示意圖 | `dim-figures.js`（`FIGURES` 加一筆） | 後台選單會自動多一項 |
+| 商品說明可以用的格式、範本 | 第 3 節「商品說明」列的那幾個檔案；範本是 `admin/rich-text.js` 的 `SAMPLES` | 編輯器不用瀏覽器的 `execCommand`，改內容都走 `rich-edit.js` 的 `edit()`，復原才會對 |
+| 照片編輯的功能 | 算圖 `admin/photo-engine.js`、按鈕 `admin/photo-editor.js` | 不要用畫布的 `filter`（舊 iPhone 沒有）；改完跑 `photo-editor` |
 | 後台功能 | `admin/manage.js` 對應段落、`manage.html` | 不能寫正式 Firestore 來測；存資料照第 4 節 (8) |
 | 產生頁面的內容（SEO、麵包屑） | `_tools/build-pages.mjs` | 用第 4 節的 id 找位置，不要比對整段 HTML |
 
@@ -175,4 +198,4 @@ node _tools/tests/run.mjs front-smoke mobile-rail # 只跑幾個
 
 - `site.css` 還有一些「後段蓋掉前段」的覆蓋（設計系統 2.0、視覺 2.1／2.2）。要併回去時，一次只併一個段落，
   每次都用第 7 節的 ui-snapshot 比對，確定畫面沒變再做下一段。
-- `admin/manage.js` 約 3350 行，之後可以依段落拆成幾個檔案（照片、分類、設定…），拆法同 2026-11 把前台主程式抽成 `site.js`。
+- `admin/manage.js` 約 3250 行，之後可以依段落拆成幾個檔案（照片、分類、設定…），拆法同 2026-11 把前台主程式抽成 `site.js`。

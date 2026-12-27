@@ -902,6 +902,10 @@ body.quickcat-mode .quickcat-bar{display:flex}
 /* ── 照片編輯視窗（photo-editor.js）──────────────────────────────
    電腦：左邊照片、右邊工具；手機：整個畫面，照片在上、工具在下 */
 html.pe-on,html.pe-on body{overflow:hidden}
+/* 編輯照片的時候，提示放在照片上緣（平常在右下角，會蓋住「套用」） */
+html.pe-on .toast{top:calc(50vh - min(400px,47vh) + 74px);right:auto;bottom:auto;left:calc(50% - 186px);width:max-content;max-width:min(560px,calc(100vw - 32px));
+  box-shadow:0 4px 18px rgba(0,0,0,.28);transform:translate(-50%,-8px)}
+html.pe-on .toast.show{transform:translate(-50%,0)}
 #photoEditor{z-index:260}
 .modal.pe{width:min(1060px,100%);height:min(800px,94vh);max-height:none;outline:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .pe [hidden]{display:none!important}
@@ -988,6 +992,7 @@ html.pe-on,html.pe-on body{overflow:hidden}
 .pe-foot span{flex:1}
 .pe-foot .btn-primary{flex:none;min-width:150px}
 @media(max-width:860px){
+  html.pe-on .toast{top:64px;left:50%}
   #photoEditor{padding:0}
   .modal.pe{width:100%;height:100vh;height:100dvh;border:0;border-radius:0}
   .pe-head{gap:8px;padding:8px 52px 8px 14px}

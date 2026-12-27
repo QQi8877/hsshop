@@ -3,10 +3,11 @@
 import {readFileSync} from "node:fs";
 import {launch,setup,seedStore,ORIGIN,checker,together} from "./lib.mjs";
 const ok=checker(),b=await launch(),wait=ms=>new Promise(r=>setTimeout(r,ms));
+const soon=async(fn,tries=100)=>{for(let i=0;i<tries;i++){if(await fn())return true;await wait(50)}return false}; // 等到成立為止（最多 5 秒），電腦忙的時候不會誤報
 const SITE="sitedata/hsshop-10bd9",U=n=>`https://res.cloudinary.com/x/image/upload/v1/${n}.jpg`;
 const PNG=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC","base64");
 const file=name=>({name,mimeType:"image/png",buffer:PNG});
-// 開後台。gate.gallery：讀照片清單時 "fail" 讀不到、數字＝慢幾毫秒；gate.upload：上傳慢幾毫秒；gate.list="fail"：商品清單讀不到。
+// 開後台。gate.gallery：讀照片清單時 "fail" 讀不到、數字＝慢幾毫秒、Promise＝等放行；gate.upload：上傳慢幾毫秒；gate.list="fail"：商品清單讀不到。
 // a.accept：跳出來的詢問要按確定還是取消；a.dialogs 是問了什麼
 async function admin({before,accept=true,answer="",phone=false}={}){
   const ctx=await b.newContext(phone?{viewport:{width:390,height:844},isMobile:true,hasTouch:true}:{viewport:{width:1400,height:900},acceptDownloads:true}),store=await seedStore();
@@ -17,7 +18,7 @@ async function admin({before,accept=true,answer="",phone=false}={}){
   await ctx.route("**/__db/get",async route=>{
     if(!/\/gallery\/full$/.test(JSON.parse(route.request().postData()).path))return route.fallback();
     if(gate.gallery==="fail")return broken(route);
-    if(gate.gallery)await wait(gate.gallery);
+    if(gate.gallery)await(typeof gate.gallery==="number"?wait(gate.gallery):gate.gallery);
     return route.fallback();
   });
   await ctx.route("**/__db/list",route=>gate.list==="fail"?broken(route):route.fallback());
@@ -51,9 +52,10 @@ const dragTo=async(pg,from,to)=>{
 };
 await together([
 async()=>{ // 照片清單還在讀就按儲存：等讀完才存，照片一張都不能少
-  const a=await admin({before:addThree});a.gate.gallery=900;
-  await a.edit(ID);await a.pg.fill("#pPrice","1000");await a.save(200);
-  ok(await a.isOpen("productModal"),"saving while the photos are still loading waits for them");
+  const a=await admin({before:addThree});let letGo;a.gate.gallery=new Promise(r=>letGo=r);
+  await a.edit(ID);await a.pg.fill("#pPrice","1000");await a.save(300);
+  ok(await a.isOpen("productModal")&&a.product(ID).price!=="1000","saving while the photos are still loading waits for them");
+  letGo();
   await a.pg.waitForSelector("#productModal.open",{state:"hidden"});
   ok(a.gallery(ID).photos.join()===[U("a"),U("b"),U("c")].join()&&a.product(ID).photoCount===3&&a.product(ID).price==="1000","all 3 photos survive a quick save: "+a.gallery(ID).photos.length);
   ok(a.gallery(ID).photoOriginals.join()===[U("a0"),"",U("c0")].join(),"the uncropped originals stay next to their photo");
@@ -122,10 +124,10 @@ async()=>{ // 刪標籤、刪分類：商品沒存成功，就不能說刪掉了
   const delTag=()=>pg.evaluate(label=>[...document.querySelectorAll(".tagmgr-row")].find(r=>r.querySelector("input[type=text]").value===label).querySelector(".danger").click(),tag.label);
   const tagShown=()=>pg.evaluate(label=>[...document.querySelectorAll(".tagmgr-row input[type=text]")].some(i=>i.value===label),tag.label);
   await pg.evaluate(()=>openTagManage());
-  a.ctx.__failWrites=true;await delTag();await wait(400);
-  ok((await a.toast()).includes("標籤沒有刪除")&&await tagShown()&&used()===n,"deleting a tag that could not be saved leaves the tag there");
-  a.ctx.__failWrites=false;await delTag();await wait(400);await pg.click("#tagMgrModal .btn-primary");await wait(300);
-  ok(used()===0&&!a.site().tagDefs.some(t=>t.key===tag.key)&&!await a.isOpen("tagMgrModal"),`trying again removes it from ${n} products and from the list`);
+  a.ctx.__failWrites=true;await delTag();
+  ok(await soon(async()=>(await a.toast()).includes("標籤沒有刪除"))&&await tagShown()&&used()===n,"deleting a tag that could not be saved leaves the tag there");
+  a.ctx.__failWrites=false;await delTag();await soon(async()=>!await tagShown());await pg.click("#tagMgrModal .btn-primary");
+  ok(await soon(async()=>used()===0&&!a.site().tagDefs.some(t=>t.key===tag.key)&&!await a.isOpen("tagMgrModal")),`trying again removes it from ${n} products and from the list`);
   // 名稱空白不能存；沒改東西不用寫資料庫
   await pg.evaluate(()=>openTagManage());const stamp=a.site().updatedAt;
   await pg.click("#tagMgrModal .btn-primary");await wait(200);ok(a.site().updatedAt===stamp&&!await a.isOpen("tagMgrModal"),"nothing changed → nothing written");

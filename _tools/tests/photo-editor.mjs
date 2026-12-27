@@ -49,6 +49,12 @@ async function admin({photos=["clear"],phone=false,accept=true,ai=null}={}){
   await pg.goto(ORIGIN+"/manage.html");await pg.waitForSelector("#tbody tr[data-id]");
   a.gallery=()=>store.get(`${SITE}/products/${ID}/gallery/full`);
   a.toast=()=>pg.textContent("#toast");
+  // 跳出來的提示看得到、沒有蓋住任何按鈕
+  a.noteClear=()=>pg.evaluate(()=>{
+    const t=document.getElementById("toast"),r=t.getBoundingClientRect();
+    const hit=[...document.querySelectorAll("#photoEditor button")].filter(b=>{const x=b.getBoundingClientRect();return x.width&&x.left<r.right&&x.right>r.left&&x.top<r.bottom&&x.bottom>r.top}).map(b=>b.textContent.trim());
+    return t.classList.contains("show")&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&!hit.length||JSON.stringify([t.textContent,r.toJSON(),hit]);
+  });
   a.edit=async()=>{await pg.evaluate(id=>openProductModal(id),ID);await pg.waitForSelector("#photoSlots .slot-img")};
   a.isOpen=()=>pg.locator("#photoEditor.open").count().then(n=>n===1);
   a.ready=()=>pg.waitForFunction(()=>{const e=document.querySelector("#photoEditor.open");return e&&e.querySelector(".pe-busy").hidden});
@@ -161,6 +167,7 @@ async()=>{ // 實拍照：構圖、裁切框、背景太雜的說明、點一下
   await a.act("reset");ok(await a.val("tilt")===0&&await a.val("zoom")===0,"全部還原");
   await a.act("turnR");ok(near((await a.look([[.95,.08]]))[0],hex("#9fb0b8"),20)||near((await a.look([[.89,.11]]))[0],[34,34,34],30),"turned 90°: the top-left lamp is at the top right");
   await a.act("reset");await a.act("flipX");ok(near((await a.look([[.89,.11]]))[0],[34,34,34],30)&&(await a.toast()).includes("相反"),"flipped, with a warning about handles");
+  let clear=await a.noteClear();ok(clear===true,"the warning does not cover a button: "+clear);
   await a.act("reset");
   await a.drag([[.985,.5],[.6,.5]]); // 拉右邊的框
   let px=await a.look([[.05,.5],[.95,.5],[.5,.5]]);
@@ -238,6 +245,7 @@ async()=>{ // 手機：整個畫面、兩指放大、手指擦邊緣；一次放
     return{full:m.width===innerWidth&&Math.abs(m.height-innerHeight)<2,wide:shown.filter(e=>{const r=e.getBoundingClientRect();return r.right>innerWidth+1||r.left<-1}).length,small:shown.filter(e=>e.tagName==="BUTTON"&&e.getBoundingClientRect().height<31).map(e=>e.textContent),foot:document.querySelector('[data-act="apply"]').getBoundingClientRect().bottom<=innerHeight};
   });
   ok(fit.full&&!fit.wide&&!fit.small.length&&fit.foot,"phone: fills the screen, nothing sticks out, 套用 in view: "+JSON.stringify(fit));
+  await a.act("flipX");const clear=await a.noteClear();ok(clear===true,"phone: a message does not cover a button: "+clear);await a.act("undo");
   const at=await a.stage(),touch=(type,points)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints:points.map(([x,y],id)=>({x,y,id}))}),zoom=await a.val("zoom");
   const pinch=async(from,to)=>{for(let i=0;i<=6;i++){const g=from+(to-from)*i/6;await touch(i?"touchMove":"touchStart",[at([.5-g,.5]),at([.5+g,.5])]);await wait(20)}await touch("touchEnd",[]);await wait(200)};
   await pinch(.1,.2);const big=await a.val("zoom");ok(Math.abs(big-zoom-100)<12,"pinching twice as far zooms to 200%: "+[zoom,big]);

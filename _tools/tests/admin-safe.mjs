@@ -84,7 +84,7 @@ async()=>{ // 上傳中：換位置、刪前面的照片、關掉視窗，照片
   const now=a.gallery(ID).photos;
   ok(now.length===2&&/test_/.test(now[0])&&now[1]===U("c")&&a.product(ID).options[0].photo===0,"replace b, delete a while uploading → [new, c], and the colour follows its photo: "+now);
   // 拖曳換順序：顏色指定的照片跟著走
-  await a.edit(ID);await dragTo(a.pg,slot(1).locator(".slot-overlay"),slot(0).locator(".slot-overlay"));await a.save();
+  await a.edit(ID);await dragTo(a.pg,slot(1).locator(".slot-img"),slot(0).locator(".slot-img"));await a.save();
   ok(a.gallery(ID).photos[0]===U("c")&&a.product(ID).photos[0]===U("c")&&a.product(ID).options[0].photo===1,"dragging a photo swaps the two, the cover and the colour follow");
   // 上傳到一半關掉：先問；上一件的照片不會跑進下一件
   a.dialogs.length=0;await a.pg.evaluate(()=>openProductModal(null));
@@ -231,7 +231,7 @@ async()=>{ // 手機：按住 ⠿ 可以拖（標籤、照片），在名稱上�
   await pg.click("#tagMgrModal .btn-primary");await wait(250);
   await a.edit(ID);await pg.locator("#photoSlots").scrollIntoViewIfNeeded();
   const slot=i=>pg.locator("#photoSlots .photo-slot").nth(i);
-  ok(await slot(1).locator(".slot-del").isVisible()&&await slot(1).locator(".slot-crop").isVisible(),"phone: the remove and crop buttons are visible");
+  for(const s of [".slot-edit",".slot-del",".slot-swap"])ok(await slot(1).locator(s).isVisible(),"phone: the photo buttons are visible: "+s);
   await swipe(slot(1).locator(".slot-drag-handle"),slot(0).locator(".slot-drag-handle"));await a.save();
   ok(a.gallery(ID).photos.join()===[U("b"),U("a"),U("c")].join(),"phone: dragging a photo by its handle swaps the two");
   await a.done();

@@ -97,8 +97,15 @@ const settle=(pg,ms=600)=>pg.waitForTimeout(ms);
 
 /* ── 電腦：欄數跟著寬度、照片框正方形、點商品直接開商品頁、左邊篩選 ── */
 for(const [w,cols] of [[900,3],[1280,4],[1600,5],[2000,6]]){
-  const ctx=await b.newContext({viewport:{width:w,height:900}});await setup(ctx);
+  const ctx=await b.newContext({viewport:{width:w,height:900}}),store=await setup(ctx);
   const pg=await ctx.newPage();watch(pg);
+  // 排序用：一件剛新增的、一件很早就有但剛改過價格的
+  const chairs=[...store].filter(([k,p])=>/\/products\/[^/]+$/.test(k)&&p.mainCat==="cat-chair"&&p.status==="active").map(([,p])=>p);
+  const older=chairs[3],fresh={...chairs[0],id:"freshone1",name:"剛到店裡的椅子",sortOrder:999,createdAt:Date.now(),updatedAt:Date.now()-5000};
+  if(w===1280){
+    store.set(`sitedata/hsshop-10bd9/products/${fresh.id}`,fresh);
+    store.set(`sitedata/hsshop-10bd9/products/${older.id}`,{...older,price:"1234",updatedAt:Date.now()});
+  }
   await pg.goto(ORIGIN+"/c/cat-chair");await settle(pg,2200);
   const g=await pg.evaluate(()=>{const cards=[...document.querySelectorAll("#productsGrid .product-card")].slice(0,12);const lefts=new Set(cards.map(c=>Math.round(c.getBoundingClientRect().left)));
     const sq=cards.every(c=>{const r=c.querySelector(".product-img-wrap").getBoundingClientRect();return Math.abs(r.width-r.height)<1.5});
@@ -131,6 +138,11 @@ for(const [w,cols] of [[900,3],[1280,4],[1600,5],[2000,6]]){
     const ws=await pg.evaluate(()=>[...document.querySelectorAll("#productsGrid .product-card .product-size")].slice(0,10).map(s=>parseFloat(s.textContent)));
     const asc=ws.filter(x=>!isNaN(x)).every((x,i,a)=>!i||a[i-1]<=x);
     ok(asc&&await pg.locator(".products-section-head").count()===0&&heads0>0,"desktop: 由小到大 sorts by width and drops the section headings "+ws.join(","));
+    // 新到的商品（2026-12 建3）：照新增日期；只改過價格的舊商品不會跑到最前面，那是「最近更新」
+    const first=sort=>pg.locator(`#sideFilter .filter-chip[data-filter-sort="${sort}"]`).click().then(()=>settle(pg,600)).then(()=>pg.evaluate(()=>[...document.querySelectorAll("#productsGrid .product-card")].slice(0,2).map(c=>c.dataset.pid)));
+    const arrived=await first("arrived");
+    ok(arrived[0]===fresh.id&&arrived[1]!==older.id,"desktop: 新到的商品 puts the newest product first, an edited old one stays where it was");
+    ok((await first("new"))[0]===older.id,"desktop: 最近更新 puts the just-edited product first");
     await pg.locator("#sideFilter [data-filter-clear]").click();await settle(pg,600);
     ok(await pg.locator(".products-section-head").count()===heads0,"desktop: 清除 restores the normal list");
     await pg.screenshot({path:`${SHOTS}/list-ux-desktop.png`});

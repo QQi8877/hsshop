@@ -24,6 +24,29 @@ async function uploadToCloudinary(fileOrUrl){
   return data.secure_url;
 }
 
+/* AI 去背：請圖床（Cloudinary）做，回傳透明背景的 PNG。
+   第一次要等它算（423＝還在做；有的瀏覽器只會說「連不上」），每隔幾秒再問一次；同一張做過就存在圖床上，再拿不會重算。
+   會用到圖床每個月的免費額度（一張算 75 次轉換）。alive()＝還要不要等；不等了回傳 null。
+   失敗時丟出錯誤，plain＝給老闆看的說明 */
+async function aiCutout(url,alive=()=>true){
+  const fail=(message,plain)=>Object.assign(new Error(message),{plain});
+  if(!/^https:\/\/res\.cloudinary\.com\/.+\/image\/upload\//i.test(url||""))throw fail("照片不在圖床上","這張照片還沒有傳到圖床，AI 去背不能用。請先儲存商品再試一次");
+  const target=url.replace("/image/upload/","/image/upload/c_limit,h_1400,w_1400/e_background_removal/f_png/"),end=Date.now()+80000;
+  for(let wait=1500;;wait=Math.min(5000,wait+900)){
+    let status=0;
+    try{
+      const res=await fetch(target);
+      if(res.ok)return await res.blob();
+      status=res.status;
+    }catch(e){status=0}
+    if(!alive())return null;
+    if(status>=400&&status<500&&![420,423,429].includes(status))throw fail(`AI 去背失敗（狀態碼 ${status}）`,"圖床的 AI 去背現在不能用：可能這個月的免費額度用完了，或帳號沒有開這個功能。可以改用「一鍵去背」或「描外框」");
+    if(Date.now()+wait>end)throw fail("AI 去背等太久","AI 去背等太久了，等一下再試一次，或改用「描外框」把商品圈起來");
+    await new Promise(r=>setTimeout(r,wait));
+    if(!alive())return null;
+  }
+}
+
 function loadImage(src){
   return new Promise((resolve,reject)=>{
     const img=new Image();
@@ -274,4 +297,4 @@ function normalizePhotoUrl(url){
   return url;
 }
 
-export{uniformSubject,uploadToCloudinary,loadImage,PHOTO_BG,PHOTO_TARGET_W,PHOTO_TARGET_H,SUBJECT_TARGET_FRACTION,detectSubjectBBox,resizeImageToUniform,resizeToThumb,isUrl,thumbFor,capOriginalDataUrl,resizeSquareImage,convertGdriveUrl,normalizePhotoUrl};
+export{uniformSubject,cornerBackground,isCutoutBackground,uploadToCloudinary,aiCutout,loadImage,PHOTO_BG,PHOTO_TARGET_W,PHOTO_TARGET_H,SUBJECT_TARGET_FRACTION,detectSubjectBBox,resizeImageToUniform,resizeToThumb,isUrl,thumbFor,capOriginalDataUrl,resizeSquareImage,convertGdriveUrl,normalizePhotoUrl};

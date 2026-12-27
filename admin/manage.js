@@ -3,6 +3,7 @@
    - manage.css：後台的樣式
    - manage.js：這個檔案，登入、商品列表、商品編輯、網站設定、批次工具、報表、備份
    - image-tools.js：照片處理（Cloudinary 上傳、縮圖、白底置中、網址轉換）
+   - photo-editor.js：照片編輯視窗（構圖、調色、去背、標註）；photo-engine.js：它的算圖
    - rich-text.js：商品說明的文字編輯器
    - csv.js：CSV 匯出／匯入的格式
    - util.js：共用小工具
@@ -15,11 +16,12 @@ import{getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged}from"https:
 import{DIM_FIGURES,dimFigureSvg,figureDimsOf,autoDimFigureKey,hasSeatHeight}from"../dim-figures.js?v=6";
 // 商品說明的過濾、「前台順序」的排法、搜尋跟前台用同一份規則（改了 shop-render.js 要把 ?v= 加一）。
 // photoUrlAt(網址, 寬)＝指定寬度的照片網址，畫面上只顯示小小一張的地方用，不要每張都抓原圖
-import{catalogOrderCompare,productPageTitle,productSearchDesc,TEXT_FIELDS,textOf,categoryIntro,isListedProduct,tagDefsOf,searchProducts,openStatus,
-  priceDigits,groupThousands,formatPrice,smallestVariantIndex,getSizeSummary,normalizePhotoUrl as photoUrlAt}from"../shop-render.js?v=28";
+import{catalogOrderCompare,productPageTitle,productSearchDesc,TEXT_FIELDS,textOf,categoryIntro,isListedProduct,tagDefsOf,searchProducts,openStatus,SITE_NAME,
+  priceDigits,groupThousands,formatPrice,smallestVariantIndex,getSizeSummary,normalizePhotoUrl as photoUrlAt}from"../shop-render.js?v=29";
 import{escapeHTML}from"./util.js?v=1";
-import{uniformSubject,uploadToCloudinary,loadImage,PHOTO_BG,PHOTO_TARGET_W,PHOTO_TARGET_H,SUBJECT_TARGET_FRACTION,detectSubjectBBox,resizeImageToUniform,thumbFor,capOriginalDataUrl,resizeSquareImage,convertGdriveUrl,normalizePhotoUrl}from"./image-tools.js?v=4";
-import{rteInit,richTextIsEmpty,sanitizeRichText}from"./rich-text.js?v=22";
+import{editPhoto}from"./photo-editor.js?v=1";
+import{uniformSubject,uploadToCloudinary,resizeImageToUniform,thumbFor,capOriginalDataUrl,resizeSquareImage,convertGdriveUrl,normalizePhotoUrl}from"./image-tools.js?v=5";
+import{rteInit,richTextIsEmpty,sanitizeRichText}from"./rich-text.js?v=23";
 import{CSV_COLUMNS,csvEscapeCell,decodeCSV,parseCSV,csvColumnIndex}from"./csv.js?v=2";
 
 const firebaseConfig={
@@ -918,7 +920,7 @@ async function handleBulkFiles(event){
       const same=products.filter(p=>p.status!=="trashed"&&(p.name||"").trim()===name);
       const existing=same.find(isLive)||same[0];
       try{
-        const current=existing&&!bulkReplaceMode?await currentGallery(existing):{photos:[],originals:[]};
+        const current=existing&&!bulkReplaceMode?await currentGallery(existing):{photos:[],originals:[],edits:[]};
         const room=MAX_PHOTOS-current.photos.length;
         if(room<=0){
           counts.full++;
@@ -940,13 +942,13 @@ async function handleBulkFiles(event){
             p.photos=cover;p.photoCount=photos.length;
             // 取代後照片可能變少：顏色／款式指到已經沒有的照片，就改成「不換照片」
             if(Array.isArray(p.options))p.options=p.options.map(o=>Number.isInteger(o.photo)&&o.photo>=photos.length?{...o,photo:null}:o);
-          },{gallery:{photos,originals}});
+          },{gallery:{photos,originals,edits:current.edits}});
           counts.matched++;
           lines.push(`✓ 比對到「${safeName}」${existing.status==="archived"?"（封存中）":""}，已${bulkReplaceMode?"取代成":"補上"} ${uploaded.length} 張照片${noteText}`);
         }else{
           // 比對不到就建立新商品，先封存：還沒有分類、尺寸、價格，不要馬上出現在前台
           const product={
-            id:uid(),status:"archived",sortOrder:nextSortOrder(),mainCat:"",subCat:null,name,size:"",
+            id:uid(),status:"archived",createdAt:Date.now(),sortOrder:nextSortOrder(),mainCat:"",subCat:null,name,size:"",
             dimensions:{width:"",depth:"",height:""},specs:[],desc:"",photos:cover,photoCount:photos.length
           };
           await writeProducts([product],{check:false,gallery:{photos,originals}});
@@ -1019,11 +1021,12 @@ window.previewUniform=async function(){
   if(!targets.length){log.textContent="沒有有照片的商品。";return}
   setUniformBusy(true);
   grid.innerHTML="";
-  const counts={ok:0,same:0,skip:0};
+  const counts={ok:0,same:0,skip:0,mine:0};
   try{
     for(let i=0;i<targets.length;i++){
       const p=targets[i],src=normalizePhotoUrl(p.photos.find(Boolean));
       log.textContent=`預覽中…（${i+1}/${targets.length}）「${p.name||""}」`;
+      if((await currentGallery(p).catch(()=>null))?.edits[0]){counts.mine++;continue}
       const result=await uniformSubject(src);
       if(result.status==="same"){counts.same++;continue}
       const cell=document.createElement("div");
@@ -1042,7 +1045,7 @@ window.previewUniform=async function(){
       cell.querySelector(".uniform-name").textContent=p.name||"";
       grid.appendChild(cell);
     }
-    log.textContent=`預覽完成（只看封面照，還沒存檔）：${counts.ok} 件會調整、${counts.same} 件本來就一致${counts.skip?`、${counts.skip} 件不會動（原因寫在下面）`:""}。左邊是現在、右邊是統一後。`;
+    log.textContent=`預覽完成（只看封面照，還沒存檔）：${counts.ok} 件會調整、${counts.same} 件本來就一致${counts.mine?`、${counts.mine} 件你自己編輯過（不動）`:""}${counts.skip?`、${counts.skip} 件不會動（原因寫在下面）`:""}。左邊是現在、右邊是統一後。`;
   }finally{setUniformBusy(false)}
 };
 // 套用：每件商品的每張照片都處理，有變的傳上圖床、存回商品；一件一件存，中途斷掉已經做好的不會白費
@@ -1064,6 +1067,7 @@ window.runUniform=async function(){
         const next=gallery.photos.slice();
         const skipped=[];
         for(let k=0;k<next.length;k++){
+          if(gallery.edits[k])continue; // 自己在編輯視窗調過的，照他調好的樣子
           const result=await uniformSubject(normalizePhotoUrl(next[k]));
           if(result.status==="ok")next[k]=await uploadToCloudinary(await(await fetch(result.dataUrl)).blob());
           else if(result.status!=="same")skipped.push(`第 ${k+1} 張${UNIFORM_STATUS_TEXT[result.status]}`);
@@ -1072,8 +1076,9 @@ window.runUniform=async function(){
         const changedCount=next.filter((url,k)=>url!==gallery.photos[k]).length;
         if(!changedCount){if(!skipped.length)counts.same++;continue}
         const cover=[await thumbFor(next[0])];
-        await patchProducts([p],x=>{x.photos=cover;x.photoCount=next.length},{gallery:{photos:next,originals:gallery.originals}});
-        backup.items.push({id:p.id,photos:gallery.photos,after:next});
+        await patchProducts([p],x=>{x.photos=cover;x.photoCount=next.length},{gallery:{photos:next,originals:gallery.originals,
+          edits:gallery.edits.map((edit,k)=>next[k]===gallery.photos[k]?edit:"")}}); // 換過的照片，之前編輯照片的紀錄就對不上了
+        backup.items.push({id:p.id,photos:gallery.photos,edits:gallery.edits,after:next});
         try{localStorage.setItem(UNIFORM_BACKUP_KEY,JSON.stringify(backup))}catch(e){}
         counts.changed++;counts.photos+=changedCount;
       }catch(e){
@@ -1107,7 +1112,7 @@ window.undoUniform=async function(){
         // 統一之後又換過、加過照片的不動，不然會把後來的照片蓋掉
         if(item.after&&JSON.stringify(gallery.photos)!==JSON.stringify(item.after)){changedSince.push(p.name||"");continue}
         const cover=[await thumbFor(item.photos[0])];
-        await patchProducts([p],x=>{x.photos=cover;x.photoCount=item.photos.length},{gallery:{photos:item.photos,originals:item.photos.map((_,k)=>gallery.originals[k]||"")}});
+        await patchProducts([p],x=>{x.photos=cover;x.photoCount=item.photos.length},{gallery:{photos:item.photos,originals:item.photos.map((_,k)=>gallery.originals[k]||""),edits:item.edits||[]}});
         restored++;
       }catch(e){
         console.warn("復原照片失敗",p.name,e);
@@ -1358,6 +1363,7 @@ let workingPhotos=[];
 // 跟 workingPhotos 一一對應的「裁切前原圖」，只有在真的上傳新照片時才會被換掉；
 // 套用裁切／縮放時只改 workingPhotos，這個陣列維持原樣，之後才有辦法回去重新調整。
 let workingPhotosOriginal=[];
+let workingEdits=[];        // 每張照片上次在編輯視窗怎麼調的（JSON 文字，沒調過是空的）
 let workingSpecs=[];
 let workingVariants=[];  // 規格：[{name,width,depth,height,price}]（前台先選規格，尺寸、價格跟著換；見 shop-render.js「規格」）
 let workingOptions=[];   // 顏色／款式：[{name,color,photo}]，編輯時 photo 是第幾格照片（從 0 開始，跟格子上的號碼一致），存檔時換成第幾張；null＝不換照片
@@ -1429,7 +1435,7 @@ async function ensureNoConflict(list){
   if(!confirm(`${names} 剛剛在別的裝置或別的分頁被修改過${when}，這個畫面上的還是舊的內容。\n\n按「確定」：用你現在的版本蓋掉。\n按「取消」：先不要存，重新整理頁面看最新的內容。`))throw new SaveCancelled();
 }
 // 整筆寫入（存檔前先檢查有沒有被別的裝置改過）。
-// gallery＝{photos,originals}：那一件商品的照片清單一起寫，同一批要嘛都存好、要嘛都沒動，封面和完整照片不會對不起來
+// gallery＝{photos,originals,edits}：那一件商品的照片清單一起寫，同一批要嘛都存好、要嘛都沒動，封面和完整照片不會對不起來
 async function writeProducts(list,{check=true,gallery=null}={}){
   if(check)await ensureNoConflict(list);
   const galleryData=gallery&&await galleryForWrite(gallery);
@@ -1479,26 +1485,27 @@ async function patchProducts(list,change,{before=null,gallery=null}={}){
 /* ── 照片清單 ───────────────────────────────────────────────────
    商品文件只存封面照＋photoCount，完整多張照片存在 products/{id}/gallery/full 子文件，
    編輯商品時才讀取，前台清單／表格讀取才不會把所有照片都抓下來。
-   photoOriginals 是跟 photos 一一對應的「裁切前原圖」，讓管理員之後還能回去重新調整裁切／縮放。 */
+   photoOriginals 是跟 photos 一一對應的「編輯前原圖」，photoEdits 是上次在編輯視窗怎麼調的（photo-engine.js 的調整紀錄），
+   之後打開才能從原圖接著調。 */
 // 這件商品現在的完整照片＋對應的原圖（原圖補到跟照片一樣長，位置才對得上）。
 // 讀不到就丟出錯誤，用的地方要停下來、不能當成「沒有照片」——不然會拿不完整的照片去蓋掉原本的
 async function currentGallery(p){
-  let photos=(p.photos||[]).filter(Boolean),originals=[];
+  let photos=(p.photos||[]).filter(Boolean),originals=[],edits=[];
   const snap=await getDoc(galleryDocRef(p.id));
   if(snap.exists()){
     const data=snap.data();
     const full=(data.photos||[]).filter(Boolean);
-    if(full.length){photos=full;originals=data.photoOriginals||[]}
+    if(full.length){photos=full;originals=data.photoOriginals||[];edits=data.photoEdits||[]}
   }
   photos=photos.slice(0,MAX_PHOTOS);
-  return{photos,originals:photos.map((_,i)=>originals[i]||"")};
+  return{photos,originals:photos.map((_,i)=>originals[i]||""),edits:photos.map((_,i)=>edits[i]||"")};
 }
 // 要寫進子文件的內容。Firestore 單一文件硬性上限 1,048,576 bytes，抓保守一點的安全值，
 // 避免加上欄位名稱等其他 JSON 開銷後還是壓線超過。
 const GALLERY_SIZE_BUDGET=950000;
-async function galleryForWrite({photos,originals}){
+async function galleryForWrite({photos,originals,edits=[]}){
   // batchBackup 是以前「復原上次搬遷」用的備份，那個功能拿掉了，存檔時順便清掉、空出文件空間
-  const data={photos:photos.filter(Boolean),photoOriginals:originals,batchBackup:null};
+  const data={photos:photos.filter(Boolean),photoOriginals:originals,photoEdits:edits,batchBackup:null};
   // 原圖畫質/尺寸階梯式往下調，直到整包資料在安全範圍內為止：多數情況第一階
   // 就會過關、畫質幾乎沒差；只有照片內容特別難壓縮（木紋、布紋等細節很多）
   // 或單一商品塞滿 5 張照片時，才會再往下調更保守的尺寸/畫質，確保一定存得進去，
@@ -1660,7 +1667,7 @@ window.migratePhotosToCloudinary=async function(){
   };
   for(const p of targets){
     try{
-      const {photos:sourcePhotos,originals}=await currentGallery(p); // 讀不到就跳到下面的 catch，算這件失敗、不動它
+      const {photos:sourcePhotos,originals,edits}=await currentGallery(p); // 讀不到就跳到下面的 catch，算這件失敗、不動它
       const sourceOriginals=originals.map((o,i)=>o||sourcePhotos[i]);
       if(sourcePhotos.every(isMigrated)&&sourceOriginals.every(isMigrated)){skipped++;continue}
       const newFullPhotos=[];
@@ -1675,7 +1682,7 @@ window.migratePhotosToCloudinary=async function(){
       }
       if(!newFullPhotos.length)continue;
       const cover=[await thumbFor(newFullPhotos[0])];
-      await patchProducts([p],x=>{x.photos=cover},{gallery:{photos:newFullPhotos,originals:newOriginals}});
+      await patchProducts([p],x=>{x.photos=cover},{gallery:{photos:newFullPhotos,originals:newOriginals,edits}});
       done++;
     }catch(e){
       console.warn("搬遷照片失敗："+p.name,e);
@@ -1704,177 +1711,34 @@ window.migratePhotosToCloudinary=async function(){
   renderTable();
 };
 
-/* ── 照片裁切／縮放編輯器 ─────────────────────────────────────────
-   拖曳移動、滑桿縮放，套用時直接把目前看到的框選範圍畫成
-   PHOTO_TARGET_W x PHOTO_TARGET_H 的最終圖片，取代原本自動置中的做法，
-   讓每張商品照片可以自己決定要露出哪個部分、佔框架多大比例。 */
-let cropState=null;
-let cropOpening=0; // 照片還在載入時就關掉、又開了另一張：晚到的那張不算
-window.openCropEditor=async function(slotIdx){
-  // 一律從「裁切前的原圖」重新裁，不是拿上次裁完的結果再裁一次，
-  // 這樣才能保留原始畫質、也才能隨時改變主意調回去。
-  const src=workingPhotosOriginal[slotIdx]||workingPhotos[slotIdx];
-  if(!src)return;
-  const opening=++cropOpening;
-  const cropImg=document.getElementById("cropImg");
-  const viewport=document.getElementById("cropViewport");
-  openModal("cropModal");
-  cropImg.style.transform="none";
-  try{
-    const img=await loadImage(normalizePhotoUrl(src));
-    if(opening!==cropOpening)return;
-    // 用實際版面量出來的視窗大小來算，不用寫死的數字，避免手機/桌面版尺寸不同時算錯
-    const vw=viewport.clientWidth,vh=viewport.clientHeight;
-    const iw=img.naturalWidth,ih=img.naturalHeight;
-    const minScale=Math.max(vw/iw,vh/ih);
-    // 用「圖片中心點目前落在視窗座標的哪裡」來描述位置，比左上角座標更直覺，
-    // 旋轉時的邊界計算也比較單純。
-    cropState={slotIdx,iw,ih,vw,vh,minScale,scale:minScale,rotation:0,centerX:vw/2,centerY:vh/2};
-    // 這裡設定的 #cropImg 是畫面上實際顯示、之後套用裁切時真正拿去畫進 Canvas 的那個元素，
-    // 一定要在指定 src 之前就先設好 crossOrigin，不然即使上面 loadImage() 那次讀取有做跨網域
-    // 授權，這個元素本身沒有設定，畫進 Canvas 時還是會被瀏覽器視為「受污染」而擋下來。
-    cropImg.crossOrigin="anonymous";
-    cropImg.src=img.src;
-    document.getElementById("cropZoomSlider").value=0;
-    document.getElementById("cropRotateSlider").value=0;
-    updateCropTransform();
-  }catch(e){
-    if(opening!==cropOpening)return;
-    toast("圖片載入失敗，無法調整");
-    closeCropModal();
-  }
-};
-window.closeCropModal=function(){
-  closeModal("cropModal");
-  cropState=null;
-  cropOpening++;
-};
-function updateCropTransform(){
-  if(!cropState)return;
-  const img=document.getElementById("cropImg");
-  img.style.width=cropState.iw+"px";
-  img.style.height=cropState.ih+"px";
-  img.style.transformOrigin="50% 50%";
-  img.style.transform=`translate(${cropState.centerX-cropState.iw/2}px,${cropState.centerY-cropState.ih/2}px) rotate(${cropState.rotation}deg) scale(${cropState.scale})`;
-}
-// 圖片旋轉後，四個角落會凸出方框之外，要放大到「旋轉後的外接框」剛好蓋住整個
-// 視窗才不會露出底色——這裡算的就是「目前這個旋轉角度下，最少要放大多少倍」。
-function minScaleForRotation(rotationDeg){
-  const rad=rotationDeg*Math.PI/180;
-  const cos=Math.abs(Math.cos(rad)),sin=Math.abs(Math.sin(rad));
-  const bboxW=cropState.vw*cos+cropState.vh*sin;
-  const bboxH=cropState.vw*sin+cropState.vh*cos;
-  return Math.max(bboxW/cropState.iw,bboxH/cropState.ih);
-}
-function clampCropCenter(){
-  const rad=cropState.rotation*Math.PI/180;
-  const cos=Math.abs(Math.cos(rad)),sin=Math.abs(Math.sin(rad));
-  // 旋轉＋縮放後，圖片在畫面上實際占用的外接矩形大小
-  const bboxW=cropState.iw*cropState.scale*cos+cropState.ih*cropState.scale*sin;
-  const bboxH=cropState.iw*cropState.scale*sin+cropState.ih*cropState.scale*cos;
-  const minCx=cropState.vw-bboxW/2,maxCx=bboxW/2;
-  const minCy=cropState.vh-bboxH/2,maxCy=bboxH/2;
-  cropState.centerX=Math.min(maxCx,Math.max(minCx,cropState.centerX));
-  cropState.centerY=Math.min(maxCy,Math.max(minCy,cropState.centerY));
-}
-(function initCropDrag(){
-  const viewport=document.getElementById("cropViewport");
-  let dragStart=null;
-  viewport.addEventListener("pointerdown",e=>{
-    if(!cropState)return;
-    dragStart={x:e.clientX,y:e.clientY,centerX:cropState.centerX,centerY:cropState.centerY};
-    viewport.setPointerCapture(e.pointerId);
-    viewport.classList.add("dragging");
+/* ── 編輯照片（視窗和工具在 photo-editor.js）──────────────────────
+   一律從最原本的那張開始調，不是拿調過的再調一次；上次怎麼調記在 workingEdits，打開可以接著調。
+   按「套用」：照片格先換成調好的樣子，背景再傳到圖床；沒傳上去就先存在本機，儲存商品時會再試一次。 */
+window.openPhotoEditor=async function(slot){
+  const src=workingPhotosOriginal[slot]||workingPhotos[slot];
+  if(!src||photoJobs.some(j=>j.slot===slot))return;
+  const result=await editPhoto({
+    src:normalizePhotoUrl(src),saved:workingEdits[slot],cover:slot===0,shop:SITE_NAME,toast,
+    dims:[["寬","pWidth"],["深","pDepth"],["高","pHeight"]].map(([name,id])=>[name,document.getElementById(id).value.trim()]).filter(([,v])=>v),
+    // AI 去背要用圖床上的網址：還沒傳上去的（本機暫存、外部連結）先傳
+    cloudUrl:async()=>/res\.cloudinary\.com/i.test(src)?src:uploadToCloudinary(isLocalPhoto(src)?await(await fetch(src)).blob():normalizePhotoUrl(src))
   });
-  viewport.addEventListener("pointermove",e=>{
-    if(!dragStart||!cropState)return;
-    cropState.centerX=dragStart.centerX+(e.clientX-dragStart.x);
-    cropState.centerY=dragStart.centerY+(e.clientY-dragStart.y);
-    clampCropCenter();
-    updateCropTransform();
-  });
-  const endDrag=()=>{dragStart=null;viewport.classList.remove("dragging")};
-  viewport.addEventListener("pointerup",endDrag);
-  viewport.addEventListener("pointercancel",endDrag);
-  document.getElementById("cropZoomSlider").addEventListener("input",e=>{
-    if(!cropState)return;
-    const t=Number(e.target.value)/100;
-    const baseMin=minScaleForRotation(cropState.rotation);
-    const maxScale=baseMin*3;
-    cropState.scale=baseMin+t*(maxScale-baseMin);
-    clampCropCenter();
-    updateCropTransform();
-  });
-  document.getElementById("cropRotateSlider").addEventListener("input",e=>{
-    if(!cropState)return;
-    cropState.rotation=Number(e.target.value);
-    // 換了角度之後，「最小要放大多少倍才蓋得住畫面」也會跟著變，
-    // 目前的縮放倍數如果已經不夠蓋住畫面了，要自動補上去，不然角落會露出底色。
-    const newMinScale=minScaleForRotation(cropState.rotation);
-    if(cropState.scale<newMinScale)cropState.scale=newMinScale;
-    clampCropCenter();
-    updateCropTransform();
-  });
-})();
-window.autoCenterCrop=function(){
-  if(!cropState)return;
-  const img=document.getElementById("cropImg");
-  const bbox=detectSubjectBBox(img);
-  if(!bbox){
-    toast("偵測不到明顯的商品主體，這張照片請用滑桿手動調整");
-    return;
-  }
-  const minScale=minScaleForRotation(cropState.rotation);
-  const scale=Math.max(minScale,(cropState.vw*SUBJECT_TARGET_FRACTION)/Math.max(bbox.w,bbox.h));
-  const dx=(bbox.x+bbox.w/2)-cropState.iw/2,dy=(bbox.y+bbox.h/2)-cropState.ih/2;
-  cropState.scale=scale;
-  cropState.centerX=cropState.vw/2-dx*scale;
-  cropState.centerY=cropState.vh/2-dy*scale;
-  clampCropCenter();
-  updateCropTransform();
-  const maxScale=minScale*3;
-  document.getElementById("cropZoomSlider").value=Math.round(100*Math.min(1,Math.max(0,(cropState.scale-minScale)/(maxScale-minScale||1))));
-};
-window.applyCrop=async function(){
-  if(!cropState)return;
-  const slot=cropState.slotIdx;
-  const img=document.getElementById("cropImg");
-  const canvas=document.createElement("canvas");
-  canvas.width=PHOTO_TARGET_W;
-  canvas.height=PHOTO_TARGET_H;
-  const ctx=canvas.getContext("2d");
-  const outScale=PHOTO_TARGET_W/cropState.vw; // 視窗像素 → 輸出像素 的比例（視窗跟輸出圖是同一個 1:1 正方形長寬比，可以直接套用同一個比例）
-  let dataUrl;
-  try{
-    // 先塗網站的照片底色：透明背景的 PNG（去背照）存成 JPG 時，透明的地方才會是米白、不會變黑（2026-12 老闆反映）
-    ctx.fillStyle=PHOTO_BG;
-    ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.translate(cropState.centerX*outScale,cropState.centerY*outScale);
-    ctx.rotate(cropState.rotation*Math.PI/180);
-    ctx.scale(cropState.scale*outScale,cropState.scale*outScale);
-    ctx.drawImage(img,-cropState.iw/2,-cropState.ih/2,cropState.iw,cropState.ih);
-    dataUrl=canvas.toDataURL("image/jpeg",0.86);
-  }catch(e){
-    toast("套用失敗，這張圖片可能不支援線上裁切（跨網域圖片限制），請重新上傳這張照片",4000);
-    closeCropModal();
-    return;
-  }
-  // 還沒有原圖紀錄的（這個功能上線前就存在的舊商品），把裁切前的這張當作原圖存起來，之後才調得回去
+  if(!result)return;
+  // 還沒有原圖紀錄的（很早以前的商品），把編輯前的這張當作原圖存起來，之後才調得回去
   if(!workingPhotosOriginal[slot])workingPhotosOriginal[slot]=workingPhotos[slot];
-  // 先用剛裁好的結果讓畫面立刻有反應，背景再把這張圖傳到 Cloudinary，
-  // 傳完會把 workingPhotos 換成 Cloudinary 網址（比較不佔資料庫空間），
-  // 如果上傳失敗，這張剛裁好的結果還是留著能用，不會整個操作都白費。
-  workingPhotos[slot]=dataUrl;
-  closeCropModal();
+  workingPhotos[slot]=await fileToDataUrl(result.photo);
+  workingEdits[slot]=result.mask?"":JSON.stringify({...result.edit,mask:result.maskUrl});
   const job=startPhotoJob(slot);
   try{
-    const url=await uploadToCloudinary(await(await fetch(dataUrl)).blob());
+    // 去背的遮罩也存一份在圖床，下次打開才接得下去
+    const [url,mask]=await Promise.all([uploadToCloudinary(result.photo),result.mask?uploadToCloudinary(result.mask):result.maskUrl]);
     if(!job.live())return;
     workingPhotos[job.slot]=url;
-    toast("照片已調整");
+    workingEdits[job.slot]=JSON.stringify({...result.edit,mask});
+    toast("照片調好了，按「儲存商品」才會存起來");
   }catch(e){
-    console.warn("裁切結果上傳 Cloudinary 失敗，先留在本機",e);
-    if(job.live())toast("照片已調整，但圖床上傳失敗，暫時先存在本機（建議稍後重新裁切一次）",4000);
+    console.warn("調好的照片沒有傳上圖床，先留在本機",e);
+    if(job.live())toast("照片調好了，但圖床上傳失敗，先存在本機，儲存商品時會再試一次",4500);
   }finally{endPhotoJob(job)}
 };
 
@@ -2130,7 +1994,7 @@ window.requestCloseProductModal=function(){
 // 關掉分頁、重新整理前也先問：商品、設定視窗有還沒儲存的修改，正在儲存，或正在批次處理照片
 window.addEventListener("beforeunload",e=>{
   const productOpen=document.getElementById("productModal").classList.contains("open");
-  if(productOpen&&productFormDirty()||Object.keys(settingForms).some(settingFormDirty)||document.querySelector(".modal[inert]")||uniformBusy||bulkBusy){e.preventDefault();e.returnValue=""}
+  if(productOpen&&productFormDirty()||document.getElementById("photoEditor")?.classList.contains("open")||Object.keys(settingForms).some(settingFormDirty)||document.querySelector(".modal[inert]")||uniformBusy||bulkBusy){e.preventDefault();e.returnValue=""}
 });
 window.duplicateProductRow=function(id){openProductModal(id,{copy:true})};
 
@@ -2140,11 +2004,11 @@ window.duplicateProductRow=function(id){openProductModal(id,{copy:true})};
 function loadProductPhotos(product){
   const count=product?Math.min(MAX_PHOTOS,product.photoCount??(product.photos||[]).filter(Boolean).length):0;
   const load=photoLoad={product,count,state:count?"loading":"ready"};
-  setWorkingPhotos([],[]);
-  if(count)load.done=currentGallery(product).then(({photos,originals})=>{
+  setWorkingPhotos({photos:[],originals:[],edits:[]});
+  if(count)load.done=currentGallery(product).then(gallery=>{
     if(load!==photoLoad)return; // 已經關掉、換別件商品了
     load.state="ready";
-    setWorkingPhotos(photos,originals);
+    setWorkingPhotos(gallery);
   }).catch(e=>{
     console.warn("照片清單讀取失敗",e);
     load.state="failed";
@@ -2153,9 +2017,10 @@ function loadProductPhotos(product){
 }
 window.reloadProductPhotos=()=>loadProductPhotos(photoLoad.product);
 const fiveSlots=list=>Array.from({length:MAX_PHOTOS},(_,i)=>list[i]||"");
-function setWorkingPhotos(photos,originals){
+function setWorkingPhotos({photos,originals,edits}){
   workingPhotos=fiveSlots(photos);
   workingPhotosOriginal=fiveSlots(originals);
+  workingEdits=fiveSlots(edits);
   photoBaseline=JSON.stringify(workingPhotos);
   renderPhotoSlots();
 }
@@ -2175,10 +2040,8 @@ function endPhotoJob(job){
 }
 // 照片換格子：map(原本第幾格) → 新的第幾格，沒有就是不要了。正在上傳的照片、顏色指定的照片一起跟著換
 function moveSlots(map){
-  const photos=[],originals=[];
-  workingPhotos.forEach((photo,k)=>{const to=map(k);if(to!=null){photos[to]=photo;originals[to]=workingPhotosOriginal[k]}});
-  workingPhotos=fiveSlots(photos);
-  workingPhotosOriginal=fiveSlots(originals);
+  const moved=list=>{const next=[];list.forEach((v,k)=>{const to=map(k);if(to!=null)next[to]=v});return fiveSlots(next)};
+  [workingPhotos,workingPhotosOriginal,workingEdits]=[workingPhotos,workingPhotosOriginal,workingEdits].map(moved);
   photoJobs=photoJobs.filter(j=>{j.slot=map(j.slot);return j.slot!=null});
   workingOptions.forEach(o=>{if(o.photo!=null)o.photo=map(o.photo)??null});
   renderPhotoSlots();
@@ -2205,20 +2068,26 @@ function renderPhotoSlots(){
     container.innerHTML=workingPhotos.map((src,i)=>{
       const uploading=photoJobs.some(j=>j.slot===i),n=i+1;
       return `<div class="photo-slot${src?" has-img":""}${uploading?" is-uploading":""}" data-idx="${i}">
-        ${src?`<img class="slot-img" src="${escapeHTML(photoUrlAt(src,700))}" alt="">`:""}
         <span class="slot-num">${n}</span>
-        <input type="file" class="slot-file-input" accept="image/*" aria-label="${src?`換掉第 ${n} 張照片`:"新增照片"}">
-        <div class="slot-overlay">${src?"更換":"新增"}</div>
-        ${src?`<button type="button" class="slot-del" title="拿掉這張照片" aria-label="拿掉第 ${n} 張照片">×</button>
-        <button type="button" class="slot-crop" title="調整照片位置與縮放" aria-label="調整第 ${n} 張照片的位置與縮放">✂</button>
-        <div class="slot-drag-handle" title="拖曳換順序">⠿ 拖曳排序</div>`:""}
+        ${src?`<img class="slot-img" src="${escapeHTML(photoUrlAt(src,700))}" alt="" title="點一下編輯照片">
+        <button type="button" class="slot-edit" aria-label="編輯第 ${n} 張照片">✎ 編輯</button>
+        <button type="button" class="slot-del" title="拿掉這張照片" aria-label="拿掉第 ${n} 張照片">×</button>
+        <label class="slot-swap" title="換成另一張照片">換一張<input type="file" class="slot-file-input" accept="image/*" multiple aria-label="換掉第 ${n} 張照片"></label>
+        <div class="slot-drag-handle" title="拖曳換順序">⠿<span> 拖曳排序</span></div>`
+        :`<input type="file" class="slot-file-input" accept="image/*" multiple aria-label="新增照片，可以一次選好幾張">
+        <div class="slot-overlay"><span><b>＋</b>新增照片</span></div>`}
         ${uploading?'<div class="slot-uploading-badge">上傳中…</div>':""}
       </div>`;
     }).join("");
     container.querySelectorAll(".photo-slot").forEach((el,i)=>{
-      el.querySelector(".slot-file-input").addEventListener("change",event=>handleSlotFile(i,event));
+      el.querySelector(".slot-file-input").addEventListener("change",event=>{
+        const files=[...event.target.files];
+        event.target.value=""; // 清空，方便下次選同一個檔案也會觸發 change
+        addPhotoFiles(files,i);
+      });
       el.querySelector(".slot-del")?.addEventListener("click",()=>removePhoto(i));
-      el.querySelector(".slot-crop")?.addEventListener("click",()=>openCropEditor(i));
+      el.querySelector(".slot-edit")?.addEventListener("click",()=>openPhotoEditor(i));
+      el.querySelector(".slot-img")?.addEventListener("click",()=>openPhotoEditor(i));
     });
   }else if(photoLoad.state==="loading"){
     const cover=photoLoad.product.photos?.find(Boolean);
@@ -2230,19 +2099,27 @@ function renderPhotoSlots(){
   }
   renderOptionEditor(); // 照片張數變了，顏色／款式的「換成照片 N」選單跟著更新
 }
-async function handleSlotFile(slot,event){
-  const file=event.target.files[0];
-  if(!file)return;
-  event.target.value=""; // 清空，方便下次選同一個檔案也會觸發 change
-  const job=startPhotoJob(slot);
+/* 放照片進來：一次可以選好幾張，也可以從資料夾拖進來、直接貼上（Ctrl＋V）。
+   slot＝從哪一格選的：那一格有照片就先換掉它，其他的放進空的格子；放不下的會說。 */
+async function addPhotoFiles(files,slot=null){
+  if(photoLoad.state!=="ready"){toast("照片還在讀取，等一下再放");return}
+  const images=files.filter(f=>f.type.startsWith("image/")||/\.(heic|heif|jpe?g|png|webp|gif|avif)$/i.test(f.name)),others=files.length-images.length;
+  const empty=[...workingPhotos.keys()].filter(k=>!workingPhotos[k]&&!photoJobs.some(j=>j.slot===k));
+  const room=slot!=null&&workingPhotos[slot]?[slot,...empty]:empty,left=images.length-room.length;
+  const notes=[left>0&&`一件商品最多 ${MAX_PHOTOS} 張照片，有 ${left} 張沒有放進去`,others>0&&`有 ${others} 個檔案不是照片，沒有放進去`].filter(Boolean);
+  if(notes.length)toast(notes.join("；"),4500);
+  // 先把要用的格子都標成「上傳中」，再一次傳兩張（全部一起傳，手機會很慢）
+  const queue=images.slice(0,room.length).map((file,i)=>({file,job:startPhotoJob(room[i])}));
+  await Promise.all([0,1].map(async()=>{while(queue.length){const {file,job}=queue.shift();await putPhoto(file,job)}}));
+}
+async function putPhoto(file,job){
   try{
     const url=await uploadToCloudinary(file);
     if(!job.live())return;
-    // 原圖跟顯示用的圖先設成同一個網址（都是剛上傳的原始畫質），
-    // 之後如果用裁切編輯器調整過，只有顯示用那份會換成裁切後的新網址，
-    // 原圖這份維持不動，才能隨時回去重新調整。
+    // 原圖跟顯示用的圖先設成同一個網址；之後編輯過，只有顯示用那份會換掉，原圖維持不動，才能隨時回去重新調整
     workingPhotos[job.slot]=workingPhotosOriginal[job.slot]=url;
-    // 去背照自動置中、統一大小（原圖那份不動，之後還能回去重新裁切）
+    workingEdits[job.slot]="";
+    // 去背照自動置中、統一大小
     const uniform=await autoUniformUrl(url);
     if(job.live())workingPhotos[job.slot]=uniform;
   }catch(e){
@@ -2252,12 +2129,37 @@ async function handleSlotFile(slot,event){
       const dataUrl=await fileToDataUrl(file),photo=await resizeImageToUniform(dataUrl);
       if(!job.live())return;
       workingPhotosOriginal[job.slot]=dataUrl;
+      workingEdits[job.slot]="";
       workingPhotos[job.slot]=photo;
       toast("圖床上傳失敗，已改用本機暫存，建議稍後重新上傳這張照片",4000);
     }catch(e2){
-      if(job.live())toast("這張照片讀不到，請換一張試試");
+      if(job.live())toast(`「${file.name||"這張照片"}」讀不到，請換一張試試`,4000);
     }
   }finally{endPhotoJob(job)}
+}
+// 從資料夾拖照片進來、貼上剪貼簿的照片（正在寫商品說明的話，貼上的照片放在說明裡，見 rich-text.js）
+{
+  const hasFiles=e=>[...e.dataTransfer?.types||[]].includes("Files"),area=document.querySelector(".photos-section");
+  const mark=on=>area.classList.toggle("is-dropping",on);
+  document.addEventListener("dragover",e=>{ // 沒拖準的話，瀏覽器會把整個後台換成那張照片：一律擋掉
+    if(!hasFiles(e))return;
+    e.preventDefault();
+    mark(area.contains(e.target));
+  });
+  document.addEventListener("dragleave",e=>{if(!e.relatedTarget)mark(false)});
+  document.addEventListener("drop",e=>{
+    if(!hasFiles(e))return;
+    e.preventDefault();
+    mark(false);
+    if(area.contains(e.target))addPhotoFiles([...e.dataTransfer.files]);
+  });
+  document.addEventListener("paste",e=>{
+    const files=[...e.clipboardData?.files||[]].filter(f=>f.type.startsWith("image/"));
+    const open=[...document.querySelectorAll(".modal-overlay.open")];
+    if(!files.length||e.defaultPrevented||open.length!==1||open[0].id!=="productModal")return;
+    e.preventDefault();
+    addPhotoFiles(files);
+  });
 }
 
 /* ── 商品標籤（可在後台新增／改名／刪除，順序＝優先順序，存進 Firestore 的 tagDefs）── */
@@ -2470,7 +2372,7 @@ async function saveProductForm(prev){
     const dimensions={width:val("pWidth"),depth:val("pDepth"),height:val("pHeight")};
     const desc=document.getElementById("pDesc").innerHTML.trim();
     const product={
-      ...(prev||{id:newProductId,status:"active",sortOrder:nextSortOrder()}),
+      ...(prev||{id:newProductId,status:"active",createdAt:Date.now(),sortOrder:nextSortOrder()}), // createdAt：前台「新到的商品」排序用
       mainCat:val("pMainCat"),
       subCat:val("pSubCat")||null,
       name:val("pName"),
@@ -2502,7 +2404,7 @@ async function saveProductForm(prev){
       // Google Drive 連結例外：分享連結本身不是圖片網址，一定要轉成真正的縮圖網址才能當 <img src> 使用。
       const slots=[...workingPhotos.keys()].filter(i=>workingPhotos[i]); // 有照片的格子；原圖要用同一套規則挑，位置才對得上
       const photos=slots.map(i=>/drive\.google\.com/i.test(workingPhotos[i])?convertGdriveUrl(workingPhotos[i]):workingPhotos[i]);
-      gallery={photos,originals:slots.map(i=>workingPhotosOriginal[i]||"")};
+      gallery={photos,originals:slots.map(i=>workingPhotosOriginal[i]||""),edits:slots.map(i=>workingEdits[i]||"")};
       // 商品文件只存封面照的縮圖版本＋photoCount，原始畫質照片寫進 gallery 子文件
       product.photos=photos.length?[await thumbFor(photos[0])]:[];
       product.photoCount=photos.length;
@@ -2514,7 +2416,7 @@ async function saveProductForm(prev){
   }catch(e){
     console.warn("商品沒有存成功",e);
     if(e?.cancelled)toast(e.message+"（編輯視窗還開著，改好的內容還在）",7000);
-    else if(/exceeds the maximum allowed size/i.test(e?.message||""))toast("儲存失敗：這個商品的照片加起來太大了，請減少照片張數，或用「調整照片位置與縮放」裁切掉不必要的部分後再試一次",6000);
+    else if(/exceeds the maximum allowed size/i.test(e?.message||""))toast("儲存失敗：這個商品的照片加起來太大了，請減少照片張數再試一次",6000);
     else toast(`儲存失敗：${plainError(e)}（編輯視窗還開著，可以再按一次「儲存商品」）`,6000);
     return null;
   }
@@ -2744,7 +2646,7 @@ async function buildFullBackup(onProgress){
       const snap=await getDoc(galleryDocRef(p.id));
       if(!snap.exists())return;
       const g=snap.data();
-      galleries[p.id]={photos:g.photos||[],photoOriginals:g.photoOriginals||[]};
+      galleries[p.id]={photos:g.photos||[],photoOriginals:g.photoOriginals||[],photoEdits:g.photoEdits||[]};
     }));
     onProgress?.(Math.min(i+8,list.length),list.length);
   }
@@ -2779,7 +2681,8 @@ function parseBackup(text){
   for(const [id,g] of Object.entries(data.galleries&&typeof data.galleries==="object"?data.galleries:{})){
     if(!ids.has(id))continue;
     if(!g||!Array.isArray(g.photos))throw new Error("備份檔裡有照片資料格式不對");
-    galleries[id]={photos:g.photos,photoOriginals:Array.isArray(g.photoOriginals)?g.photoOriginals:[]};
+    const listOf=v=>Array.isArray(v)?v:[];
+    galleries[id]={photos:g.photos,photoOriginals:listOf(g.photoOriginals),photoEdits:listOf(g.photoEdits)};
   }
   data.galleries=galleries;
   return data;
@@ -2856,7 +2759,7 @@ async function restoreBackup(data){
     for(const [i,p] of data.products.entries()){
       const g=data.galleries[p.id];
       // 備份當時沒有照片清單的商品，現在的也拿掉，照片數才會跟商品資料對得上
-      if(g)await setDoc(galleryDocRef(p.id),{photos:g.photos,photoOriginals:g.photoOriginals,batchBackup:null});
+      if(g)await setDoc(galleryDocRef(p.id),{...g,batchBackup:null});
       else await deleteDoc(galleryDocRef(p.id));
       if(i%10===9)toast(`還原照片中… ${i+1}/${data.products.length}`,3000);
     }

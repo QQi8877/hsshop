@@ -177,7 +177,7 @@
     <div class="photos-section">
       <label>商品照片（最多 5 張）</label>
       <div class="photos-note">
-        第 1 張是封面，第 2 張是滑鼠移過商品時的切換圖片。點空格選照片；可以拖曳換順序。
+        第 1 張是封面，第 2 張是滑鼠移過商品時的切換圖片。一次可以選好幾張，也可以從資料夾拖進來、複製了直接貼上。<b>點照片可以編輯</b>（裁切、調色、去背、寫尺寸），拖曳換順序。
       </div>
       <div class="photo-slots" id="photoSlots"></div>
     </div>
@@ -322,37 +322,6 @@
     <button onclick="addTagInline()" style="border:1px dashed var(--line);background:transparent;color:var(--tan-dark);border-radius:8px;padding:10px;font-size:13px;width:100%;text-align:center">＋ 新增標籤</button>
     <div class="modal-actions">
       <button class="btn-primary" onclick="closeTagManage()">完成</button>
-    </div>
-    </div>
-  </div>
-</div>
-
-<div class="modal-overlay" id="cropModal">
-  <div class="modal" style="max-width:440px">
-    <button class="modal-close" onclick="closeCropModal()">×</button>
-    <div class="modal-scroll">
-    <div class="modal-title">調整照片</div>
-    <p style="font-size:12px;color:var(--soft);margin:-4px 0 10px">拖曳照片調整想要露出的位置，用下方滑桿縮放。<b>整個方框就是前台實際會顯示的正方形卡片範圍</b>，虛線是三分構圖參考線。調整好按「套用」。</p>
-    <div class="crop-viewport" id="cropViewport">
-      <img id="cropImg" src="" alt="" draggable="false">
-      <div class="crop-grid"></div>
-    </div>
-    <div class="crop-zoom-row">
-      <span style="font-size:14px;color:var(--soft)">縮放</span>
-      <span style="font-size:14px;color:var(--soft)">－</span>
-      <input type="range" id="cropZoomSlider" min="0" max="100" value="0">
-      <span style="font-size:14px;color:var(--soft)">＋</span>
-    </div>
-    <div class="crop-zoom-row">
-      <span style="font-size:14px;color:var(--soft)">旋轉</span>
-      <span style="font-size:14px;color:var(--soft)">↺</span>
-      <input type="range" id="cropRotateSlider" min="-45" max="45" value="0">
-      <span style="font-size:14px;color:var(--soft)">↻</span>
-    </div>
-    <div class="modal-actions">
-      <button class="btn-secondary" onclick="autoCenterCrop()" title="自動偵測商品主體，統一縮放比例">🎯 自動置中</button>
-      <button class="btn-secondary" onclick="closeCropModal()">取消</button>
-      <button class="btn-primary" onclick="applyCrop()">套用</button>
     </div>
     </div>
   </div>

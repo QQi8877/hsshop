@@ -17,7 +17,7 @@ export function escapeHTML(str=""){
 
 /* ── 網站文字（後台「網站文字」可以改的字）──────────────────────────────────
    每一項：key＝存在網站設定 pageText 裡的名字、group＝後台分組、label＝後台看到的名稱、def＝預設文字、
-   long＝後台用多行的輸入框、hint＝後台輸入框下面的小提示。後台沒填（空白）就用預設文字。
+   long＝後台用多行的輸入框、hint＝後台輸入框下面的小提示、year＝裡面的年份自動換成今年。後台沒填（空白）就用預設文字。
    用法：HTML 上整段文字是固定的，元素加 data-page-field="key"（前台 site.js、每小時產生頁面時都會換成後台的字；
    改程式時 HTML 裡寫 def 的字，每小時更新會把根目錄 index.html 換成老闆的字，_tools/tests/site-texts.mjs 兩種都接受）；
    程式畫出來的字用 textOf()／textHtml() 取。換行、**粗體** 在兩種地方都有效。
@@ -42,7 +42,8 @@ export const TEXT_FIELDS=[
   {key:"filterTags",group:"商品列表",label:"篩選：特色那一組",def:"特色（符合任一個）"},
   {key:"filterSort",group:"商品列表",label:"篩選：排序那一組",def:"排序"},
   {key:"sortDefault",group:"商品列表",label:"排序：預設",def:"店長推薦順序"},
-  {key:"sortNew",group:"商品列表",label:"排序：最近更新",def:"最近更新"},
+  {key:"sortArrived",group:"商品列表",label:"排序：新到的商品",def:"新到的商品",hint:"照商品新增的日期，最新的在最前面"},
+  {key:"sortNew",group:"商品列表",label:"排序：最近更新",def:"最近更新",hint:"改過價格、照片、說明的都算"},
   {key:"sortSmall",group:"商品列表",label:"排序：由小到大",def:"由小到大"},
   {key:"filterClear",group:"商品列表",label:"篩選：清除按鈕",def:"清除"},
   {key:"filterApply",group:"商品列表",label:"篩選：看結果按鈕（手機）",def:"看 {n} 件商品",hint:"{n} 會換成符合的件數"},
@@ -116,22 +117,28 @@ export const TEXT_FIELDS=[
   {key:"contactSub",group:"聯繫我們",label:"英文小標",def:"CONTACT US"},
   {key:"contactLead",group:"聯繫我們",label:"標題下面那句",def:"歡迎來門市看實品，或用下面的方式聯絡我們。",long:true},
   {key:"footerBrand",group:"頁尾",label:"第一行",def:"HSIN TONG FURNITURE｜信通家俱行｜讓家更有溫度"},
-  {key:"footerCopy",group:"頁尾",label:"版權那行",def:"© 2026 信通家俱行"},
+  {key:"footerCopy",group:"頁尾",label:"版權那行",def:"© 2026 信通家俱行",year:true,hint:"年份每年會自動換成今年，不用改"},
   {key:"statusOpen",group:"營業狀態（首頁大圖、聯繫我們；照「營業時間」自動算）",label:"營業中",def:"營業中・今天開到 {time}",hint:"{time} 會換成打烊時間"},
   {key:"statusLater",group:"營業狀態（首頁大圖、聯繫我們；照「營業時間」自動算）",label:"今天還沒開門",def:"今天 {time} 開門",hint:"{time} 會換成開門時間"},
   {key:"statusClosed",group:"營業狀態（首頁大圖、聯繫我們；照「營業時間」自動算）",label:"已經打烊",def:"已打烊・明天 {time} 開門",hint:"{time} 會換成開門時間"},
 ];
 const TEXT_DEFAULTS=Object.fromEntries(TEXT_FIELDS.map(f=>[f.key,f.def]));
+// 「© 2026」的年份換成今年（台北時間），老闆自己改過的字也一樣；2026 以前的（例如「© 1990–2026」的 1990）是創立年份，不動
+const YEAR_KEYS=new Set(TEXT_FIELDS.filter(f=>f.year).map(f=>f.key));
+function withThisYear(text,now){
+  const year=new Date(now.getTime()+8*3600e3).getUTCFullYear();
+  return text.replace(/(^|\D)(20\d\d)(?!\d)/g,(m,before,y)=>y>=2026&&y<year?before+year:m);
+}
 // 店家沒設定 LINE 時（收藏清單送不出去），這幾句的預設改成請客人直接聯絡（店家自己改過就照店家的）
 const TEXT_DEFAULTS_NO_LINE={
   customNote:"這款可以依你家的空間訂做尺寸，歡迎告訴我們需要的寬、深、高。",
 };
 // 取一段字（純文字）：後台有填就用後台的，沒填用預設；vars 會把 {n} 這類換成值
-export function textOf(pageText,key,{noLine=false,vars={}}={}){
+export function textOf(pageText,key,{noLine=false,vars={},now=new Date()}={}){
   const own=pageText?.[key];
   let t=typeof own==="string"&&own.trim()?own:(noLine&&TEXT_DEFAULTS_NO_LINE[key])||TEXT_DEFAULTS[key]||"";
   for(const [k,v] of Object.entries(vars))t=t.split(`{${k}}`).join(String(v));
-  return t;
+  return YEAR_KEYS.has(key)?withThisYear(t,now):t;
 }
 // 取一段字、直接放進畫面的 HTML：換行變 <br>、**字** 變粗體，其他照字面顯示（不能塞 HTML）
 export function textHtml(pageText,key,opts){

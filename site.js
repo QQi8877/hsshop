@@ -6,7 +6,7 @@
 // 價格、尺寸、商品說明、商品頁右側那一欄的顯示規則跟後台、自動產生的商品頁共用同一份：shop-render.js
 // （尺寸示意圖在它 import 的 dim-figures.js；改了這兩個檔案要把 ?v= 加一，見檔案開頭說明）。
 // 網址用 / 開頭：每件商品的網頁在 /p/ 底下，相對路徑會找錯地方。
-import{listingTitleHtml,textOf,textHtml,nameHtml,SITE_NAME,SITE_ORIGIN,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,buildSrcset,heroPhotoAttrs,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,productListCategory,searchProducts,searchCategory,searchMarkHtml,sizeCompareHtml,sizeLineupHtml,storeAddress,contactItemsHtml,contactActionsHtml,openStatus,GRID_IMG_SIZES}from"/shop-render.js?v=28";
+import{listingTitleHtml,textOf,textHtml,nameHtml,SITE_NAME,SITE_ORIGIN,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,buildSrcset,heroPhotoAttrs,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,productListCategory,searchProducts,searchCategory,searchMarkHtml,sizeCompareHtml,sizeLineupHtml,storeAddress,contactItemsHtml,contactActionsHtml,openStatus,GRID_IMG_SIZES}from"/shop-render.js?v=29";
 
 const firebaseConfig={
   apiKey:"AIzaSyBssTXYLERqDDcuW62MkGxdydPR_hfMBrw",
@@ -150,7 +150,8 @@ async function loadFreshProducts(){
   const byId=new Map(base.map(p=>[p.id,p]));
   for(const p of changed){
     if(!p||!p.id)continue;
-    if(p.status==="active")byId.set(p.id,p);else byId.delete(p.id);
+    // 新增日期（createdAt）：以前建立的商品自己沒有記，是每小時更新時從資料庫查出來寫進 site.json 的，換成最新內容時要留著
+    if(p.status==="active")byId.set(p.id,{createdAt:byId.get(p.id)?.createdAt??0,...p});else byId.delete(p.id);
   }
   return [...byId.values()];
 }
@@ -876,14 +877,15 @@ function openFromList(event,id,sourceWrap){
 /* ── 篩選：特色標籤（符合任一個）＋排序 ───────────────────────────── */
 let listFilter={tags:[],sort:"default"};
 let filterPageList=[],filterShown=0;
-const SORT_KEYS=[["default","sortDefault"],["new","sortNew"],["small","sortSmall"]];
+const SORT_KEYS=[["default","sortDefault"],["arrived","sortArrived"],["new","sortNew"],["small","sortSmall"]];
 function filterActive(){return listFilter.tags.length>0||listFilter.sort!=="default"}
 function widthOf(p){const n=parseFloat(String(p.dimensions?.width??"").replace(/[^\d.]/g,""));return Number.isFinite(n)?n:Infinity}
 function applyListFilter(list){
   let out=list;
   if(listFilter.tags.length)out=out.filter(p=>(p.badges||[]).some(k=>listFilter.tags.includes(k)));
   // 排序是穩定的：一樣的（例如都沒填寬度）照原本的店長順序
-  if(listFilter.sort==="new")out=[...out].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+  if(listFilter.sort==="arrived")out=[...out].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  else if(listFilter.sort==="new")out=[...out].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
   else if(listFilter.sort==="small")out=[...out].sort((a,b)=>widthOf(a)-widthOf(b));
   return out;
 }

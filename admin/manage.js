@@ -4,7 +4,7 @@
    - manage.js：這個檔案，登入、商品列表、商品編輯、網站設定、批次工具、報表、備份
    - image-tools.js：照片處理（Cloudinary 上傳、縮圖、白底置中、網址轉換）
    - photo-editor.js：照片編輯視窗（構圖、調色、去背、標註）；photo-engine.js：它的算圖
-   - rich-text.js：商品說明的文字編輯器
+   - rich-text.js：商品說明的編輯器（怎麼改內容在 rich-edit.js，貼上的整理在 rich-paste.js）
    - csv.js：CSV 匯出／匯入的格式
    - util.js：共用小工具
    改了哪個檔案，就把引用它的地方的 ?v= 數字加一（manage.html 引用 manage.css、manage.js；
@@ -16,12 +16,12 @@ import{getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged}from"https:
 import{DIM_FIGURES,dimFigureSvg,figureDimsOf,autoDimFigureKey,hasSeatHeight}from"../dim-figures.js?v=6";
 // 商品說明的過濾、「前台順序」的排法、搜尋跟前台用同一份規則（改了 shop-render.js 要把 ?v= 加一）。
 // photoUrlAt(網址, 寬)＝指定寬度的照片網址，畫面上只顯示小小一張的地方用，不要每張都抓原圖
-import{catalogOrderCompare,productPageTitle,productSearchDesc,TEXT_FIELDS,textOf,categoryIntro,isListedProduct,tagDefsOf,searchProducts,openStatus,SITE_NAME,
+import{catalogOrderCompare,productPageTitle,productSearchDesc,TEXT_FIELDS,textOf,categoryIntro,isListedProduct,tagDefsOf,searchProducts,searchNorm,categoryPages,categoryPath,productPath,openStatus,SITE_NAME,richTextIsEmpty,productDescText,
   priceDigits,groupThousands,formatPrice,smallestVariantIndex,getSizeSummary,normalizePhotoUrl as photoUrlAt}from"../shop-render.js?v=29";
 import{escapeHTML}from"./util.js?v=1";
 import{editPhoto}from"./photo-editor.js?v=1";
 import{uniformSubject,uploadToCloudinary,resizeImageToUniform,thumbFor,capOriginalDataUrl,resizeSquareImage,convertGdriveUrl,normalizePhotoUrl}from"./image-tools.js?v=5";
-import{rteInit,richTextIsEmpty,sanitizeRichText}from"./rich-text.js?v=23";
+import{createEditor}from"./rich-text.js?v=23";
 import{CSV_COLUMNS,csvEscapeCell,decodeCSV,parseCSV,csvColumnIndex}from"./csv.js?v=2";
 
 const firebaseConfig={
@@ -1548,7 +1548,7 @@ function buildAiDescPrompt(){
     return `${v.name.trim()}${bits.length?`（${bits.join("、")} cm）`:""}`;
   });
   const tags=getCheckedBadges().filter(k=>!AI_PROMPT_SKIP_TAGS.includes(k)).map(k=>tagDefs.find(d=>d.key===k)?.label).filter(Boolean);
-  const current=richTextIsEmpty(document.getElementById("pDesc").innerHTML)?"":document.getElementById("pDesc").innerText.trim();
+  const current=descEditor.text();
   const facts=[
     `商品名稱：${val("pName")}`,
     cat&&`分類：${cat}`,
@@ -1567,19 +1567,20 @@ function buildAiDescPrompt(){
     "",
     "【寫作要求】",
     "1. 用台灣慣用的繁體中文，語氣親切、實在，像家具行老闆在跟客人介紹。",
-    "2. 先寫一段一到兩句的介紹，空一行，再寫 3～4 點特色，每點一行，用「• 重點：說明」的格式。",
+    "2. 先寫一段一到兩句的介紹，再用「## 特色」當小標題，下面寫 3～4 點特色，每點一行，用「- **重點**：說明」的格式。",
     "3. 全部大約 100～180 個字。",
     "4. 只寫照片看得出來、或上面資料有寫的內容。看不出來的材質不要猜（例如實木或木紋貼皮、鋁或鐵），也不要自己加承重、防水、保固、產地這類說法。",
     "5. 不用寫價格和尺寸數字，網站上另外有寫。",
-    "6. 不要用 Markdown 符號（例如 # 或 **），不要加標題或表情符號。",
+    "6. 格式只用上面說的小標題（##）、清單（-）、粗體（**），不要加別的標題，不要用表情符號。",
     "7. 直接給我說明文字就好，不用其他解釋。",
     "",
     "【格式範例】（只參考格式，內容請依這件商品重新寫）",
     "（一到兩句介紹這件商品的特色和適合的使用情境）",
     "",
-    "• 重點：說明",
-    "• 重點：說明",
-    "• 重點：說明",
+    "## 特色",
+    "- **重點**：說明",
+    "- **重點**：說明",
+    "- **重點**：說明",
   ].join("\n");
 }
 async function copyText(text){
@@ -1974,19 +1975,21 @@ function productFormState(){
   const val=id=>document.getElementById(id).value;
   return JSON.stringify([val("pMainCat"),val("pSubCat"),val("pName"),val("pPrice"),val("pSalePrice"),val("pSaleEnd"),val("pLeadTime"),
     getCheckedBadges(),val("pWidth"),val("pDepth"),val("pHeight"),workingSpecs.filter(sp=>sp.part||sp.w||sp.d||sp.h),
-    workingDimFigure,document.getElementById("pDesc").innerHTML,workingOptions,val("pSeoDesc"),workingVariants.filter(v=>v.name||v.width||v.depth||v.height||v.price)]);
+    workingDimFigure,descEditor.html(),workingOptions,val("pSeoDesc"),workingVariants.filter(v=>v.name||v.width||v.depth||v.height||v.price)]);
 }
 const photosChanged=()=>photoLoad.state==="ready"&&JSON.stringify(workingPhotos)!==photoBaseline;
-const productFormDirty=()=>productFormBaseline!==null&&(photoJobs.length>0||photosChanged()||productFormState()!==productFormBaseline);
+const uploadingPhotos=()=>photoJobs.length>0||descEditor.uploading; // 商品照片、說明裡的照片還在傳
+const productFormDirty=()=>productFormBaseline!==null&&(uploadingPhotos()||photosChanged()||productFormState()!==productFormBaseline);
 // 關掉商品視窗：還在讀的照片清單、還在上傳的照片都不算了，不會跑進下一件商品
 function closeProductWindow(){
   photoLoad={state:"ready",count:0};
   photoJobs=[];
   productFormBaseline=null;
+  descEditor.set("");
   closeModal("productModal");
 }
 window.requestCloseProductModal=function(){
-  if(productFormDirty()&&!confirm(photoJobs.length
+  if(productFormDirty()&&!confirm(uploadingPhotos()
     ?"還有照片正在上傳，現在關掉，照片和其他修改都不會存。確定要關閉嗎？"
     :"這個商品還有修改沒有儲存，確定要關閉嗎？（沒儲存的修改會不見）"))return;
   closeProductWindow();
@@ -2283,11 +2286,7 @@ window.openProductModal=function(id,{copy=false,keepScroll=false}={}){
   }
   workingDimFigure=p.dimFigure||"";
   figurePickerOpen=false;
-  rteInit("pDesc");
-  // 商品說明是直接從資料庫讀出來的 HTML，理論上只有存檔時經過這個編輯器
-  // 自己的過濾，但資料庫本身不會強制套用這層過濾——用同一個 sanitizeRichText
-  // 保險起見再過濾一次，才不會有已經寫進資料庫的內容一打開編輯就直接執行。
-  el("pDesc").innerHTML=sanitizeRichText(p.desc||"");
+  descEditor.set(p.desc||"");
   renderSpecEditor();
   renderVariantEditor();
   renderFigurePicker();
@@ -2305,7 +2304,7 @@ function renderSeoPreview(){
   const product={
     name:val("pName").trim(),mainCat:val("pMainCat"),subCat:val("pSubCat")||null,
     dimensions:{width:val("pWidth").trim(),depth:val("pDepth").trim(),height:val("pHeight").trim()},
-    desc:document.getElementById("pDesc").innerHTML,seoDesc:val("pSeoDesc")
+    desc:descEditor.html(),seoDesc:val("pSeoDesc")
   };
   const desc=productSearchDesc(product,catalog);
   const chars=[...desc];
@@ -2321,7 +2320,29 @@ function renderSeoPreview(){
   el.addEventListener("input",renderSeoPreview);
   el.addEventListener("change",renderSeoPreview);
 });
-document.getElementById("pDesc").addEventListener("input",renderSeoPreview);
+
+/* ── 商品說明的編輯器（rich-text.js）：它需要的東西由這裡給 ─────────────── */
+const descEditor=createEditor(document.getElementById("pDesc"),{
+  toast,upload:uploadToCloudinary,onChange:renderSeoPreview,findLinks:findSitePages,
+  photos:()=>workingPhotos.filter(Boolean),
+  // 規格表先填好的項目：表單裡已經有的
+  facts:()=>{
+    const val=id=>document.getElementById(id).value.trim(),names=list=>list.map(x=>x.name.trim()).filter(Boolean).join("、"),variants=names(variantNamed()),colors=names(workingOptions);
+    const size=[["寬",val("pWidth")],["深",val("pDepth")],["高",val("pHeight")]].filter(([,v])=>isSizeValue(v)).map(([k,v])=>`${k} ${v}`).join(" × ");
+    return [variants?["規格",variants]:size&&["尺寸",`${size} cm`],colors&&["顏色",colors]].filter(Boolean);
+  },
+  // 常用段落跟網站設定存在一起（descSnippets）；前台用不到，不會公開
+  snippets:{list:()=>Array.isArray(metaRaw.descSnippets)?metaRaw.descSnippets:[],save:list=>saveMeta({descSnippets:list})}
+});
+// 說明裡的連結：用名稱找自己網站的分類、商品；給網址（/p/…、/c/…）就回傳那一頁
+function findSitePages(q){
+  const listed=products.filter(p=>isListedProduct(p,catalog)),key=searchNorm(q);
+  const cats=categoryPages(catalog,listed).map(c=>({name:c.name,note:c.sub?`分類・${c.mainName}`:"分類",href:categoryPath(c.id)}));
+  const item=p=>({name:p.name,note:categoryLabel(p),href:productPath(p.id)});
+  if(q.startsWith("/"))return [...cats,...listed.map(item)].filter(x=>x.href===q.replace(/\/$/,""));
+  const found=searchProducts(q,listed,catalog);
+  return [...cats.filter(c=>searchNorm(c.name).includes(key)).slice(0,3),...(found.near?[]:found.list.filter(p=>p.id!==editingProductId).slice(0,6).map(item))];
+}
 
 // 存檔、匯入比對用的尺寸文字：寫法跟前台同一份（shop-render.js 的 getSizeSummary）；
 // 寬深高都沒填時用原本的文字（可以是空的，前台才會顯示「尺寸洽詢」）
@@ -2341,7 +2362,7 @@ window.saveProduct=async function({next=false}={}){
   const field=id=>document.getElementById(id),prev=products.find(p=>p.id===editingProductId);
   // 還不能存：說哪裡要補，游標放到那一格
   const stop=(message,input)=>{toast(message,4500);input?.focus()};
-  if(photoJobs.length)return stop("還有照片正在上傳中，請稍候幾秒再儲存");
+  if(uploadingPhotos())return stop("還有照片正在上傳中，請稍候幾秒再儲存");
   if(!field("pName").value.trim())return stop("請填寫商品名稱",field("pName"));
   if(!field("pMainCat").value&&(!prev||isLive(prev)))return stop("請選擇主分類，客人點分類才找得到這件商品",field("pMainCat"));
   // 有填內容卻沒有名稱的規格、顏色：以前會直接不見，現在先停下來說
@@ -2353,6 +2374,7 @@ window.saveProduct=async function({next=false}={}){
     field("advFields").open=true;
     return stop(`第 ${o+1} 個顏色還沒有名稱；不需要的話按右邊的 × 刪掉`,document.querySelectorAll('#optionEditor input[type="text"]')[o]);
   }
+  if(descEditor.showBlank()&&!confirm("商品說明裡還有沒換掉的〔…〕（範本裡要自己填的字），客人會看到。\n\n按「取消」回去填好，按「確定」先這樣存。"))return;
   const nextId=next?nextEditableId():null; // 要在存之前找：補好資料之後，這件可能就不在篩選結果裡了
   const saved=await savingIn("productModal",()=>saveProductForm(prev));
   if(!saved)return;
@@ -2370,7 +2392,6 @@ async function saveProductForm(prev){
     if(!photosReady&&!prev){toast("要複製的照片還沒讀到，請按「再讀一次照片」，讀到之後再儲存",5000);return null}
     syncDimsFromVariants(); // 有規格時，寬深高＝最小的規格
     const dimensions={width:val("pWidth"),depth:val("pDepth"),height:val("pHeight")};
-    const desc=document.getElementById("pDesc").innerHTML.trim();
     const product={
       ...(prev||{id:newProductId,status:"active",createdAt:Date.now(),sortOrder:nextSortOrder()}), // createdAt：前台「新到的商品」排序用
       mainCat:val("pMainCat"),
@@ -2392,7 +2413,7 @@ async function saveProductForm(prev){
         photo:!photosReady?o.photo
           :Number.isInteger(o.photo)&&workingPhotos[o.photo]?workingPhotos.slice(0,o.photo).filter(Boolean).length:null // 照片格位置 → 存起來的第幾張（照片中間有空格時兩者不一樣）
       })),
-      desc:richTextIsEmpty(desc)?"":sanitizeRichText(desc),
+      desc:descEditor.html(), // 已經過濾過，只有網站用得到的格式
       seoDesc:val("pSeoDesc").replace(/\s+/g," ")
     };
     let gallery=null; // 照片清單讀不到：照片相關的都不動，只存其他欄位
@@ -2477,7 +2498,7 @@ window.deleteProductRow=async function(id){
 // 說明太短或重複：看得到的字不到 40 個，或開頭跟別件上架商品一模一樣（多半是以前用公式產生的），要用 AI 提示詞補寫
 const DESC_SHORT=40;
 let descDupKeys=new Set();
-const descPlain=p=>String(p.desc||"").replace(/<[^>]*>/g,"").replace(/&nbsp;/g," ").replace(/\s+/g,"");
+const descPlain=p=>productDescText(p).replace(/\s+/g,"");
 function refreshDescDup(){
   const seen=new Map();
   products.filter(isLive).forEach(p=>{const k=descPlain(p).slice(0,25);if(k.length>=10)seen.set(k,(seen.get(k)||0)+1)});

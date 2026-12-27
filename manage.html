@@ -241,14 +241,7 @@
     <div class="figure-preview" id="pFigurePreview"></div>
     <div class="figure-picker" id="pFigurePicker" role="group" aria-label="尺寸示意圖" hidden></div>
 
-    <div class="form-section-title">商品說明</div>
-    <div class="rte-toolbar">
-      <button type="button" onmousedown="event.preventDefault()" onclick="rteBold('pDesc')" title="先選起要加粗的字"><strong>粗體</strong></button>
-      <button type="button" onmousedown="event.preventDefault()" onclick="rteList('pDesc','insertUnorderedList')">• 項目符號</button>
-      <button type="button" onmousedown="event.preventDefault()" onclick="rteList('pDesc','insertOrderedList')">1. 編號清單</button>
-      <button type="button" onmousedown="event.preventDefault()" onclick="rteClear('pDesc')">清除格式</button>
-      <button type="button" onmousedown="event.preventDefault()" onclick="copyAiPrompt()" title="整理好這件商品的資料，貼到免費的 AI 聊天請它寫說明">📋 複製 AI 提示詞</button>
-    </div>
+    <div class="form-section-title desc-title">商品說明<button type="button" class="desc-ai" onclick="copyAiPrompt()" title="整理好這件商品的資料，貼到免費的 AI 聊天請它寫說明">📋 複製 AI 提示詞</button></div>
     <div class="ai-helper" id="aiHelper" hidden>
       <div class="ai-helper-head"><strong id="aiHelperStatus">✓ 提示詞已複製</strong><button type="button" class="ai-helper-close" onclick="closeAiHelper()">收起</button></div>
       <ol class="ai-helper-steps">
@@ -258,7 +251,7 @@
       </ol>
       <details class="ai-helper-prompt"><summary>看／修改提示詞內容</summary><textarea id="aiPromptText" aria-label="提示詞內容"></textarea><button type="button" onclick="copyAiPrompt(true)">複製修改後的提示詞</button></details>
     </div>
-    <div class="rte-editor" id="pDesc" contenteditable="true" data-placeholder="材質、特色說明"></div>
+    <div class="rte-editor" id="pDesc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="商品說明" data-placeholder="介紹、特色、材質…寫在這裡。可以直接貼上 Word、AI 聊天寫好的，格式會自動整理。"></div>
     <!-- 很少用到的欄位收在這裡；商品有填其中任何一項時，打開編輯會自動展開 -->
     <details class="adv-fields" id="advFields">
       <summary>進階設定（交期、顏色、Google 搜尋說明）</summary>

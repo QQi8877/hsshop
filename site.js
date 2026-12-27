@@ -1745,6 +1745,7 @@ function closeLightbox({history:useHistory=true}={}){
   }
   lightbox.classList.remove("open");
   lightbox.setAttribute("aria-hidden","true");
+  document.querySelectorAll("#lbInfo iframe").forEach(f=>f.remove()); // 說明裡的影片還在播：關掉商品頁就停
   document.body.classList.remove("lightbox-open");
   resetZoom();
   setPageInert(false);
@@ -1829,6 +1830,13 @@ document.getElementById("lbInfo").addEventListener("click",e=>{
     e.preventDefault();
     openProductDetail(sim.dataset.similar,null,{history:"push"});
     return;
+  }
+  // 商品說明裡的影片：按了才載入 YouTube；連到別件商品的連結：跟同類商品一樣在這裡換過去
+  if(e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){
+    const clip=e.target.closest("a.rt-video[data-yt]"),link=e.target.closest(".lb-product-note a[href^='/p/']");
+    const id=link&&productIdFromPath(link.pathname);
+    if(clip){e.preventDefault();playNoteVideo(clip);return}
+    if(id&&id!==lbProduct?.id&&state.products.some(p=>p.id===id)){e.preventDefault();openProductDetail(id,null,{history:"push"});return}
   }
   // 規格：一定有一個選著，點了就換尺寸（和價格）
   const vbtn=e.target.closest(".lb-var");
@@ -1918,9 +1926,20 @@ function syncLbDots(){
   [["lbPrev",0],["lbNext",last]].forEach(([id,end])=>{const b=document.getElementById(id);b.style.display=last>0?"grid":"none";b.disabled=lbCurrent===end});
 }
 function renderLbInfo(){
-  document.getElementById("lbInfo").innerHTML=productInfoHtml(lbProduct,state,{option:lbOption,variant:lbVariant,similar:similarProducts(lbProduct,listedProducts(),state.catalog)});
+  const info=document.getElementById("lbInfo"),folds=()=>[...info.querySelectorAll(".lb-product-note .rt-fold")];
+  const open=(info.dataset.product||lbProduct.id)===lbProduct.id?folds().map(f=>f.open):[]; // 換規格、收到最新資料會整塊重畫：說明裡已經展開的段落不要收回去
+  info.innerHTML=productInfoHtml(lbProduct,state,{option:lbOption,variant:lbVariant,similar:similarProducts(lbProduct,listedProducts(),state.catalog)});
+  info.dataset.product=lbProduct.id;
+  folds().forEach((f,i)=>{if(i in open)f.open=open[i]});
   updateLbFavoriteBtn();
   renderOpenStatus();
+}
+// 說明裡的影片：縮圖換成 YouTube 播放器（不留追蹤 cookie 的網址），馬上開始播
+function playNoteVideo(link){
+  const box=document.createElement("div");
+  box.className=link.className;
+  box.innerHTML=`<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(link.dataset.yt)}?autoplay=1&playsinline=1&rel=0" title="${escapeHTML(link.textContent)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+  link.replaceWith(box);
 }
 // 分享這件：手機跳出系統的分享選單，電腦直接複製連結
 async function shareProduct(){

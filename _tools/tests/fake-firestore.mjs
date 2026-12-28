@@ -9,7 +9,7 @@ const toFields=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,toValue(v
 const T="2026-10-01T00:00:00Z";
 http.createServer((req,res)=>{
   const send=(code,body)=>{res.writeHead(code,{"content-type":"application/json"});res.end(JSON.stringify(body))};
-  if(req.url.includes(":runQuery"))return send(200,site.products.filter(p=>p.status==="active").map(p=>({document:{fields:toFields(p),updateTime:T}})));
+  if(req.url.includes(":runQuery"))return send(200,site.products.filter(p=>p.status==="active").map(p=>({document:{fields:toFields(p),createTime:T,updateTime:T}})));
   if(req.url.includes("/gallery/"))return send(404,{});
   if(/sitedata\/hsshop-10bd9(\?|$)/.test(req.url))return send(200,{fields:toFields(site.meta),updateTime:T});
   send(404,{});

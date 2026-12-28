@@ -17,7 +17,7 @@ export function escapeHTML(str=""){
 
 /* ── 網站文字（後台「網站文字」可以改的字）──────────────────────────────────
    每一項：key＝存在網站設定 pageText 裡的名字、group＝後台分組、label＝後台看到的名稱、def＝預設文字、
-   long＝後台用多行的輸入框、hint＝後台輸入框下面的小提示。後台沒填（空白）就用預設文字。
+   long＝後台用多行的輸入框、hint＝後台輸入框下面的小提示、year＝裡面的年份自動換成今年。後台沒填（空白）就用預設文字。
    用法：HTML 上整段文字是固定的，元素加 data-page-field="key"（前台 site.js、每小時產生頁面時都會換成後台的字；
    改程式時 HTML 裡寫 def 的字，每小時更新會把根目錄 index.html 換成老闆的字，_tools/tests/site-texts.mjs 兩種都接受）；
    程式畫出來的字用 textOf()／textHtml() 取。換行、**粗體** 在兩種地方都有效。
@@ -42,7 +42,8 @@ export const TEXT_FIELDS=[
   {key:"filterTags",group:"商品列表",label:"篩選：特色那一組",def:"特色（符合任一個）"},
   {key:"filterSort",group:"商品列表",label:"篩選：排序那一組",def:"排序"},
   {key:"sortDefault",group:"商品列表",label:"排序：預設",def:"店長推薦順序"},
-  {key:"sortNew",group:"商品列表",label:"排序：最近更新",def:"最近更新"},
+  {key:"sortArrived",group:"商品列表",label:"排序：新到的商品",def:"新到的商品",hint:"照商品新增的日期，最新的在最前面"},
+  {key:"sortNew",group:"商品列表",label:"排序：最近更新",def:"最近更新",hint:"改過價格、照片、說明的都算"},
   {key:"sortSmall",group:"商品列表",label:"排序：由小到大",def:"由小到大"},
   {key:"filterClear",group:"商品列表",label:"篩選：清除按鈕",def:"清除"},
   {key:"filterApply",group:"商品列表",label:"篩選：看結果按鈕（手機）",def:"看 {n} 件商品",hint:"{n} 會換成符合的件數"},
@@ -69,6 +70,7 @@ export const TEXT_FIELDS=[
   {key:"sizeAskTitle",group:"商品頁",label:"沒填尺寸時的標題",def:"尺寸請洽詢"},
   {key:"customNote",group:"商品頁",label:"可客製商品的說明",def:"這款可以依你家的空間訂做尺寸，收藏後在收藏清單的備註寫上需要的寬、深、高，再一起問老闆。",long:true},
   {key:"descTitle",group:"商品頁",label:"「商品說明」標題",def:"商品說明"},
+  {key:"videoPlay",group:"商品頁",label:"商品說明裡的影片：播放按鈕",def:"播放影片"},
   {key:"askBtn",group:"商品頁",label:"收藏按鈕（深咖啡色框）",def:"收藏這件，選好一起問"},
   {key:"askBtnDone",group:"商品頁",label:"收藏按鈕（已收藏時）",def:"已收藏・看收藏清單（共 {n} 件）→",hint:"{n} 會換成收藏的件數"},
   {key:"similarTitle",group:"商品頁",label:"「同類商品」標題",def:"同類商品"},
@@ -116,22 +118,28 @@ export const TEXT_FIELDS=[
   {key:"contactSub",group:"聯繫我們",label:"英文小標",def:"CONTACT US"},
   {key:"contactLead",group:"聯繫我們",label:"標題下面那句",def:"歡迎來門市看實品，或用下面的方式聯絡我們。",long:true},
   {key:"footerBrand",group:"頁尾",label:"第一行",def:"HSIN TONG FURNITURE｜信通家俱行｜讓家更有溫度"},
-  {key:"footerCopy",group:"頁尾",label:"版權那行",def:"© 2026 信通家俱行"},
+  {key:"footerCopy",group:"頁尾",label:"版權那行",def:"© 2026 信通家俱行",year:true,hint:"年份每年會自動換成今年，不用改"},
   {key:"statusOpen",group:"營業狀態（首頁大圖、聯繫我們；照「營業時間」自動算）",label:"營業中",def:"營業中・今天開到 {time}",hint:"{time} 會換成打烊時間"},
   {key:"statusLater",group:"營業狀態（首頁大圖、聯繫我們；照「營業時間」自動算）",label:"今天還沒開門",def:"今天 {time} 開門",hint:"{time} 會換成開門時間"},
   {key:"statusClosed",group:"營業狀態（首頁大圖、聯繫我們；照「營業時間」自動算）",label:"已經打烊",def:"已打烊・明天 {time} 開門",hint:"{time} 會換成開門時間"},
 ];
 const TEXT_DEFAULTS=Object.fromEntries(TEXT_FIELDS.map(f=>[f.key,f.def]));
+// 「© 2026」的年份換成今年（台北時間），老闆自己改過的字也一樣；2026 以前的（例如「© 1990–2026」的 1990）是創立年份，不動
+const YEAR_KEYS=new Set(TEXT_FIELDS.filter(f=>f.year).map(f=>f.key));
+function withThisYear(text,now){
+  const year=new Date(now.getTime()+8*3600e3).getUTCFullYear();
+  return text.replace(/(^|\D)(20\d\d)(?!\d)/g,(m,before,y)=>y>=2026&&y<year?before+year:m);
+}
 // 店家沒設定 LINE 時（收藏清單送不出去），這幾句的預設改成請客人直接聯絡（店家自己改過就照店家的）
 const TEXT_DEFAULTS_NO_LINE={
   customNote:"這款可以依你家的空間訂做尺寸，歡迎告訴我們需要的寬、深、高。",
 };
 // 取一段字（純文字）：後台有填就用後台的，沒填用預設；vars 會把 {n} 這類換成值
-export function textOf(pageText,key,{noLine=false,vars={}}={}){
+export function textOf(pageText,key,{noLine=false,vars={},now=new Date()}={}){
   const own=pageText?.[key];
   let t=typeof own==="string"&&own.trim()?own:(noLine&&TEXT_DEFAULTS_NO_LINE[key])||TEXT_DEFAULTS[key]||"";
   for(const [k,v] of Object.entries(vars))t=t.split(`{${k}}`).join(String(v));
-  return t;
+  return YEAR_KEYS.has(key)?withThisYear(t,now):t;
 }
 // 取一段字、直接放進畫面的 HTML：換行變 <br>、**字** 變粗體，其他照字面顯示（不能塞 HTML）
 export function textHtml(pageText,key,opts){
@@ -142,24 +150,41 @@ export function textHtml(pageText,key,opts){
    商品說明存的是後台編輯器輸出的 HTML。資料庫本身不會檢查內容，所以顯示前一定要過濾。
    原本是「黑名單」（拿掉 script、on 開頭的屬性…），但 HTML 能改變頁面的寫法太多，例如
    <meta http-equiv="refresh"> 不用任何程式就能把整頁轉到別的網站，黑名單永遠擋不完。
-   現在改成白名單：只留下後台編輯器做得出來的格式（粗體、斜體、底線、刪除線、文字大小、
-   顏色、網底、清單、換行、段落），其他標籤一律拿掉（裡面的文字保留），屬性只留 style，
-   style 裡也只留上面那幾種、而且值要長得像顏色／大小才留。
+   現在改成白名單：只留下說明用得到的格式（文字樣式、清單、標題、連結、照片、表格、折疊段落…），其他標籤一律拿掉
+   （裡面的文字保留），屬性也只留認得的：style 只留 CSS_RULES 那幾種、值要長得像顏色／大小才留；連結只能連到
+   網頁、電話、信箱；照片只收圖床上的；影片只收 YouTube，而且只拿影片編號，畫面由這裡重新組。
    輸出是重新組出來的，不是把原本的字串挑掉幾段：文字一律跳脫，標籤一定成對、照順序
-   關閉，所以就算原本的 HTML 寫得亂七八糟，也不會跑出說明框、影響到頁面其他地方。 */
-const RICH_TAGS=new Set(["b","strong","i","em","u","s","strike","del","ins","mark","small","sub","sup","br","hr","p","div","span","ul","ol","li","h3","h4","h5","h6","blockquote"]);
+   關閉，所以就算原本的 HTML 寫得亂七八糟，也不會跑出說明框、影響到頁面其他地方。
+   rt- 開頭的樣式名稱（提醒框、折疊段落、照片大小…）是後台說明編輯器（admin/rich-text.js）用的，
+   長什麼樣子寫在 site.css 的 .lb-product-note 那一段；編輯器直接讀那一段，兩邊看起來一樣。 */
+const RICH_TAGS=new Set(["b","strong","i","em","u","s","strike","del","ins","mark","small","sub","sup","br","hr","p","div","span","ul","ol","li","h3","h4","h5","h6","blockquote",
+  "a","figure","figcaption","table","caption","thead","tbody","tfoot","tr","th","td","details","summary"]);
+// 網頁語法裡常見、說明不直接用的標籤：換成意思一樣的
+const RICH_SAME={h1:"h3",h2:"h3",font:"span",center:"div",section:"div",article:"div",header:"div",footer:"div",main:"div",pre:"div",dl:"div",dt:"div",dd:"div"};
+const RICH_CLASSES={p:["rt-small"],ul:["rt-check"],div:["rt-tip","rt-ok","rt-warn"],figure:["rt-s","rt-m","rt-left","rt-right","rt-side"]};
 const VOID_TAGS=new Set(["br","hr"]);
 // 這些標籤連裡面的內容一起丟掉（程式碼、樣式、內嵌頁面、表單元件、向量圖…）
 const DROP_WITH_CONTENT=new Set(["script","style","iframe","frame","frameset","object","embed","applet","template","noscript","noembed","noframes","textarea","title","xmp","plaintext","svg","math","select","head"]);
 const COLOR_RE=/^(?:#[0-9a-f]{3,8}|rgba?\(\s*[\d.]+%?\s*(?:,\s*|\s+)[\d.]+%?\s*(?:,\s*|\s+)[\d.]+%?\s*(?:(?:,|\/)\s*[\d.]+%?\s*)?\)|[a-z]{3,20})$/;
+const LEN="(?:0|\\d{1,3}(?:\\.\\d{1,3})?(?:px|pt|em|rem|%))",BOX=new RegExp(`^${LEN}(?: ${LEN}){0,3}$`); // 留白、外框：不收負的，才不會疊到別的地方
+const LINE=new RegExp(`^(?:none|0|\\d{1,2}(?:\\.\\d)?px (?:solid|dashed|dotted|double) ${COLOR_RE.source.slice(1,-1)})$`);
 const CSS_RULES={
   "color":COLOR_RE,
   "background-color":COLOR_RE,
   "font-size":/^(?:\d{1,3}(?:\.\d{1,3})?(?:px|pt|em|rem|%)|xx-small|x-small|small|medium|large|x-large|xx-large|smaller|larger)$/,
-  "font-weight":/^(?:normal|bold|bolder|lighter|[1-9]00)$/,
+  "font-weight":/^(?:[456]00)$/,
   "font-style":/^(?:normal|italic|oblique)$/,
-  "text-align":/^(?:left|right|center|justify|start|end)$/
+  "text-align":/^(?:left|right|center|justify|start|end)$/,
+  "line-height":/^(?:normal|[1-3](?:\.\d{1,2})?)$/,
+  "letter-spacing":/^(?:normal|0|0?\.\d{1,2}em|\d(?:\.\d)?px)$/,
+  "vertical-align":/^(?:top|middle|bottom|baseline)$/,
+  "margin":BOX,"margin-top":BOX,"margin-bottom":BOX,"padding":BOX,
+  "border":LINE,"border-top":LINE,"border-bottom":LINE,"border-left":LINE,"border-right":LINE,
+  "border-radius":new RegExp(`^${LEN}$`),
+  "width":/^(?:auto|100%|\d{1,2}(?:\.\d{1,2})?%|\d{1,3}px)$/
 };
+// 字重只有 400／500／600 三種（字型只內嵌這三種）：其他的換成最接近的
+const weightOf=v=>/^\d+$/.test(v)?String(Math.min(600,Math.max(400,+v))):({bold:"600",bolder:"600",normal:"400",lighter:"400"})[v]||v;
 function decodeEntities(s){
   return s.replace(/&(#\d{1,7}|#x[0-9a-f]{1,6}|quot|apos|amp|lt|gt|nbsp);?/gi,(m,e)=>{
     e=e.toLowerCase();
@@ -176,8 +201,10 @@ function cleanStyle(value){
   return v.split(";").map(decl=>{
     const k=decl.indexOf(":");
     if(k<0)return "";
-    const prop=decl.slice(0,k).trim().toLowerCase();
-    const val=decl.slice(k+1).replace(/!\s*important/i,"").trim().toLowerCase();
+    let prop=decl.slice(0,k).trim().toLowerCase();
+    let val=decl.slice(k+1).replace(/!\s*important/i,"").trim().toLowerCase().replace(/\s+/g," ");
+    if(prop==="background")prop="background-color"; // 只寫一個顏色的才會過
+    if(prop==="font-weight")val=weightOf(val);
     // 瀏覽器有時把底線存成「underline solid rgb(…)」：只留線的種類
     if(prop==="text-decoration"||prop==="text-decoration-line"){
       const lines=val.split(/\s+/).filter(t=>t==="underline"||t==="line-through"||t==="overline"||t==="none");
@@ -191,13 +218,52 @@ function escapeText(t){
   // 已經是合法實體（&amp;、&nbsp;、&#123;）的維持原樣，其他的 & < > 都跳脫
   return t.replace(/\0/g,"").replace(/&(?!(?:#\d{1,7}|#x[0-9a-f]{1,6}|[a-z][a-z0-9]{1,31});)/gi,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 }
+// 連結的網址：網頁、電話、信箱才留，其他的（javascript:…）回傳空字串。自己網站的存成 / 開頭
+export function richHref(raw){
+  let v=decodeEntities(String(raw??"")).replace(/[\u0000-\u0020\u007f-\u00a0\u200b-\u200f\u2028-\u202e\ufeff]/g,"").slice(0,2000); // 瀏覽器會忽略夾在裡面的空白、換行
+  const own=/^(?:https?:)?\/\/(?:www\.)?hsintong\.cc(?=[/?#]|$)/i.exec(v);
+  if(own)v=v.slice(own[0].length).replace(/^(?!\/)/,"/");
+  if(/^\/(?![/\\])/.test(v)||/^https?:\/\/[^/\\?#]/i.test(v)||/^tel:\+?[\d()-]+(?:[,;#*\d]*)$/i.test(v)||/^mailto:[^\s@]+@[^\s@]+$/i.test(v))return v;
+  return /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]|$)/i.test(v)?`https://${v}`:""; // 少打 https:// 的補上
+}
+// YouTube 網址 → {id,tall}（tall＝直的 Shorts），不是就回傳 null
+export function youtubeOf(url){
+  const m=/^(?:https?:)?\/\/(?:www\.|m\.|music\.)?(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|(embed|live|v|shorts)\/))([\w-]{11})(?![\w-])/i.exec(decodeEntities(String(url??"")).trim());
+  return m?{id:m[2],tall:m[1]?.toLowerCase()==="shorts"}:null;
+}
+const youtubeUrl=v=>v.tall?`https://www.youtube.com/shorts/${v.id}`:`https://www.youtube.com/watch?v=${v.id}`;
+// 說明裡的照片：只收圖床上的，存原圖的網址（去掉 w_1000 這類尺寸轉換），顯示時才照大小抓
+const richPhoto=raw=>{
+  const v=decodeEntities(String(raw??"")).trim();
+  return /^https:\/\/res\.cloudinary\.com\/[\w-]+\/image\/upload\/[^\s"'<>\\]+$/i.test(v)?v.replace(/\/image\/upload\/(?:[^/]+\/)*?(?=v\d+\/)/i,"/image/upload/"):"";
+};
+const NOTE_IMG_SIZES="(max-width:760px) 92vw, 540px";
 const TAG_OPEN=/<(\/?)([a-zA-Z][a-zA-Z0-9-]*)/y;
 const ATTR_NAME=/[^\s"'>\/=]+/y;
 const UNQUOTED=/[^\s>]*/y;
 const SPACE=/[\s\/]*/y;
-export function sanitizeRichHtml(html){
+// 過濾商品說明。show 沒給＝存檔用的樣子（精簡，再過濾一次結果也一樣）；
+// 給了 show＝要顯示給客人看：照片照大小抓、影片補上縮圖和播放鈕（show.alt 照片沒寫說明時用的字，show.play 播放鈕的字）
+export function sanitizeRichHtml(html,show=null){
   const src=String(html??"");
-  const n=src.length,stack=[];
+  const n=src.length,stack=[]; // stack：還沒關的標籤 {name:原本寫的, tag:實際輸出的}
+  const number=(v,max)=>/^\d{1,4}$/.test(v||"")&&+v>0&&+v<=max?+v:0;
+  const photo=attrs=>{
+    const url=richPhoto(attrs.src);
+    if(!url)return "";
+    const w=number(attrs.width,9999),h=number(attrs.height,9999),alt=decodeEntities(attrs.alt||"").replace(/\s+/g," ").trim().slice(0,200);
+    return `<img src="${escapeHTML(show?normalizePhotoUrl(url,1000):url)}"${show?` srcset="${escapeHTML(buildSrcset(url,[500,750,1000,1500]))}" sizes="${NOTE_IMG_SIZES}" loading="lazy" decoding="async"`:""}${w&&h?` width="${w}" height="${h}"`:""} alt="${escapeHTML(alt||show?.alt||"")}">`;
+  };
+  const video=v=>`<a class="rt-video${v.tall?" rt-tall":""}" href="${youtubeUrl(v)}"${show?` target="_blank" rel="noopener" data-yt="${v.id}"><img src="https://i.ytimg.com/vi/${v.id}/hqdefault.jpg" alt="" loading="lazy" decoding="async"><span>${escapeHTML(show.play||"")}</span></a>`:"></a>"}`;
+  // 跳到某個標籤的結尾後面（中間的內容不要了）
+  const skipTo=(name,from)=>{
+    const re=new RegExp(`</${name}(?=[\\s/>])`,"ig");
+    re.lastIndex=from;
+    const end=re.exec(src);
+    if(!end)return n;
+    const e=src.indexOf(">",end.index);
+    return e<0?n:e+1;
+  };
   let out="",i=0;
   while(i<n){
     const lt=src.indexOf("<",i);
@@ -241,46 +307,59 @@ export function sanitizeRichHtml(html){
     }
     if(j>=n)break; // 標籤寫到一半就結束（沒有 >）：跟瀏覽器一樣整個不算
     i=j+1;
-    if(DROP_WITH_CONTENT.has(name)){
-      if(!closing){
-        const re=new RegExp(`</${name}(?=[\\s/>])`,"ig");
-        re.lastIndex=i;
-        const end=re.exec(src);
-        if(!end)i=n;
-        else{const e=src.indexOf(">",end.index);i=e<0?n:e+1}
-      }
-      continue;
-    }
-    if(!RICH_TAGS.has(name))continue; // 不認得的標籤：標籤本身拿掉，裡面的文字留著
+    const has=new Set(decodeEntities(attrs.class||"").split(/\s+/));
+    // 影片：說明編輯器放的（class="rt-video"），或直接貼 YouTube 給的 <iframe> 程式碼
+    const clip=!closing&&(name==="iframe"&&youtubeOf(attrs.src)||name==="a"&&has.has("rt-video")&&youtubeOf(attrs.href));
+    if(clip){out+=video(clip);i=skipTo(name,i);continue}
+    if(DROP_WITH_CONTENT.has(name)){if(!closing)i=skipTo(name,i);continue}
+    if(name==="img"){if(!closing)out+=photo(attrs);continue}
+    let tag=RICH_SAME[name]||name;
+    if(!RICH_TAGS.has(tag))continue; // 不認得的標籤：標籤本身拿掉，裡面的文字留著
     if(closing){
-      const k=stack.lastIndexOf(name);
-      if(k>=0)while(stack.length>k)out+=`</${stack.pop()}>`;
+      const k=stack.map(s=>s.name).lastIndexOf(name);
+      if(k>=0)while(stack.length>k)out+=`</${stack.pop().tag}>`;
       continue;
     }
-    if(VOID_TAGS.has(name)){out+=`<${name}>`;continue}
+    if(VOID_TAGS.has(tag)){out+=`<${tag}>`;continue}
     if(stack.length>=40)continue;
-    const style=cleanStyle(attrs.style);
-    out+=`<${name}${style?` style="${escapeHTML(style)}"`:""}>`;
-    stack.push(name);
+    let more="",classes=(RICH_CLASSES[tag]||[]).filter(c=>has.has(c));
+    if(tag==="a"){
+      const href=stack.some(s=>s.tag==="a")?"":richHref(attrs.href);
+      if(!href)continue;
+      more=` href="${escapeHTML(href)}"${/^http/i.test(href)?' target="_blank" rel="noopener"':""}`;
+    }
+    if(tag==="div"&&has.has("rt-fold"))tag="details"; // 編輯的時候用 div，才不會一點就收起來
+    if(tag==="details"){classes=["rt-fold"];if("open" in attrs||has.has("rt-open"))more=" open"}
+    if(tag==="figure")classes=["rt-pic",...classes];
+    if(tag==="th"||tag==="td")for(const k of ["colspan","rowspan"])if(number(attrs[k],20)>1)more+=` ${k}="${+attrs[k]}"`;
+    // 舊的寫法：<font color size>、align="center"、<center>
+    const old=[name==="center"?"text-align:center":attrs.align&&!/^(?:table|img)$/.test(tag)?`text-align:${attrs.align}`:"",
+      name==="font"&&attrs.color?`color:${attrs.color}`:"",name==="font"&&/^[1-7]$/.test(attrs.size||"")?`font-size:${[12,13,15.5,18,22,28,36][attrs.size-1]}px`:""];
+    const style=cleanStyle([...old,attrs.style].filter(Boolean).join(";"));
+    out+=`<${tag}${classes.length?` class="${classes.join(" ")}"`:""}${style?` style="${escapeHTML(style)}"`:""}${more}>`;
+    stack.push({name,tag});
   }
-  while(stack.length)out+=`</${stack.pop()}>`;
+  while(stack.length)out+=`</${stack.pop().tag}>`;
   return out;
 }
 // 說明裡看得到的字都沒有（例如後台刪光後只剩一個 <br>）就當成沒寫，不顯示空白的「商品說明」
 export function richTextIsEmpty(html){
   const s=String(html??"");
-  if(/<img\b/i.test(s))return false;
-  return !s.replace(/<[^>]*>/g,"").replace(/&nbsp;|&#160;|&#xa0;/gi,"").replace(/[\s​﻿]/g,"");
+  if(/<img\b|<iframe\b|\brt-video\b/i.test(s))return false;
+  return !s.replace(/<[^>]*>/g,"").replace(/&nbsp;|&#160;|&#xa0;/gi,"").replace(/[\s\u200b\ufeff]/g,"");
 }
 // 商品說明 → 可以直接放進畫面的 HTML（純文字的舊說明把換行變成 <br>）
-export function productDescHtml(product){
+export function productDescHtml(product,site={}){
   const raw=richTextIsEmpty(product.desc)?"":String(product.desc);
-  return /<[a-z][\s\S]*>/i.test(raw)?sanitizeRichHtml(raw):escapeHTML(raw).replace(/\r\n|\r|\n/g,"<br>");
+  if(!/<[a-z][\s\S]*>/i.test(raw))return escapeHTML(raw).replace(/\r\n|\r|\n/g,"<br>");
+  const html=sanitizeRichHtml(raw,{alt:String(product.name||""),play:textOf(site.pageText,"videoPlay")});
+  return richTextIsEmpty(html)?"":html; // 過濾掉不能放的東西之後什麼都沒剩
 }
-// 商品說明的純文字（給搜尋、Google 的介紹文字用）
+// 商品說明的純文字（給搜尋、Google 的介紹文字用）：一段一行，表格的「項目｜內容」寫成「項目：內容」
 export function productDescText(product){
-  const html=productDescHtml(product);
-  return decodeEntities(html.replace(/<br>|<\/(?:p|div|li|h[3-6]|blockquote)>/g,"\n").replace(/<[^>]*>/g,"")).replace(/[ \t ]+/g," ").replace(/\s*\n\s*/g,"\n").trim();
+  const html=productDescHtml(product).replace(/<a class="rt-video[\s\S]*?<\/a>/g,"\n").replace(/<\/th>\s*<td\b/g,"：<td").replace(/<\/t[hd]>\s*(?=<t[hd]\b)/g," ");
+  const lines=html.replace(/<br>|<hr>|<\/?(?:p|div|ul|ol|li|h[3-6]|blockquote|figure|figcaption|table|caption|tr|details|summary)\b[^>]*>/g,"\n");
+  return decodeEntities(lines.replace(/<[^>]*>/g,"")).replace(/[ \t\u00a0\u200b]+/g," ").replace(/\s*\n\s*/g,"\n").trim();
 }
 
 /* ── Google 搜尋結果顯示的標題、說明 ─────────────────────────────
@@ -710,7 +789,7 @@ export function serviceLinesHtml(site){
 }
 // similar：同類商品（similarProducts 算好的）
 export function productInfoHtml(product,site,{option=-1,variant=0,now=new Date(),similar=[]}={}){
-  const desc=productDescHtml(product);
+  const desc=productDescHtml(product,site);
   const shown=productWithVariant(product,variant); // 選的規格：尺寸、價格用它的
   const price=priceHtml(shown,now);
   return `

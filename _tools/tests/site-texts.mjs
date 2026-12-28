@@ -18,8 +18,16 @@ const keys=new Set(TEXT_FIELDS.map(f=>f.key));
 ok(keys.size===TEXT_FIELDS.length,"text keys are unique");
 const marks=[...html.matchAll(/<([a-zA-Z][\w-]*)(?=[^>]*\sdata-page-field="([^"]+)")[^>]*>(.*?)<\/\1>/g)];
 ok(marks.length>=25,`index.html has the text markers (${marks.length})`);
-const bad=marks.filter(m=>!keys.has(m[2])||(m[3]!==textHtml({},m[2])&&m[3]!==textHtml(site0.meta.pageText,m[2]))).map(m=>m[2]);
+const noYear=t=>t.replace(/20\d\d/g,"年"); // 過年後、每小時更新跑之前，HTML 上的年份會是去年的
+const bad=marks.filter(m=>!keys.has(m[2])||![textHtml({},m[2]),textHtml(site0.meta.pageText,m[2])].map(noYear).includes(noYear(m[3]))).map(m=>m[2]);
 ok(!bad.length,"every marked text is the default or the shop's own text "+bad.join(","));
+
+// 頁尾「© 2026」每年自動換成今年（台北時間），老闆自己改過的字也一樣；創立年份、統編、電話裡的數字不動
+{
+  const at=(iso,own)=>textOf(own?{footerCopy:own}:{},"footerCopy",{now:new Date(iso)});
+  ok(at("2026-12-31T15:59:00Z")==="© 2026 信通家俱行"&&at("2026-12-31T16:00:00Z")==="© 2027 信通家俱行","footer year changes at midnight Taipei time");
+  ok(at("2028-03-01T00:00:00Z","© 1990–2026 信通・統編 20261234")==="© 1990–2028 信通・統編 20261234","footer year also follows in the shop's own words, other numbers stay");
+}
 
 // 店家改過的字（假資料庫）
 const custom={navHome:"回首頁",picksTitle:"這個月推薦",lbBack:"返回列表",askBtn:"想要這件",askBtnDone:"清單裡有 {n} 件，去看看",
@@ -84,6 +92,15 @@ const b=await launch();const errs=[];
   const pg=await ctx.newPage();pg.on("pageerror",e=>errs.push(e.message));
   await pg.goto(ORIGIN+"/");await pg.waitForTimeout(2500);
   ok((await pg.textContent('[data-page-field="navHome"]'))==="老闆的首頁","texts already on the page are kept when site settings fail to load");
+  await ctx.close();
+}
+// 過年之後打開（檔案上還是去年的年份）：頁尾換成新的一年
+{
+  const ctx=await b.newContext({viewport:{width:1280,height:900}});await setup(ctx);
+  const pg=await ctx.newPage();pg.on("pageerror",e=>errs.push(e.message));
+  await pg.clock.setFixedTime(new Date("2027-01-01T09:00:00+08:00"));
+  await pg.goto(ORIGIN+"/");await pg.waitForTimeout(1800);
+  ok((await pg.textContent('[data-page-field="footerCopy"]')).includes("© 2027"),"front page footer shows the new year");
   await ctx.close();
 }
 // 沒改過的店：還是原本的字
@@ -155,11 +172,14 @@ const b=await launch();const errs=[];
   ok(store.get("sitedata/hsshop-10bd9").catalog.find(c=>c.id==="cat-table").intro==="桌子介紹測試","category intro saved");
   // 分類列只有按住「⠿」才能拖（在輸入框裡反白文字不會變成拖動整列）
   await pg.evaluate(()=>openCategoryManage());await pg.waitForTimeout(300);
-  const dragState=await pg.evaluate(()=>{const r=document.querySelector('.catmgr-main-row[data-cat-id="cat-table"]');const before=r.draggable;
-    r.querySelector(".catmgr-intro textarea")?.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));const onText=r.draggable;
-    r.querySelector(".drag-handle").dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));const onHandle=r.draggable;
-    document.dispatchEvent(new PointerEvent("pointerup",{bubbles:true}));return [before,onText,onHandle,r.draggable]});
-  ok(JSON.stringify(dragState)==="[false,false,true,false]","category rows drag only from the handle "+dragState);
+  const order=()=>pg.$$eval("#catmgrList .catmgr-main-row",r=>r.map(x=>x.dataset.catId).join());
+  const drag=async (from,to)=>{const a=await from.boundingBox(),z=await to.boundingBox();await pg.mouse.move(a.x+a.width/2,a.y+a.height/2);await pg.mouse.down();await pg.mouse.move(z.x+z.width/2,z.y+z.height/2,{steps:8});await pg.mouse.up();await pg.waitForTimeout(150)};
+  const cats=pg.locator("#catmgrList .catmgr-main-row"),before=await order();
+  await drag(cats.nth(0).locator(".catmgr-row-top input"),cats.nth(0).locator(".catmgr-sub-row input").first());
+  ok(await order()===before,"dragging inside a name box selects text, it does not move the category");
+  await drag(cats.nth(0).locator(".catmgr-row-top .drag-handle"),cats.nth(1).locator(".catmgr-row-top .drag-handle"));
+  const [first,second]=before.split(",");
+  ok((await order()).startsWith(`${second},${first},`)||(await order())===`${second},${first}`,"dragging the ⠿ handle moves the category "+await order());
   await pg.evaluate(()=>closeModal("catMgrModal"));
   await ctx.close();
 }

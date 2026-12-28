@@ -1009,9 +1009,6 @@ footer{
 .lb-sim-price{font-size:12.5px;font-weight:600;color:var(--tan-dark)}
 @media(hover:hover){.lb-sim:hover .lb-sim-name{color:var(--tan-dark)}}
 .lb-sim:focus-visible{outline:2px solid var(--tan);outline-offset:3px;border-radius:12px}
-.lb-product-note ul{margin:4px 0;padding-left:22px;list-style:disc}
-.lb-product-note ol{margin:4px 0;padding-left:22px;list-style:decimal}
-.lb-product-note li{margin:2px 0}
 .lb-spec-title{color:var(--tan-dark);letter-spacing:.12em;margin:18px 0 8px}
 /* 「商品說明」標題上面一條淺灰線，把上面的尺寸跟商品說明分開 */
 .lb-desc-title{border-top:1px solid var(--line);margin-top:20px;padding-top:16px}
@@ -1310,8 +1307,68 @@ body.lightbox-open .fx-line,body.lightbox-open .fx-top{display:none!important}
 }
 /* 商品詳情：說明文字放大、加粗、用最深的字色（原本 14px、一般粗細、灰棕色，看起來太淡）。
    500 在蘋果、Android 是中等粗細；Windows 的微軟正黑體沒有 500，會顯示一般粗細，所以顏色也一起加深 */
-.lb-product-note{font-size:15.5px;font-weight:500;color:var(--ink);line-height:1.8}
-.lb-product-note b,.lb-product-note strong{font-weight:600} /* 後台說明裡的粗體跟網站其他強調字一樣用 600 */
+.lb-product-note{font-size:15.5px;font-weight:500;color:var(--ink);line-height:1.8;overflow-wrap:break-word}
+/* 說明裡的排版：後台說明編輯器做得出來的格式都在這裡（rt- 開頭的名稱見 shop-render.js 的「商品說明的過濾」）。
+   編輯器（admin/rich-text.js）直接讀這個檔案裡 .lb-product-note 開頭的規則，後台編輯時看到的就是客人看到的；
+   所以這一段都要寫 .lb-product-note 開頭，不要用 @media（編輯器的「手機寬度」吃不到）。 */
+.lb-product-note *{max-width:100%}
+.lb-product-note b,.lb-product-note strong{font-weight:600} /* 跟網站其他強調字一樣用 600 */
+.lb-product-note p{margin:0 0 .55em}
+.lb-product-note h3{margin:1.35em 0 .4em;font-size:19px;font-weight:600;line-height:1.5}
+.lb-product-note h4,.lb-product-note h5,.lb-product-note h6{margin:1.1em 0 .25em;font-size:16px;font-weight:600;line-height:1.6;color:var(--brand-text)}
+.lb-product-note .rt-small{font-size:13.5px;font-weight:400;line-height:1.7;color:var(--text-secondary)}
+.lb-product-note blockquote{margin:.9em 0;padding:1px 0 1px 14px;border-left:3px solid var(--brand);color:var(--text-secondary)}
+.lb-product-note ul{margin:.3em 0 .65em;padding-left:22px;list-style:disc}
+.lb-product-note ol{margin:.3em 0 .65em;padding-left:22px;list-style:decimal}
+.lb-product-note li{margin:2px 0}
+.lb-product-note li>ul,.lb-product-note li>ol{margin:0}
+.lb-product-note .rt-check{padding-left:0;list-style:none}
+.lb-product-note .rt-check>li{position:relative;padding-left:25px}
+.lb-product-note .rt-check>li::before{content:"";position:absolute;left:3px;top:.56em;width:12px;height:7px;border:solid var(--brand-text);border-width:0 0 2px 2px;transform:rotate(-45deg)}
+.lb-product-note a{color:var(--brand-text);text-underline-offset:3px}
+.lb-product-note hr{margin:1.3em 0;border:0;border-top:1px solid var(--line)}
+/* 照片：預設滿版；rt-m、rt-s 縮小，rt-side 好幾張並排（每張一樣大的方框，整張照片都看得到） */
+.lb-product-note img{display:block;height:auto;border-radius:12px}
+.lb-product-note .rt-pic{margin:1em auto}
+.lb-product-note .rt-pic img{width:100%}
+.lb-product-note .rt-pic img+img{margin-top:8px}
+.lb-product-note .rt-m{width:70%}
+.lb-product-note .rt-s{width:45%}
+.lb-product-note .rt-left{margin-left:0}
+.lb-product-note .rt-right{margin-right:0}
+.lb-product-note .rt-side{display:flex;flex-wrap:wrap;gap:8px}
+.lb-product-note .rt-side img{flex:1 1 0;width:0;min-width:0;aspect-ratio:1;object-fit:contain;background:var(--photo-bg)}
+.lb-product-note .rt-side img+img{margin-top:0}
+.lb-product-note figcaption{margin-top:6px;font-size:13px;font-weight:400;line-height:1.6;text-align:center;color:var(--text-secondary)}
+.lb-product-note .rt-side figcaption{flex:1 0 100%;margin-top:0}
+/* 影片：平常只有一張縮圖，按了才載入 YouTube（site.js） */
+.lb-product-note .rt-video{position:relative;display:block;margin:1em 0;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:var(--inverse-bg);color:#fff;text-decoration:none}
+.lb-product-note .rt-tall{width:min(270px,80%);margin-left:auto;margin-right:auto;aspect-ratio:9/16}
+.lb-product-note .rt-video img,.lb-product-note .rt-video iframe{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:0;object-fit:cover}
+.lb-product-note .rt-video span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:9px;padding:9px 20px 9px 17px;border-radius:999px;background:rgba(34,29,24,.84);font-size:14.5px;font-weight:600;line-height:1.6;white-space:nowrap}
+.lb-product-note .rt-video span::before{content:"";border:solid transparent;border-width:7px 0 7px 11px;border-left-color:currentColor}
+/* 表格：項目那格（th）不拆字，內容那格自己換行 */
+.lb-product-note table{width:100%;margin:.9em 0;border-collapse:collapse;font-size:14.5px;line-height:1.6}
+.lb-product-note th,.lb-product-note td{padding:8px 10px;border:solid var(--line);border-width:1px 0;text-align:left;vertical-align:top}
+.lb-product-note th{font-weight:600;background:var(--bg-sunken);word-break:keep-all}
+/* 提醒框：一般（米色）、好消息（綠）、要注意（橘） */
+.lb-product-note .rt-tip{margin:1em 0;padding:13px 16px;border-radius:12px;background:var(--bg-sunken)}
+.lb-product-note .rt-ok{background:var(--moss-subtle)}
+.lb-product-note .rt-warn{background:var(--brand-subtle)}
+/* 折疊段落（常見問題）：跟首頁的購買須知同一個樣子 */
+.lb-product-note .rt-fold{border:solid var(--line);border-width:1px 0}
+.lb-product-note .rt-fold+.rt-fold{border-top-width:0}
+.lb-product-note :not(.rt-fold)+.rt-fold,.lb-product-note .rt-fold+:not(.rt-fold){margin-top:1em}
+.lb-product-note summary{position:relative;padding:12px 34px 12px 2px;font-weight:600;line-height:1.6;list-style:none;cursor:pointer}
+.lb-product-note summary::-webkit-details-marker{display:none}
+.lb-product-note summary::before,.lb-product-note summary::after{content:"";position:absolute;right:8px;top:50%;width:13px;height:2px;margin-top:-1px;border-radius:1px;background:var(--brand-text);transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+.lb-product-note summary::after{transform:rotate(90deg)}
+.lb-product-note [open]>summary::after{transform:rotate(0deg)}
+.lb-product-note summary:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:4px}
+.lb-product-note .rt-fold>:last-child:not(summary){margin-bottom:14px}
+/* 最前、最後不多空一段 */
+.lb-product-note>:first-child,.lb-product-note .rt-tip>:first-child,.lb-product-note summary+*{margin-top:0}
+.lb-product-note>:last-child,.lb-product-note .rt-tip>:last-child{margin-bottom:0}
 .lb-spec-title{font-size:13.5px;font-weight:600}
 .lb-dim-extra,.lb-dim-note{font-size:14px;font-weight:500}
 .lb-dim-extra span{color:var(--text-secondary)}

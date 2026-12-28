@@ -6,7 +6,7 @@
 // 價格、尺寸、商品說明、商品頁右側那一欄的顯示規則跟後台、自動產生的商品頁共用同一份：shop-render.js
 // （尺寸示意圖在它 import 的 dim-figures.js；改了這兩個檔案要把 ?v= 加一，見檔案開頭說明）。
 // 網址用 / 開頭：每件商品的網頁在 /p/ 底下，相對路徑會找錯地方。
-import{listingTitleHtml,textOf,textHtml,nameHtml,SITE_NAME,SITE_ORIGIN,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,buildSrcset,heroPhotoAttrs,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,productListCategory,searchProducts,searchCategory,searchMarkHtml,sizeCompareHtml,sizeLineupHtml,storeAddress,contactItemsHtml,contactActionsHtml,openStatus,GRID_IMG_SIZES}from"/shop-render.js?v=28";
+import{listingTitleHtml,textOf,textHtml,nameHtml,SITE_NAME,SITE_ORIGIN,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,buildSrcset,heroPhotoAttrs,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,productListCategory,searchProducts,searchCategory,searchMarkHtml,sizeCompareHtml,sizeLineupHtml,storeAddress,contactItemsHtml,contactActionsHtml,openStatus,GRID_IMG_SIZES}from"/shop-render.js?v=29";
 
 const firebaseConfig={
   apiKey:"AIzaSyBssTXYLERqDDcuW62MkGxdydPR_hfMBrw",
@@ -150,7 +150,8 @@ async function loadFreshProducts(){
   const byId=new Map(base.map(p=>[p.id,p]));
   for(const p of changed){
     if(!p||!p.id)continue;
-    if(p.status==="active")byId.set(p.id,p);else byId.delete(p.id);
+    // 新增日期（createdAt）：以前建立的商品自己沒有記，是每小時更新時從資料庫查出來寫進 site.json 的，換成最新內容時要留著
+    if(p.status==="active")byId.set(p.id,{createdAt:byId.get(p.id)?.createdAt??0,...p});else byId.delete(p.id);
   }
   return [...byId.values()];
 }
@@ -876,14 +877,15 @@ function openFromList(event,id,sourceWrap){
 /* ── 篩選：特色標籤（符合任一個）＋排序 ───────────────────────────── */
 let listFilter={tags:[],sort:"default"};
 let filterPageList=[],filterShown=0;
-const SORT_KEYS=[["default","sortDefault"],["new","sortNew"],["small","sortSmall"]];
+const SORT_KEYS=[["default","sortDefault"],["arrived","sortArrived"],["new","sortNew"],["small","sortSmall"]];
 function filterActive(){return listFilter.tags.length>0||listFilter.sort!=="default"}
 function widthOf(p){const n=parseFloat(String(p.dimensions?.width??"").replace(/[^\d.]/g,""));return Number.isFinite(n)?n:Infinity}
 function applyListFilter(list){
   let out=list;
   if(listFilter.tags.length)out=out.filter(p=>(p.badges||[]).some(k=>listFilter.tags.includes(k)));
   // 排序是穩定的：一樣的（例如都沒填寬度）照原本的店長順序
-  if(listFilter.sort==="new")out=[...out].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+  if(listFilter.sort==="arrived")out=[...out].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  else if(listFilter.sort==="new")out=[...out].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
   else if(listFilter.sort==="small")out=[...out].sort((a,b)=>widthOf(a)-widthOf(b));
   return out;
 }
@@ -1743,6 +1745,7 @@ function closeLightbox({history:useHistory=true}={}){
   }
   lightbox.classList.remove("open");
   lightbox.setAttribute("aria-hidden","true");
+  document.querySelectorAll("#lbInfo iframe").forEach(f=>f.remove()); // 說明裡的影片還在播：關掉商品頁就停
   document.body.classList.remove("lightbox-open");
   resetZoom();
   setPageInert(false);
@@ -1827,6 +1830,13 @@ document.getElementById("lbInfo").addEventListener("click",e=>{
     e.preventDefault();
     openProductDetail(sim.dataset.similar,null,{history:"push"});
     return;
+  }
+  // 商品說明裡的影片：按了才載入 YouTube；連到別件商品的連結：跟同類商品一樣在這裡換過去
+  if(e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){
+    const clip=e.target.closest("a.rt-video[data-yt]"),link=e.target.closest(".lb-product-note a[href^='/p/']");
+    const id=link&&productIdFromPath(link.pathname);
+    if(clip){e.preventDefault();playNoteVideo(clip);return}
+    if(id&&id!==lbProduct?.id&&state.products.some(p=>p.id===id)){e.preventDefault();openProductDetail(id,null,{history:"push"});return}
   }
   // 規格：一定有一個選著，點了就換尺寸（和價格）
   const vbtn=e.target.closest(".lb-var");
@@ -1916,9 +1926,20 @@ function syncLbDots(){
   [["lbPrev",0],["lbNext",last]].forEach(([id,end])=>{const b=document.getElementById(id);b.style.display=last>0?"grid":"none";b.disabled=lbCurrent===end});
 }
 function renderLbInfo(){
-  document.getElementById("lbInfo").innerHTML=productInfoHtml(lbProduct,state,{option:lbOption,variant:lbVariant,similar:similarProducts(lbProduct,listedProducts(),state.catalog)});
+  const info=document.getElementById("lbInfo"),folds=()=>[...info.querySelectorAll(".lb-product-note .rt-fold")];
+  const open=(info.dataset.product||lbProduct.id)===lbProduct.id?folds().map(f=>f.open):[]; // 換規格、收到最新資料會整塊重畫：說明裡已經展開的段落不要收回去
+  info.innerHTML=productInfoHtml(lbProduct,state,{option:lbOption,variant:lbVariant,similar:similarProducts(lbProduct,listedProducts(),state.catalog)});
+  info.dataset.product=lbProduct.id;
+  folds().forEach((f,i)=>{if(i in open)f.open=open[i]});
   updateLbFavoriteBtn();
   renderOpenStatus();
+}
+// 說明裡的影片：縮圖換成 YouTube 播放器（不留追蹤 cookie 的網址），馬上開始播
+function playNoteVideo(link){
+  const box=document.createElement("div");
+  box.className=link.className;
+  box.innerHTML=`<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(link.dataset.yt)}?autoplay=1&playsinline=1&rel=0" title="${escapeHTML(link.textContent)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+  link.replaceWith(box);
 }
 // 分享這件：手機跳出系統的分享選單，電腦直接複製連結
 async function shareProduct(){

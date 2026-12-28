@@ -38,6 +38,9 @@ ok(await pg.locator("#productModal.open").count()===0,"modal closed after save")
 // new product
 await pg.evaluate(()=>openProductModal(null));await pg.waitForSelector("#productModal.open");await pg.waitForTimeout(300);
 await pg.fill("#pName","全新測試商品");await pg.fill("#pPrice","1234");
+await pg.click("#productSaveBtn");await pg.waitForTimeout(300);
+ok(await pg.locator("#productModal.open").count()===1&&(await pg.textContent("#toast")).includes("主分類"),"a new product without a category is not saved, it says what is missing");
+await pg.selectOption("#pMainCat",{index:1});
 await pg.click("#productSaveBtn");await pg.waitForTimeout(800);
 ok([...store.values()].some(v=>v&&v.name==="全新測試商品"),"new product stored");
 ok(await rows()===activeN+1,`${activeN+1} rows after adding one`);
@@ -74,7 +77,7 @@ ok(await pg.locator("#urlInput").count()===0&&await pg.locator(".upload-method-b
 await pg.evaluate(()=>{const ed=document.getElementById("pDesc");ed.innerHTML="測試粗體字";ed.focus();const r=document.createRange();r.selectNodeContents(ed);const s=getSelection();s.removeAllRanges();s.addRange(r);ed.dispatchEvent(new MouseEvent("mouseup",{bubbles:true}))});
 await pg.click('.rte-toolbar button:has-text("粗體")');
 ok(await pg.evaluate(()=>document.querySelector("#pDesc strong")?.textContent)==="測試粗體字","the 粗體 button makes the selected text bold");
-await pg.evaluate(()=>{productFormBaseline=null;closeModal("productModal")});
+await pg.evaluate(()=>requestCloseProductModal());
 await pg.click('[data-filter="all"]');
 // 列表直接改價格
 const pid=ids[2]||ids[0];

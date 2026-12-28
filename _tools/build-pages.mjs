@@ -88,7 +88,8 @@ async function loadActiveProducts(){
     body:JSON.stringify({structuredQuery:{from:[{collectionId:"products"}],where:{fieldFilter:{field:{fieldPath:"status"},op:"EQUAL",value:{stringValue:"active"}}}}})
   });
   if(!Array.isArray(rows))throw new Error("商品清單格式不對");
-  return rows.filter(r=>r.document).map(r=>({data:fromFields(r.document.fields),updateTime:r.document.updateTime}));
+  // createdAt（新增日期，前台「新到的商品」排序用）：2026-12 以後新增的商品自己有記，以前的用資料庫記的建立時間補上
+  return rows.filter(r=>r.document).map(({document:d})=>({data:{createdAt:Date.parse(d.createTime)||0,...fromFields(d.fields)},updateTime:d.updateTime}));
 }
 // 商品的全部照片（商品文件本身只存封面）
 async function loadGallery(id){

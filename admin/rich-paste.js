@@ -3,7 +3,7 @@
 //              字型、顏色、字級不留（貼進來才會跟網站其他文字一致）
 //   markdownHtml：AI 聊天、記事本複製的純文字 → 看得懂 Markdown 的 #、-、**、表格，也看得懂「•」「✓」開頭的清單
 import{escapeHTML}from"./util.js?v=1";
-import{richHref,youtubeOf}from"../shop-render.js?v=29";
+import{richHref,youtubeOf}from"../shop-render.js?v=30";
 
 const DROP="style,script,meta,link,title,svg,button,input,select,textarea,noscript,template,object,embed,audio,video,canvas,[hidden]";
 const BLOCKS=/^(?:P|DIV|H[1-6]|UL|OL|LI|TABLE|BLOCKQUOTE|HR|FIGURE|SECTION|ARTICLE|HEADER|FOOTER|MAIN|NAV|ASIDE|DL|DT|DD|PRE|DETAILS|SUMMARY|ADDRESS|CENTER|FORM|FIELDSET)$/;

@@ -6,7 +6,7 @@
 // 價格、尺寸、商品說明、商品頁右側那一欄的顯示規則跟後台、自動產生的商品頁共用同一份：shop-render.js
 // （尺寸示意圖在它 import 的 dim-figures.js；改了這兩個檔案要把 ?v= 加一，見檔案開頭說明）。
 // 網址用 / 開頭：每件商品的網頁在 /p/ 底下，相對路徑會找錯地方。
-import{listingTitleHtml,textOf,textHtml,nameHtml,SITE_NAME,SITE_ORIGIN,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,buildSrcset,heroPhotoAttrs,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,productListCategory,searchProducts,searchCategory,searchMarkHtml,sizeCompareHtml,sizeLineupHtml,storeAddress,contactItemsHtml,contactActionsHtml,openStatus,GRID_IMG_SIZES}from"/shop-render.js?v=29";
+import{listingTitleHtml,textOf,textHtml,nameHtml,SITE_NAME,SITE_ORIGIN,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,buildSrcset,heroPhotoAttrs,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,productListCategory,searchProducts,searchCategory,searchMarkHtml,sizeCompareHtml,sizeLineupHtml,storeAddress,contactItemsHtml,contactActionsHtml,openStatus,GRID_IMG_SIZES}from"/shop-render.js?v=30";
 
 const firebaseConfig={
   apiKey:"AIzaSyBssTXYLERqDDcuW62MkGxdydPR_hfMBrw",
@@ -692,9 +692,9 @@ function renderProducts(animate=true){
     const wrap=document.createElement("div");
     wrap.className="product-img-wrap";
     const fav=document.createElement("button");
-    fav.className="favorite-btn"+(isFavorite(product.id)?" active":"");
+    fav.className="favorite-btn";
     fav.dataset.favId=product.id;
-    fav.title="加入收藏清單";
+    paintHeart(fav);
     fav.innerHTML='<svg viewBox="0 0 24 24"><path d="M12 19.8 4.6 12.6a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
     fav.addEventListener("click",event=>{
       event.stopPropagation();
@@ -1010,7 +1010,7 @@ function syncDock(){
   if(!dockEl){
     dockEl=document.createElement("div");dockEl.className="lb-dock";
     dockEl.innerHTML=`<span class="lb-dock-img thumb-studio"><img alt=""></span><span class="lb-dock-name"></span><button type="button" class="lb-dock-btn">${HEART_ICON}<span></span></button>`;
-    dockEl.querySelector("button").addEventListener("click",()=>lbAskClick());
+    dockEl.querySelector("button").addEventListener("click",e=>lbAskClick(e.currentTarget));
     document.body.appendChild(dockEl);
     if("IntersectionObserver" in window)dockIO=new IntersectionObserver(es=>{es.forEach(en=>{if(en.target===dockAskEl)dockAskSeen=en.isIntersecting});syncDock()});
   }
@@ -1025,6 +1025,7 @@ function syncDock(){
   dockEl.querySelector(".lb-dock-name").textContent=lbProduct.name||"";
   const fav=isFavorite(lbProduct.id);
   dockEl.querySelector(".lb-dock-btn").classList.toggle("active",fav);
+  dockEl.querySelector(".lb-dock-btn").title=fav?textOf(state.pageText,"heartOff"):"";
   dockEl.querySelector(".lb-dock-btn span").textContent=textOf(state.pageText,fav?"dockAskDone":"dockAsk");
 }
 
@@ -1123,7 +1124,7 @@ function renderPicks(){
         <span class="mono">${escapeHTML(getSizeShort(product,state.pageText))}</span>
         ${price?`<span class="price">${price}</span>`:""}
       </div>
-      <button class="p-card__fav${isFavorite(product.id)?" active":""}" type="button" data-fav-id="${escapeHTML(product.id)}" aria-label="加入收藏">
+      <button class="p-card__fav" type="button" data-fav-id="${escapeHTML(product.id)}">
         <svg viewBox="0 0 24 24" data-icon><path d="M12 19.8 4.6 12.6a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
       </button>
     `;
@@ -1169,6 +1170,7 @@ function renderPicks(){
         }
       }
     }
+    paintHeart(card.querySelector(".p-card__fav"));
     card.querySelector(".p-card__fav").addEventListener("click",event=>{
       event.stopPropagation();
       toggleFavorite(product.id,event.currentTarget);
@@ -1260,8 +1262,8 @@ function refreshFavorites(){
   const was=JSON.stringify(state.favorites);
   state.favorites=loadFavoritesLocal();
   if(JSON.stringify(state.favorites)===was)return;
-  document.querySelectorAll("[data-fav-id]").forEach(btn=>btn.classList.toggle("active",isFavorite(btn.dataset.favId)));
-  if(document.activeElement?.classList.contains("favorite-item-note"))setFavoritesCount(favoriteProductsWithMeta().length); // 正在打備註：不重畫清單，打字才不會中斷
+  document.querySelectorAll("[data-fav-id]").forEach(btn=>paintHeart(btn));
+  if(document.activeElement?.classList.contains("favorite-item-note"))showFavCount(); // 正在打備註：不重畫清單，打字才不會中斷
   else renderFavorites();
 }
 addEventListener("storage",e=>{if(e.key===FAVORITES_KEY||e.key===null)refreshFavorites()});
@@ -1276,10 +1278,14 @@ function getFavorite(id){return state.favorites.find(f=>f.id===id)}
 // 重播一次進場動畫，使用者只是點一顆愛心，畫面卻整塊閃一下、跳一下。
 // 跟燈箱裡 updateLbFavoriteBtn() 是同一種「只改該改的按鈕」做法。
 function updateFavoriteButtons(id){
-  const active=isFavorite(id);
-  document.querySelectorAll(`[data-fav-id="${CSS.escape(id)}"]`).forEach(btn=>{
-    btn.classList.toggle("active",active);
-  });
+  document.querySelectorAll(`[data-fav-id="${CSS.escape(id)}"]`).forEach(btn=>paintHeart(btn));
+}
+// 愛心的樣子和說明一起換：滑鼠停著（和念畫面的軟體）說的是再按會怎樣，已收藏的就是「取消收藏」
+function paintHeart(btn){
+  const active=isFavorite(btn.dataset.favId);
+  btn.classList.toggle("active",active);
+  btn.title=textOf(state.pageText,active?"heartOff":"heartAdd");
+  btn.setAttribute("aria-label",btn.title);
 }
 const prefersReducedMotion=()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 // 飛行中的愛心數量：大於 0 時 renderFavorites() 先不更新導覽列的收藏數字，
@@ -1314,9 +1320,17 @@ function popFavoriteButton(btn,adding){
   btn.appendChild(wrap);
   Promise.allSettled(anims.map(a=>a.finished)).then(()=>wrap.remove());
 }
+// 收藏件數顯示在哪一顆按鈕上：平常是導覽列的；商品頁蓋住導覽列時，是商品頁右上角的 ♡
+const favCounter=()=>document.querySelector(isLightboxOpen()?"#lightbox .lb-bar-fav":".favorites-fab");
 function bumpFavoritesFab(){
   if(prefersReducedMotion())return;
-  document.querySelector(".favorites-fab")?.animate([{transform:"scale(1)"},{transform:"scale(1.1)",offset:.35},{transform:"scale(1)"}],{duration:380,easing:"ease-out"});
+  favCounter()?.animate([{transform:"scale(1)"},{transform:"scale(1.1)",offset:.35},{transform:"scale(1)"}],{duration:380,easing:"ease-out"});
+}
+// 導覽列、商品頁右上角的件數一起換
+function showFavCount(n=favoriteProductsWithMeta().length){
+  const bar=document.getElementById("lbBarFavCount");
+  if(bar)bar.textContent=n;
+  setFavoritesCount(n);
 }
 // 導覽列的收藏數字：數字有變才換；第一次顯示（剛打開網站）不播動畫
 // （動態參考 transitions.dev 的 Number pop-in）
@@ -1336,7 +1350,7 @@ function setFavoritesCount(n){
 }
 function flyHeartToFab(btn){
   if(prefersReducedMotion())return;
-  const target=document.querySelector(".favorites-fab svg");
+  const target=favCounter()?.querySelector("svg");
   if(!target)return;
   const a=btn.getBoundingClientRect(),b=target.getBoundingClientRect();
   if(!a.width||!b.width)return;
@@ -1345,6 +1359,7 @@ function flyHeartToFab(btn){
   const fly=document.createElement("div");
   fly.className="fav-fly";
   if(btn.classList.contains("favorite-btn"))fly.style.color="var(--danger)";
+  else if(isLightboxOpen())fly.style.color="var(--brand)";
   fly.style.left=x0+"px";
   fly.style.top=y0+"px";
   fly.innerHTML='<div><div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.8 4.6 12.6a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8z"/></svg></div></div>';
@@ -1358,7 +1373,7 @@ function flyHeartToFab(btn){
     .finished.catch(()=>{}).then(()=>{
       fly.remove();
       favCountHolds--;
-      if(!favCountHolds)setFavoritesCount(favoriteProductsWithMeta().length);
+      if(!favCountHolds)showFavCount();
       bumpFavoritesFab();
     });
 }
@@ -1450,9 +1465,7 @@ function renderFavorites(){
   list.style.display="";
   const allProducts=favoriteProductsWithMeta();
   const totalQty=allProducts.reduce((sum,p)=>sum+p._qty,0);
-  if(!favCountHolds)setFavoritesCount(allProducts.length);
-  const barCount=document.getElementById("lbBarFavCount");
-  if(barCount)barCount.textContent=allProducts.length;
+  if(!favCountHolds)showFavCount(allProducts.length);
   updateLbFavoriteBtn(); // 在收藏清單裡移除了正在看的那件，商品頁的按鈕要跟著變回來
   subtitle.textContent=allProducts.length?textOf(state.pageText,"favSub",{vars:{n:allProducts.length,q:totalQty}}):"";
   if(!allProducts.length){
@@ -1766,18 +1779,25 @@ function closeLightbox({history:useHistory=true}={}){
 function updateLbFavoriteBtn(){
   if(!lbProduct)return;
   const active=isFavorite(lbProduct.id);
-  // 商品頁的收藏按鈕（shop-render.js 的 askListHtml）：還沒收藏＝收藏這件；收藏了＝打開收藏清單去詢問
+  // 商品頁的收藏按鈕（shop-render.js 的 askListHtml）：還沒收藏＝收藏這件；收藏了＝已收藏，再按一次取消
   const ask=document.getElementById("lbAskBtn");
   if(ask){
     ask.classList.toggle("is-added",active);
+    ask.title=active?textOf(state.pageText,"heartOff"):"";
     ask.querySelector("span").textContent=active?textOf(state.pageText,"askBtnDone",{vars:{n:favoriteProductsWithMeta().length}}):textOf(state.pageText,"askBtn");
   }
   syncDock();
 }
-function lbAskClick(){
+/* 商品頁的收藏：大按鈕、手機底部那顆都走這裡，按一次收藏、再按一次取消（2026-12 老闆：以前第二下會跳到收藏清單，沒辦法取消）。
+   清單從右上角的 ♡ 打開，所以收藏時愛心會飛到那裡，客人才知道收到哪裡去了 */
+function lbAskClick(btn=document.getElementById("lbAskBtn")){
   if(!lbProduct)return;
-  if(isFavorite(lbProduct.id))toggleFavoritesPanel(true);
-  else toggleLbFavorite();
+  syncFavorites();
+  const adding=!isFavorite(lbProduct.id),heart=btn?.querySelector("svg");
+  if(adding&&heart)flyHeartToFab(heart);else bumpFavoritesFab();
+  toggleFavorite(lbProduct.id);
+  rememberLbChoice(); // 記下選的規格、顏色（取消收藏時找不到就不做）
+  if(adding){bounceHeart(document.getElementById("lbAskBtn"));bounceHeart(dockEl?.querySelector(".lb-dock-btn"))}
 }
 /* 按了愛心之後：畫面上方（選單、商品頁頂端那條的下面）很快跳一個小小的「已收藏」，一秒多就收起來；
    取消收藏是「已取消收藏」。2026-12 老闆：底部不要兩條重複的提示——手機底部已經有「已收藏 N 件・一次問老闆」長條，
@@ -1799,15 +1819,6 @@ function favPop(added){
   el.classList.add("show");
   clearTimeout(favPopTimer);
   favPopTimer=setTimeout(()=>el.classList.remove("show"),1100);
-}
-function toggleLbFavorite(){
-  if(!lbProduct)return;
-  // 燈箱蓋住了導覽列，不飛愛心；按鈕的字會換成「已收藏・看收藏清單」，上方跳「已收藏」
-  const adding=!isFavorite(lbProduct.id);
-  toggleFavorite(lbProduct.id);
-  rememberLbChoice(); // 記下選的規格、顏色（移除收藏時找不到就不做）
-  updateLbFavoriteBtn();
-  if(adding){bounceHeart(document.getElementById("lbAskBtn"));bounceHeart(dockEl?.querySelector(".lb-dock-btn"))}
 }
 // 商品頁的收藏大按鈕（手機底部收藏列也是）：收藏時按鈕裡的愛心彈一下（B5；卡片上的愛心另有 popFavoriteButton）
 function bounceHeart(btn){
@@ -1932,7 +1943,6 @@ function renderLbInfo(){
   info.dataset.product=lbProduct.id;
   folds().forEach((f,i)=>{if(i in open)f.open=open[i]});
   updateLbFavoriteBtn();
-  renderOpenStatus();
 }
 // 說明裡的影片：縮圖換成 YouTube 播放器（不留追蹤 cookie 的網址），馬上開始播
 function playNoteVideo(link){
@@ -2236,7 +2246,6 @@ Object.assign(window,{
   closeLightbox,
   lbNav,
   closeModal,
-  toggleLbFavorite,
   inquireAllFavorites,
   clearSearch,
   toggleMobileNav,

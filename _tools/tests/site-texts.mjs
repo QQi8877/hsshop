@@ -30,7 +30,7 @@ ok(!bad.length,"every marked text is the default or the shop's own text "+bad.jo
 }
 
 // 店家改過的字（假資料庫）
-const custom={navHome:"回首頁",picksTitle:"這個月推薦",lbBack:"返回列表",askBtn:"想要這件",askBtnDone:"清單裡有 {n} 件，去看看",
+const custom={navHome:"回首頁",picksTitle:"這個月推薦",lbBack:"返回列表",askBtn:"想要這件",askBtnDone:"收好了（清單裡有 {n} 件）",
   favEmpty:"清單**空空的**\n快去逛逛",favSend:"用 LINE 問價",contactLead:"歡迎光臨門市",
   favPop:"收好了！",descTitle:"關於這件",footerCopy:"© 信通",contactLead:"歡迎光臨\n門市在文昌街",
   recentTitle:"剛剛看的"};
@@ -71,14 +71,14 @@ const b=await launch();const errs=[];
   // 手機點商品直接開商品頁（沒有快速預覽）
   await pg.locator("#productsGrid .product-card").first().click();await pg.waitForTimeout(1200);
   ok(await pg.locator("#lightbox.open").count()===1&&!(await pg.locator(".sheet.open").count()),"phone: tapping a product opens the product page directly");
-  const lb=await pg.evaluate(()=>({btn:document.querySelector("#lbAskBtn span").textContent,note:document.querySelector(".lb-ask-note"),favs:document.querySelectorAll("#lbInfo .lb-ask-btn,#lbInfo [onclick*='toggleLbFavorite']").length,
+  const lb=await pg.evaluate(()=>({btn:document.querySelector("#lbAskBtn span").textContent,note:document.querySelector(".lb-ask-note"),favs:document.querySelectorAll("#lbInfo .lb-ask-btn,#lbInfo [onclick*='Favorite']").length,
     back:document.querySelector(".lb-close").textContent,desc:document.querySelector(".lb-desc-title")?.textContent}));
   ok(lb.btn==="想要這件","ask button text");
   ok(!lb.note&&lb.favs===1,"product page has one favourite button and no explanation line under it (owner 2026-12)");
   ok(lb.back.includes("返回列表"),"back button text");
   ok(!lb.desc||lb.desc==="關於這件","description heading");
   await pg.click("#lbAskBtn");await pg.waitForTimeout(500);
-  ok((await pg.textContent("#lbAskBtn span"))==="清單裡有 1 件，去看看","added state uses {n}");
+  ok((await pg.textContent("#lbAskBtn span"))==="收好了（清單裡有 1 件）","added state uses {n}");
   ok((await pg.textContent("#favPop span"))==="收好了！","已收藏 pop uses the shop's own words");
   await pg.click(".lb-close");await pg.waitForTimeout(700);
   ok((await pg.textContent("#recentStrip .recent-title"))==="剛剛看的","recently viewed title from admin");

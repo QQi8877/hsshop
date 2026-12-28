@@ -5,7 +5,7 @@
 //   文字：p（rt-small＝小字）、h3 大標題、h4 小標題、blockquote 引言、ul／ol（rt-check＝勾勾）的 li、表格的 td／th、折疊段落的標題 summary
 //   整塊：figure.rt-pic 照片、a.rt-video 影片、hr 分隔線（裡面不能打字，點了整塊選起來）
 //   框：  div.rt-tip 提醒框、div.rt-fold 折疊段落（前台是 <details>；編輯時用 div，才不會一點就收起來）
-import{sanitizeRichHtml,richTextIsEmpty,normalizePhotoUrl,youtubeOf}from"../shop-render.js?v=29";
+import{sanitizeRichHtml,richTextIsEmpty,normalizePhotoUrl,youtubeOf}from"../shop-render.js?v=30";
 
 const TEXT="p,h3,h4,h5,h6,blockquote,li,td,th,summary",ATOM="figure,a.rt-video,hr",FRAME="div.rt-tip,div.rt-fold",LIST="ul,ol";
 const ENDS_OK="p,h3,h4,h5,h6,blockquote,ul,ol"; // 最後一塊是這些，游標才放得到後面

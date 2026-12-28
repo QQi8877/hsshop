@@ -65,12 +65,12 @@ await Promise.all([["desk",{width:1366,height:820}],["mob",{width:390,height:844
   ok(is(await at(pg),3),name+" → at the end stays");
   const cmp=await pg.evaluate(()=>({text:document.querySelector(".lb-cmp").textContent,box:(r=>[r.width,r.height])(document.querySelector(".lb-cmp svg").getBoundingClientRect())}));
   ok(["房門","大人","這件","210 cm","160 cm","45 cm"].every(t=>cmp.text.includes(t))&&cmp.box[0]>200,name+" comparison shows door, person, this one "+JSON.stringify(cmp));
-  // 頂端一條、分類連結、三行、分享
+  // 頂端一條、分類連結、分享；收藏按鈕下面沒有送貨、安裝、看實品（2026-12 老闆要求拿掉）
   const bar=await pg.evaluate(()=>{const l=document.querySelector(".lb-bar a.lb-logo"),r=l.getBoundingClientRect(),q=document.querySelector(".lb-bar").getBoundingClientRect();return {href:l.getAttribute("href"),text:l.textContent,off:Math.abs(r.left+r.width/2-(q.left+q.width/2)),fit:document.querySelector(".lb-bar").scrollWidth<=q.width+1}});
   ok(bar.href==="/"&&bar.text==="信通家俱行"&&bar.off<2&&bar.fit,name+" shop name in the middle of the top bar "+JSON.stringify(bar));
   ok((await pg.$$eval(".lb-product-cat a",els=>els.map(a=>a.getAttribute("href")))).every(h=>/^\/c\/(cat|sub)-/.test(h))&&await pg.locator(".lb-product-cat a").count()===2,name+" category line links to both category pages");
-  const svc=await pg.evaluate(()=>[...document.querySelectorAll(".lb-svc>div")].map(d=>d.querySelector("dt").textContent+"："+d.querySelector("dd").textContent.trim()));
-  ok(svc.length===3&&svc[0].startsWith("送貨：")&&svc[1].startsWith("安裝：")&&/^看實品：.*文昌街184號.*地圖.*(營業中|已打烊|開門)/.test(svc[2]),name+" three service lines "+JSON.stringify(svc));
+  const under=await pg.evaluate(()=>({next:document.querySelector(".lb-ask").nextElementSibling?.className||"",text:document.getElementById("lbInfo").textContent}));
+  ok(/lb-similar-title|^$/.test(under.next)&&!/送貨|安裝費|看實品|營業中|已打烊|開門/.test(under.text),name+" nothing about delivery, installation or opening hours under the save button "+under.next);
   await pg.locator("[data-share]").scrollIntoViewIfNeeded();await pg.click("[data-share]");await pg.waitForTimeout(300);
   const shared=await pg.evaluate(()=>window.__shared?.url||window.__copied);
   ok(shared===`https://hsintong.cc/p/${ID}`,name+" share gives the product link ("+shared+")");

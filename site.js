@@ -6,7 +6,7 @@
 // 價格、尺寸、商品說明、商品頁右側那一欄的顯示規則跟後台、自動產生的商品頁共用同一份：shop-render.js
 // （尺寸示意圖在它 import 的 dim-figures.js；改了這兩個檔案要把 ?v= 加一，見檔案開頭說明）。
 // 網址用 / 開頭：每件商品的網頁在 /p/ 底下，相對路徑會找錯地方。
-import{listingTitleHtml,textOf,textHtml,nameHtml,SITE_NAME,SITE_ORIGIN,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,buildSrcset,heroPhotoAttrs,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,productListCategory,searchProducts,searchCategory,searchMarkHtml,sizeCompareHtml,sizeLineupHtml,storeAddress,contactItemsHtml,contactActionsHtml,openStatus,GRID_IMG_SIZES}from"/shop-render.js?v=30";
+import{listingTitleHtml,textOf,textHtml,nameHtml,SITE_NAME,SITE_ORIGIN,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,buildSrcset,heroPhotoAttrs,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,productListCategory,searchProducts,searchCategory,searchMarkHtml,sizeCompareHtml,sizeLineupHtml,storeAddress,contactItemsHtml,contactActionsHtml,openStatus,GRID_IMG_SIZES}from"/shop-render.js?v=31";
 
 const firebaseConfig={
   apiKey:"AIzaSyBssTXYLERqDDcuW62MkGxdydPR_hfMBrw",
@@ -254,7 +254,7 @@ let productsLoadFailed=false;
 const GRID_IMG_WIDTHS=[200,280,400,500,600,800]; // 商品格的 sizes（GRID_IMG_SIZES）跟分類頁靜態商品格共用，在 shop-render.js
 const PICK_IMG_WIDTHS=[200,300,450,600,800];
 // 本月選品、首頁大圖：首頁第二塊／大圖跟著畫面高度縮放（index.html「首頁四大區塊」），直立的平板也是上下排、兩欄（2026-11 實測）
-const PICK_IMG_SIZES="(max-width:760px) 38vw, (max-width:860px) 41vw, (max-aspect-ratio:1/1) 41vw, min(22vw, 290px)";
+const PICK_IMG_SIZES="(max-width:760px) calc(44vw - 19px), (max-width:860px) calc(44vw - 39px), (max-aspect-ratio:1/1) calc(44vw - 39px), calc(22vw - 30px)";
 // 有滑鼠的裝置才先下載商品卡片的第二張照片（滑鼠移過去才看得到）；手機沒有「移過去」，
 // 不先下載，省一半的照片流量
 const CAN_HOVER=window.matchMedia("(hover:hover)").matches;
@@ -300,7 +300,6 @@ function applyLayoutVisibility(){
 // 顧客看得到的商品：上架中，而且主分類、子分類都沒有在後台「分類管理」設成隱藏。
 // 隱藏分類的商品不出現在任何列表、搜尋、本月選品、分類磚（直接用商品網址打開還是看得到）
 function listedProducts(){return state.products.filter(p=>isListedProduct(p,state.catalog))}
-function mainCount(id){return listedProducts().filter(p=>p.mainCat===id).length}
 function renderCategories(){
   applyRouteCategory();
   // 分類按鈕是連到分類頁的連結（shop-render.js，跟每小時產生的分類頁同一份），點擊在下面統一攔下來
@@ -496,7 +495,7 @@ addEventListener("resize",()=>{resizePending=true;queueScrollJobs()});
 function onScrollFrame(fn,{resize=false}={}){scrollJobs.push({fn,resize})}
 // 畫面換了內容、但位置沒動（在最上面從分類頁回首頁、看完商品停在分類頁）：不會有捲動事件，底部那一條、小圓點、整頁對齊要自己重算一次
 function rerunScrollJobs(){scrollPending=true;queueScrollJobs()}
-// 導覽列捲動效果：往下捲超過一點距離就縮小、加深陰影，回到頂部時恢復原狀。
+// 導覽列捲動效果：往下捲超過一點距離就縮小，回到頂部時恢復原狀。
 (function initNavScrollEffect(){
   const navEl=document.querySelector("nav");
   if(!navEl)return;
@@ -646,7 +645,7 @@ function renderProducts(animate=true){
   // 自訂順序——不同分類的商品不會混在一起穿插，子分類裡排好的順序，看主分類或「全部」的
   // 時候也照樣套用。後台商品表格的「前台順序」用的是同一個規則（shop-render.js）。
   if(!found)list.sort(catalogOrderCompare(state.catalog));
-  // 篩選（特色標籤、排序）：這一頁原本有哪些商品（篩選面板算件數用）→ 套用篩選
+  // 篩選（特色標籤、排序）：這一頁原本有哪些商品（篩選面板看要列哪些標籤）→ 套用篩選
   const pageList=list;
   list=applyListFilter(list);
   renderListingTitle(found);
@@ -681,8 +680,7 @@ function renderProducts(animate=true){
       lastSectionMain=product.mainCat;
       const head=document.createElement("div");
       head.className="products-section-head"+(idx===0?" first":"");
-      const count=list.filter(p=>p.mainCat===product.mainCat).length;
-      head.innerHTML=`<span class="products-section-title">${escapeHTML(getMainName(product.mainCat))}</span><span class="products-section-count">${count} 件</span>`;
+      head.innerHTML=`<span class="products-section-title">${escapeHTML(getMainName(product.mainCat))}</span>`;
       grid.appendChild(head);
     }
     const photos=(product.photos||[]).filter(Boolean);
@@ -895,11 +893,10 @@ function setListFilter(next,{scroll=true}={}){
   if(scroll)scrollToListingTop();
 }
 function filterGroupsHtml(pageList){
-  const count={};
-  pageList.forEach(p=>(p.badges||[]).forEach(k=>{count[k]=(count[k]||0)+1}));
-  const defs=tagDefsOf(state.tagDefs).filter(d=>count[d.key]||listFilter.tags.includes(d.key));
+  const used=new Set([...listFilter.tags,...pageList.flatMap(p=>p.badges||[])]); // 這一頁沒有商品用到的標籤不列
+  const defs=tagDefsOf(state.tagDefs).filter(d=>used.has(d.key));
   const t=k=>escapeHTML(textOf(state.pageText,k));
-  const tags=defs.length?`<div class="filter-group"><div class="filter-k">${t("filterTags")}</div><div class="filter-chips">${defs.map(d=>`<button type="button" class="filter-chip" data-filter-tag="${escapeHTML(d.key)}" aria-pressed="${listFilter.tags.includes(d.key)}">${escapeHTML(d.label)}<span class="filter-n">${count[d.key]||0}</span></button>`).join("")}</div></div>`:"";
+  const tags=defs.length?`<div class="filter-group"><div class="filter-k">${t("filterTags")}</div><div class="filter-chips">${defs.map(d=>`<button type="button" class="filter-chip" data-filter-tag="${escapeHTML(d.key)}" aria-pressed="${listFilter.tags.includes(d.key)}">${escapeHTML(d.label)}</button>`).join("")}</div></div>`:"";
   const sorts=`<div class="filter-group"><div class="filter-k">${t("filterSort")}</div><div class="filter-chips">${SORT_KEYS.map(([k,label])=>`<button type="button" class="filter-chip" data-filter-sort="${k}" aria-pressed="${listFilter.sort===k}">${t(label)}</button>`).join("")}</div></div>`;
   return tags+sorts;
 }
@@ -1101,10 +1098,8 @@ function initRevealOnScroll(){
 const PICKS_COUNT=4; // 本月選品固定 4 件（後台最多也只能選 4 件）
 function renderPicks(){
   const grid=document.getElementById("picksGrid");
-  const countEl=document.getElementById("picksTotalCount");
   if(!grid)return;
   const all=listedProducts().sort((a,b)=>(a.sortOrder??0)-(b.sortOrder??0));
-  if(countEl)countEl.textContent=all.length;
   // 後台「首頁版面設定」手動挑選的商品優先（照選好的順序顯示），不滿 4 件（只選了幾件、選的商品後來下架）
   // 用排序最前面的商品補滿：這一塊的版面是照 4 件排的，少了會空一格
   const picked=(state.layout?.picksProductIds||[]).map(id=>all.find(p=>p.id===id)).filter(Boolean);
@@ -1199,7 +1194,6 @@ function renderCategoryTiles(){
       <a class="cat-tile reveal" href="${escapeHTML(categoryPath(cat.id))}" data-cat="${escapeHTML(cat.id)}" style="--i:${i}">
         <span class="cat-tile__thumb">${thumbSrc?`<img loading="lazy" decoding="async" src="${escapeHTML(thumbSrc)}"${thumbSet?` srcset="${escapeHTML(thumbSet)}" sizes="56px"`:""} alt="">`:""}</span>
         <span class="cat-tile__name">${escapeHTML(cat.name)}</span>
-        <span class="cat-tile__count">${mainCount(cat.id)} 件</span>
       </a>
     `;
   }).join("");
@@ -1326,10 +1320,10 @@ function bumpFavoritesFab(){
   if(prefersReducedMotion())return;
   favCounter()?.animate([{transform:"scale(1)"},{transform:"scale(1.1)",offset:.35},{transform:"scale(1)"}],{duration:380,easing:"ease-out"});
 }
-// 導覽列、商品頁右上角的件數一起換
+// 導覽列、商品頁右上角的件數一起換；沒有收藏時不顯示數字（空的，site.css 會藏起來）
 function showFavCount(n=favoriteProductsWithMeta().length){
   const bar=document.getElementById("lbBarFavCount");
-  if(bar)bar.textContent=n;
+  if(bar)bar.textContent=n||"";
   setFavoritesCount(n);
 }
 // 導覽列的收藏數字：數字有變才換；第一次顯示（剛打開網站）不播動畫
@@ -1339,9 +1333,9 @@ function setFavoritesCount(n){
   document.dispatchEvent(new CustomEvent("hs:favcount",{detail:{n,text:textOf(state.pageText,"favBar",{vars:{n}})}})); // 手機底部那一條的「已收藏 N 件」（siteFx）聽這個
   const el=document.getElementById("favoritesCount");
   if(!el)return;
-  const text=String(n),prev=Number(el.textContent)||0;
+  const text=n?String(n):"",prev=Number(el.textContent)||0;
   if(favCountShown&&el.textContent===text)return;
-  const animate=favCountShown&&!prefersReducedMotion();
+  const animate=favCountShown&&n>0&&!prefersReducedMotion();
   favCountShown=true;
   if(!animate){el.textContent=text;return}
   // 每次都換成新的數字元素，動畫自己會從頭播，不用逼瀏覽器先重排版面
@@ -1573,20 +1567,22 @@ let lbVariant=0; // 商品頁目前選的規格（有規格的商品一打開先
 // 燈箱，滑鼠移上去放大、手機左右滑換照片都照舊。
 let lbFlip=null;        // 進行中的「飛進去」動畫
 let lbFlipSource=null;  // 這次燈箱是從哪張卡片的圖框開的，關閉時飛回那裡
-const LB_STAGE_SHADOW="0 24px 70px rgba(0,0,0,.18)",LB_NO_SHADOW="0 0 0 rgba(0,0,0,0)";
+const LB_FLY_SHADOW="0 24px 60px rgba(0,0,0,.16)",LB_NO_SHADOW="0 0 0 rgba(0,0,0,0)"; // 飛到一半有影子，像把照片拿起來；兩頭都沒有（卡片、商品頁的照片本來就沒有影子）
+const cornerOf=el=>parseFloat(getComputedStyle(el).borderTopLeftRadius)||0;
 function canFlipLightbox(){
   // 使用者雙指放大整個網頁時座標會偏掉，這種情況直接用原本的開關方式
   return !prefersReducedMotion()&&(!window.visualViewport||Math.abs(visualViewport.scale-1)<.01);
 }
 function lbSourceShape(wrap){
-  // 本月選品的照片佔圖框 88%（四周各留 6%）、圓角 16px；主清單的照片四周留 5px、直角
+  // 圓角照圖框現在的樣子；本月選品的照片佔圖框 88%（四周各留 6%），商品列表的照片是滿的
   const rect=wrap.getBoundingClientRect();
-  const isPick=wrap.classList.contains("p-card__media");
-  return {rect,radius:isPick?16:0,pad:isPick?rect.width*.06:5};
+  return {rect,radius:cornerOf(wrap),pad:wrap.classList.contains("p-card__media")?rect.width*.06:0};
 }
-function lbFlyFrame(rect,radius,shadow){
-  return {left:rect.left+"px",top:rect.top+"px",width:rect.width+"px",height:rect.height+"px",borderRadius:radius+"px",boxShadow:shadow};
+function lbFlyFrame(rect,radius){
+  return {left:rect.left+"px",top:rect.top+"px",width:rect.width+"px",height:rect.height+"px",borderRadius:radius+"px",boxShadow:LB_NO_SHADOW};
 }
+// 從一個位置飛到另一個位置的那三格
+const lbFlyFrames=(a,ra,b,rb)=>[lbFlyFrame(a,ra),{boxShadow:LB_FLY_SHADOW,offset:.5},lbFlyFrame(b,rb)];
 function makeLbFly(rect,radius,pad,srcs){
   const box=document.createElement("div");
   box.className="lb-fly";
@@ -1629,13 +1625,13 @@ function finishLbFlipOpen(){
 function startLbFlipOpen(prep){
   const lightbox=document.getElementById("lightbox");
   lightbox.classList.add("lb-flip");
-  const to=document.getElementById("lbStage").getBoundingClientRect();
+  const stage=document.getElementById("lbStage"),to=stage.getBoundingClientRect();
   const {shape,srcs,wrap}=prep;
   const box=makeLbFly(shape.rect,shape.radius,shape.pad,srcs);
   setWrapImagesHidden(wrap,true);
   lbFlip={box,wrap};
   const dur=460,easing="cubic-bezier(.2,.8,.2,1)";
-  const move=box.animate([lbFlyFrame(shape.rect,shape.radius,LB_NO_SHADOW),lbFlyFrame(to,8,LB_STAGE_SHADOW)],{duration:dur,easing,fill:"forwards"});
+  const move=box.animate(lbFlyFrames(shape.rect,shape.radius,to,cornerOf(stage)),{duration:dur,easing,fill:"forwards"});
   box.querySelectorAll("img").forEach(img=>img.animate([{padding:shape.pad+"px"},{padding:"0px"}],{duration:dur,easing,fill:"forwards"}));
   if(srcs.length>1)box.lastElementChild.animate([{opacity:1},{opacity:0}],{duration:dur*.55,easing:"ease",fill:"forwards"});
   document.getElementById("lbInfo").animate([{transform:"translateY(24px)"},{transform:"none"}],{duration:480,delay:120,easing:"cubic-bezier(.16,.84,.44,1)",fill:"backwards"});
@@ -1653,12 +1649,12 @@ function startLbFlipOpen(prep){
 }
 function flyBackToCard(wrap,from,src){
   const lightbox=document.getElementById("lightbox");
-  const shape=lbSourceShape(wrap);
-  const box=makeLbFly(from,8,0,[src]);
+  const shape=lbSourceShape(wrap),corner=cornerOf(document.getElementById("lbStage"));
+  const box=makeLbFly(from,corner,0,[src]);
   setWrapImagesHidden(wrap,true);
   const dur=400,easing="cubic-bezier(.4,0,.2,1)";
   box.querySelector("img").animate([{padding:"0px"},{padding:shape.pad+"px"}],{duration:dur,easing,fill:"forwards"});
-  box.animate([lbFlyFrame(from,8,LB_STAGE_SHADOW),lbFlyFrame(shape.rect,shape.radius,LB_NO_SHADOW)],{duration:dur,easing,fill:"forwards"})
+  box.animate(lbFlyFrames(from,corner,shape.rect,shape.radius),{duration:dur,easing,fill:"forwards"})
     .finished.catch(()=>{}).then(()=>{
       setWrapImagesHidden(wrap,false);
       box.remove();
@@ -1921,7 +1917,7 @@ function renderLbCompare(){
   if(key!==lbDotsKey){
     lbDotsKey=key;
     lbDots.innerHTML=html||n>1?lbPhotos.map((_,i)=>`<button type="button" data-slide="${i}" aria-label="${label(i)}"></button>`).join("")+(html?`<button type="button" class="is-cmp" data-slide="${n}">${textHtml(state.pageText,"sizeCompare")}</button>`:""):"";
-    lbThumbs.innerHTML=n>1?lbPhotos.map((url,i)=>`<img class="lb-thumb" data-slide="${i}" src="${escapeHTML(normalizePhotoUrl(url,200))}" alt="${label(i)}">`).join(""):"";
+    lbThumbs.innerHTML=n>1?lbPhotos.map((url,i)=>`<span class="lb-thumb thumb-studio" data-slide="${i}"><img src="${escapeHTML(normalizePhotoUrl(url,200))}" alt="${label(i)}"></span>`).join(""):"";
   }
   if(lbCurrent>lbTrack.children.length-1)lbGo(lbCurrent,false); // 這個規格沒有尺寸對照：退回最後一張照片
   else syncLbDots();

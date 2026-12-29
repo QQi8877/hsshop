@@ -25,7 +25,7 @@ for(const vp of [{width:1400,height:900},{width:390,height:844}]){
   await pg.waitForSelector("#lightbox.open");await pg.waitForTimeout(800);
   const lb=await pg.getAttribute("#lbImg","alt");
   ok(/商品照片 1$/.test(lb),"lightbox alt "+lb);
-  const thumbs=await pg.$$eval(".lb-thumb",t=>t.map(x=>x.alt));
+  const thumbs=await pg.$$eval(".lb-thumb img",t=>t.map(x=>x.alt));
   ok(thumbs.every((a,i)=>a===`第 ${i+1} 張照片`),"thumb alts "+JSON.stringify(thumbs));
   const heroAlt=await pg.getAttribute("#heroPhotoImg","alt");
   ok(heroAlt!==null,"hero alt attr "+heroAlt);

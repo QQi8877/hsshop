@@ -57,7 +57,7 @@ await Promise.all([
   (async()=>{
     const {ctx,pg,type}=await open(1366,820);
     await type("藤椅");let s=await state(pg);
-    ok(s.sug?.length===6&&/^藤椅整個分類，11 件$/.test(s.sug[0])&&s.sug.at(-1)==="看全部 11 件"&&s.at===-1,"suggestions: category, 4 products, see all "+JSON.stringify(s.sug));
+    ok(s.sug?.length===6&&s.sug[0]==="藤椅整個分類"&&s.sug.at(-1)==="看全部 11 件"&&s.at===-1,"suggestions: category, 4 products, see all "+JSON.stringify(s.sug));
     ok(await pg.locator("#searchSug .sug-row mark").count()>=4,"suggestions mark the matching characters");
     await pg.keyboard.press("ArrowDown");await pg.keyboard.press("ArrowDown");s=await state(pg);
     ok(s.at===1&&await pg.getAttribute("#productSearch","aria-activedescendant")==="sug-1","↓ ↓ selects the first product");
@@ -84,7 +84,7 @@ await Promise.all([
     s=await state(pg);ok(s.title.startsWith("搜尋「藤」")&&s.sug?.length>2,"after choosing the character it searches "+s.title);
     await type("櫃子");
     const fit=await pg.evaluate(()=>{const r=document.getElementById("searchSug").getBoundingClientRect(),i=document.querySelector(".search-bar").getBoundingClientRect(),rows=[...document.querySelectorAll(".sug-row")].map(e=>e.getBoundingClientRect().height);return {l:r.left,r:innerWidth-r.right,gap:r.top-i.bottom,min:Math.min(...rows),font:getComputedStyle(document.getElementById("productSearch")).fontSize,wide:document.documentElement.scrollWidth<=innerWidth}});
-    ok(fit.l===12&&fit.r===12&&fit.gap>=0&&fit.min>=44&&fit.font==="16px"&&fit.wide,"phone: suggestions fit, rows are tall enough, 16px text "+JSON.stringify(fit));
+    ok(fit.l===16&&fit.r===16&&fit.gap>=0&&fit.min>=44&&fit.font==="16px"&&fit.wide,"phone: suggestions fit, rows are tall enough, 16px text "+JSON.stringify(fit));
     const pid=await pg.locator("#searchSug [data-pid]").first().getAttribute("data-pid");
     await pg.locator("#searchSug [data-pid]").first().tap();await pg.waitForTimeout(900);
     ok(await pg.locator("#lightbox.open").count()===1&&pg.url().endsWith("/p/"+pid),"tapping a suggestion opens the product");

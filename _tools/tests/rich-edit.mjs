@@ -278,6 +278,7 @@ parts.push(async()=>{
   await pg.keyboard.press("Escape");
   // HTML
   await put(pg,"<p>一</p>");await pg.click('[data-do="source"]');
+  await pg.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))); // 哪些按鈕能按，下一個畫面才換
   ok(await pg.inputValue(".rte-source")==="<p>一</p>"&&await pg.isDisabled('.rte-toolbar [data-do="bold"]'),"看原始碼時，其他按鈕先不能按");
   await pg.fill(".rte-source",'<h2>標</h2><p onclick="x()">二</p><script>alert(1)</script><form>字</form>');
   await pg.click('[data-do="source"]');

@@ -203,11 +203,10 @@ function homePage(template,site,listed){
   html=fillById(html,"contactItems",contactItemsHtml(site.contact));
   html=fillById(html,"contactActions",contactActionsHtml(site.contact));
   html=fillById(html,"catSidebar",categoryNavHtml(site.catalog,listed));
-  // 一打開就是對的，不用等程式跑完才變（不然第一秒會看到選單被擠開、「全部 0 件」變成「全部 59 件」）：
-  // 選單的「購買須知」有填問答才顯示（跟 site.js 的 renderBuyInfo 一樣）、本月選品旁的商品總數（跟 renderPicks 一樣）
+  // 一打開就是對的，不用等程式跑完才變（不然第一秒會看到選單被擠開）：
+  // 選單的「購買須知」有填問答才顯示（跟 site.js 的 renderBuyInfo 一樣）
   const hasBuyInfo=buyInfoItems(site).length>0;
   for(const id of ["navBuyItem","mobileNavBuyItem"])html=setAttrs(html,{id},{hidden:hasBuyInfo?null:true},id);
-  html=fillById(html,"picksTotalCount",String(listed.length));
   html=setAttrs(html,{id:"productSearch"},{placeholder:escapeHTML(textOf(site.pageText,"searchHint"))},"#productSearch");
   // 首頁大圖的照片先寫好，瀏覽器一開始就會下載，不用等程式跑完才知道要抓哪一張（跟 site.js 的 renderHeroPhoto 同一份規則）
   const hero=heroPhotoAttrs(site.layout,listed,site.catalog);

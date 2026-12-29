@@ -22,7 +22,7 @@
 | `dim-figures.js` | 尺寸示意圖（線稿 SVG） | 不行 | `shop-render.js`、後台 |
 | `manage.html` + `admin/` | 後台（商品、分類、照片、設定） | 是 | 老闆 |
 | `_tools/build-pages.mjs` | 定時（見下面「每小時更新」）：讀 Firestore → 產生 `p/`、`c/`、首頁填資料、sitemap、llms.txt | Node | GitHub Actions |
-| `_tools/subset-fonts.py` | 把思源黑體（全站）、明體（店名、首頁大標、三個大標題）瘦身成只含網站用到的字 | — | GitHub Actions |
+| `_tools/subset-fonts.py` | 把思源黑體（全站）、明體（店名、首頁大標、三個大標題）瘦身成只含網站用到的字（數字、英文用的 `fonts/inter-latin.woff2` 不會變，不用重做） | — | GitHub Actions |
 | `_tools/tests/` | 測試工具（不會發佈到網站） | — | 改完驗證用 |
 | `404.html` | 舊網址轉址 | — | — |
 
@@ -54,16 +54,18 @@
 `site.css`（約 1700 行，由上往下是「越後面越優先」）：
 1. 基本樣式（導覽列、首頁大圖、本月選品、分類磚、商品格、收藏清單、商品頁、聯絡我們）
 2. `設計系統 2.0`：統一色票、尺寸的覆蓋
-3. `視覺 2.1`：黑體標題、字級、siteFx 用的樣式
+3. `視覺 2.1`：標題、字級、siteFx 用的樣式
 4. `視覺 2.2`：商品頁整頁式
 5. `詢問方式`：收藏按鈕、按愛心後的提示
 6. `手機版商品列表`：手機左邊兩層分類
 7. `視覺 3.0`：A 版「清爽型錄」——商品卡的暖灰照片框、各寬度的欄數、篩選、最近看過、手機商品頁底部收藏列
 8. `首頁四大區塊・整頁翻頁`（B 版）：整頁對齊（scroll-snap，`html.snap` 由 site.js 開關：只在前兩塊開著，捲進商品列表就關掉，iPhone 才捲得順）、大圖和「本月選品＋分類磚」各剛好一個畫面
-   （`#homeB2` 包住兩塊，--b2-* 算照片框、分類磚多高；`.b2-no-picks`／`.b2-no-tiles`／`.b2-none` 是後台關掉時）、
+   （`#homeB2` 包住兩塊，`--b2-pad`、`--b2-*` 算上下空白、照片框、分類磚多高；`.b2-no-picks`／`.b2-no-tiles`／`.b2-none` 是後台關掉時）、
    `#homeRest` 包住商品列表＋購買須知＋聯繫我們（比畫面高，裡面自由捲）、右邊小圓點
 
-色票、尺寸用 `:root` 的變數（`--text`、`--brand`、`--bg`、`--line`…），不要寫死顏色。
+色票、尺寸用 `:root` 的變數（`--text`、`--brand`、`--bg`…），不要寫死顏色。
+間距只有兩個：`--side`（最外圈，電腦 32px、手機 16px）和 `--gap`（卡片、區塊之間，電腦 24px、手機 12px），每一塊的左右邊界才會在同一條線（`layout` 會檢查）。
+數字、英文是 Inter、中文是思源黑體：`--font-body` 先寫 Inter，Inter 沒有中文，瀏覽器自己會換成思源黑體，不用另外加 class。
 
 幾個跨檔案的功能，怎麼分工：
 
@@ -98,7 +100,7 @@
 **(1) 產生頁面靠的 id**：`build-pages.mjs` 只認下面這些 id／屬性，版面可以隨便改，但這些要留著、不能重複：
 `structuredData`、`contactItems`、`contactActions`、`catSidebar`、`catStoreAddr`、`listingTitle`、`listingIntro`、
 `productsGrid`、`productSearch`、`heroPhotoImg`、`lightbox`、`lbPrev`、`lbNext`、`lbImg`、`lbInfo`、`data-page-field="heroTitle"`、
-`navBuyItem`、`mobileNavBuyItem`、`picksTotalCount`（首頁第二塊、第三＋四塊的外框 `homeB2`、`homeRest` 是 CSS 和 siteFx 用的，也不要拿掉），以及 `<title>`、`<body>`、`</head>`、`<meta name="description">`、`og:*`、`twitter:*`、`<link rel="canonical">`。
+`navBuyItem`、`mobileNavBuyItem`（首頁第二塊、第三＋四塊的外框 `homeB2`、`homeRest` 是 CSS 和 siteFx 用的，也不要拿掉），以及 `<title>`、`<body>`、`</head>`、`<meta name="description">`、`og:*`、`twitter:*`、`<link rel="canonical">`。
 找不到時 `build-pages.mjs` 會直接停下來報錯，不會產生壞頁面。
 
 **(2) HTML 的 onclick**：`site.js` 是 module，函式不會自動變成全域。HTML 上 `onclick="xxx()"` 要能用，
@@ -129,7 +131,7 @@
 
 一個檔案的 import 網址變了，它自己的內容也算改了，要再往上加一層（例如 `shop-render.js` 改版號 → `admin/rich-text.js` 內容變了 → `admin/manage.js` 裡 `rich-text.js?v=` 也要加）。
 引用的地方數字要一樣，不然同一個檔案會載入兩份（`grep -rn '檔名?v=' index.html manage.html site.js shop-render.js admin/` 檢查）。
-目前版本：site.css 10、site 22、shop-render 30、dim-figures 6、manage.js 28、manage.css 10、rich-text 24、rich-edit 2、rich-paste 2、photo-editor 1、photo-engine 1、image-tools 5、csv 2、util 1。
+目前版本：site.css 11、site 23、shop-render 31、dim-figures 6、manage.js 29、manage.css 10、rich-text 25、rich-edit 3、rich-paste 3、photo-editor 1、photo-engine 1、image-tools 5、csv 2、util 1。
 
 **(5) 網站文字（後台「網站文字」）**：給客人看的固定文字都登記在 `shop-render.js` 的 `TEXT_FIELDS`（key、預設文字、後台分組）。
 HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文字；每小時更新會把根目錄 `index.html` 換成老闆的字，所以 main 上看到的可能是老闆改過的字），前台 `applyPageText` 和 `build-pages.mjs` 的 `fillPageText` 都會換成後台填的字；
@@ -140,6 +142,7 @@ HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文
 
 **(7) 商品格的欄數 ↔ 照片大小**：`site.css`「視覺 3.0」的 `--grid-cols` 斷點（手機 2 欄；電腦 761／1100／1500／1900px 起 3～6 欄）
 跟 `shop-render.js` 的 `GRID_IMG_SIZES` 是一組：欄數改了沒跟著改，照片會抓太小（糊）或太大（慢）。
+改了 `--side`、`--gap` 也一樣，要重量三個地方：`GRID_IMG_SIZES`、`HERO_IMG_SIZES`（首頁大圖）、`site.js` 的 `PICK_IMG_SIZES`（本月選品）。
 
 **(8) 後台怎麼存資料**（`admin/manage.js`；2026-12 檢查時找到好幾種會弄丟照片、互相蓋掉的情況，`_tools/tests/admin-safe.mjs` 每一種都會測）：
 - 商品只用兩個函式寫：`writeProducts`（整筆寫，先看別的裝置有沒有改過，有就問）、`patchProducts`（只寫有變的欄位，不用問；

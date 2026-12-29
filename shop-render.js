@@ -34,6 +34,7 @@ export const TEXT_FIELDS=[
   {key:"navContact",group:"導覽列（最上面）",label:"聯繫",def:"聯繫"},
   {key:"navFav",group:"導覽列（最上面）",label:"收藏按鈕",def:"收藏"},
   {key:"picksTitle",group:"首頁",label:"本月選品標題",def:"本月選品"},
+  {key:"picksAll",group:"首頁",label:"本月選品右邊的連結（到商品列表）",def:"看全部 →"},
   {key:"emptyCategory",group:"商品列表",label:"分類裡沒有商品時",def:"此分類尚無商品"},
   {key:"introMore",group:"商品列表",label:"分類介紹「展開」",def:"更多"},
   {key:"introLess",group:"商品列表",label:"分類介紹「收起」",def:"收起"},
@@ -62,7 +63,7 @@ export const TEXT_FIELDS=[
   {key:"searchCount",group:"搜尋",label:"標題旁邊的件數",def:"找到 {n} 件",hint:"{n} 會換成件數"},
   {key:"searchNear",group:"搜尋",label:"找不到、改列接近的商品時",def:"找不到「{q}」，下面是比較接近的商品。"},
   {key:"searchNone",group:"搜尋",label:"完全找不到時",def:"找不到符合「{q}」的商品，換個說法試試看。"},
-  {key:"searchCat",group:"搜尋",label:"打字時的建議：分類後面的小字",def:"整個分類，{n} 件"},
+  {key:"searchCat",group:"搜尋",label:"打字時的建議：分類後面的小字",def:"整個分類",hint:"想寫有幾件就用 {n}"},
   {key:"searchAll",group:"搜尋",label:"打字時的建議：最下面一行",def:"看全部 {n} 件"},
   {key:"lbBack",group:"商品頁",label:"最上面的返回按鈕",def:"回商品列表"},
   {key:"specOptTitle",group:"商品頁",label:"「規格」標題",def:"規格"},
@@ -89,7 +90,7 @@ export const TEXT_FIELDS=[
   {key:"favPopOff",group:"按愛心之後的提示（畫面上方很快跳一下）",label:"取消收藏時",def:"已取消收藏"},
   {key:"favTitle",group:"收藏清單",label:"標題",def:"收藏清單"},
   {key:"favEmpty",group:"收藏清單",label:"還沒收藏時的說明",def:"還沒有收藏。\n逛商品時按 ♡ 把想問的都收進來，\n選好後在這裡一次用 LINE 傳給老闆。",long:true,hint:"換行會照樣換行"},
-  {key:"favSub",group:"收藏清單",label:"標題下面的小字",def:"{n} 項・共 {q} 件・這台裝置保留 4 小時",hint:"{n} 是幾項商品、{q} 是總共幾件"},
+  {key:"favSub",group:"收藏清單",label:"標題下面的小字",def:"{q} 件・這台裝置保留 4 小時",hint:"{q} 是總共幾件；想寫有幾項商品就用 {n}"},
   {key:"favTotal",group:"收藏清單",label:"合計",def:"合計"},
   {key:"favTotalPart",group:"收藏清單",label:"合計後面：有些商品沒標價時",def:"{a} 件有標價，另外 {b} 件由老闆報價",hint:"{a} 是有標價的件數、{b} 是沒標價的件數"},
   {key:"favNoteHint",group:"收藏清單",label:"備註欄的提示",def:"＋ 備註（例如：想問能不能換顏色）"},
@@ -520,7 +521,7 @@ export const DEFAULT_TAG_DEFS=[
   {key:"madeintw",label:"台灣製造",color:"#645c50"},
 ];
 export function tagDefsOf(tagDefs){return Array.isArray(tagDefs)&&tagDefs.length?tagDefs:DEFAULT_TAG_DEFS}
-// 網站上的標籤：底色照後台選的顏色、但混進暖米色調淡（site.css 的 .tag-badge），字一律深咖啡色，跟頁面其他顏色才搭
+// 網站上的標籤：小圓點加字。圓點照後台選的顏色、但調淡（site.css 的 .tag-badge），字一律用一般的灰褐色，跟頁面其他顏色才搭
 function softBadgeHtml(def){
   const color=/^#[0-9a-f]{6}$/i.test(String(def.color||"").trim())?` style="--c:${def.color.trim()}"`:"";
   return `<span class="tag-badge"${color}>${escapeHTML(def.label)}</span>`;
@@ -636,7 +637,7 @@ function customNoteHtml(product,site,hasLine){
   if(!(product.badges||[]).includes("custom"))return "";
   const def=tagDefsOf(site.tagDefs).find(d=>d.key==="custom");
   if(!def)return "";
-  return `<div class="lb-dim-note">${softBadgeHtml(def)}<span>${textHtml(site.pageText,"customNote",{noLine:!hasLine})}</span></div>`;
+  return `<div class="lb-dim-note">${textHtml(site.pageText,"customNote",{noLine:!hasLine})}</div>`;
 }
 // site：{catalog, tagDefs, contact}（後台存的網站設定）
 const hasLineOf=site=>!!String(site?.contact?.line||"").trim();
@@ -756,13 +757,14 @@ export function similarHtml(items,now=new Date(),pageText){
   }).join("")}</div>`;
 }
 
-// 商品的標籤（可客製化、台製…）在商品頁顯示，商品列表的卡片上不放；順序照後台「標籤管理」
-export function productBadgesHtml(product,tagDefs){
-  const badges=product.badges||[];
-  return tagDefsOf(tagDefs).filter(d=>badges.includes(d.key)).map(softBadgeHtml).join("");
-}
+// 商品的標籤（可客製化、台製…）在商品頁顯示，商品列表的卡片上不放；順序照後台「標籤管理」。
+// 這一頁別的地方已經看得到的就不重複放（老闆選的「標籤只留需要的」）：說明裡有標籤那幾個字或下面這些說法、「多色」而且下面就有顏色可以選。
+// 「可客製化」一定放：尺寸下面那段只講怎麼訂做，沒有寫這四個字
+const TAG_SAID={multicolor:/顏色可選|可選顏色|多種顏色|多色/,madeintw:/[台臺]灣?製/};
 function lbBadgesHtml(product,site){
-  const html=productBadgesHtml(product,site.tagDefs);
+  const keys=product.badges||[],desc=productDescText(product);
+  const said=d=>d.key!=="custom"&&(!!d.label&&desc.includes(d.label)||!!TAG_SAID[d.key]?.test(desc)||d.key==="multicolor"&&productOptions(product).length>1);
+  const html=tagDefsOf(site.tagDefs).filter(d=>keys.includes(d.key)&&!said(d)).map(softBadgeHtml).join("");
   return html?`<div class="lb-badges">${html}</div>`:"";
 }
 // 品名上面的分類：連到那個分類頁（只收了 1、2 件的小分類也照樣連，這裡只是告訴客人它放在哪裡）
@@ -897,26 +899,24 @@ export function listingTitleHtml(catalog,main,sub){
     +`<span class="lt-sep" aria-hidden="true">»</span><span class="lt-sub">${escapeHTML(subNameOf(catalog,main,sub))}</span>`;
 }
 // 左邊的分類清單（手機、電腦共用）。都是連到分類頁的連結（Google 跟著連結找到分類頁），
-// 前台點了不換頁，直接切換分類（site.js 攔下點擊）。
+// 前台點了不換頁，直接切換分類（site.js 攔下點擊）。沒有商品的分類不列；名稱後面不寫件數。
 export function categoryNavHtml(catalog,listed,activeMain="全部",activeSub=null){
-  const count=(main,sub)=>listed.filter(p=>(main==="全部"||p.mainCat===main)&&(!sub||p.subCat===sub)).length;
-  const link=(cls,href,main,sub,label,n,active)=>
-    `<a class="${cls}${active?" active":""}" href="${escapeHTML(href)}" data-main="${escapeHTML(main)}"${sub?` data-sub="${escapeHTML(sub)}"`:""}${active?' aria-current="page"':""}><span>${escapeHTML(label)}</span><span class="mono">${n}</span></a>`;
+  const has=(main,sub)=>listed.some(p=>p.mainCat===main&&(!sub||p.subCat===sub));
+  const link=(cls,href,main,sub,label,active)=>
+    `<a class="${cls}${active?" active":""}" href="${escapeHTML(href)}" data-main="${escapeHTML(main)}"${sub?` data-sub="${escapeHTML(sub)}"`:""}${active?' aria-current="page"':""}><span>${escapeHTML(label)}</span></a>`;
   let side="";
   for(const id of ["全部",...(catalog||[]).map(c=>c.id)]){
     const cat=id==="全部"?null:mainCatOf(catalog,id);
-    const n=count(id,null);
-    if(id!=="全部"&&(cat?.hidden||n===0))continue;
+    if(id!=="全部"&&(cat?.hidden||!has(id)))continue;
     const href=id==="全部"?"/":categoryPath(id);
     const label=mainNameOf(catalog,id);
     const isActive=activeMain===id;
-    side+=link("cat-side-btn",href,id,null,label,n,isActive);
+    side+=link("cat-side-btn",href,id,null,label,isActive);
     if(isActive&&cat?.subs?.length){
       let subs="";
       for(const s of cat.subs){
-        const sn=count(id,s.id);
-        if(s.hidden||sn===0)continue;
-        subs+=link("cat-sub-btn",categoryPath(s.id),id,s.id,s.name,sn,activeSub===s.id);
+        if(s.hidden||!has(id,s.id))continue;
+        subs+=link("cat-sub-btn",categoryPath(s.id),id,s.id,s.name,activeSub===s.id);
       }
       if(subs)side+=`<div class="cat-subs">${subs}</div>`;
     }
@@ -1005,7 +1005,8 @@ export function buildSrcset(url,widths){
   return /^https?:\/\//i.test(url||"")?widths.map(w=>`${normalizePhotoUrl(url,w)} ${w}w`).join(", "):"";
 }
 // 首頁大圖：後台「首頁版面設定」上傳的照片，沒有就用列表第一件有照片的商品。每小時產生的首頁先寫好（一開始就會下載），前台再對一次
-export const HERO_IMG_SIZES="(max-width:760px) 53vw, (max-aspect-ratio:1/1) 57vw, min(30vw, 360px)";
+// 照片是圓圈的六成（電腦七成）寬；圓圈跟著那一欄的寬度，最大 720px（site.css 的 .hero-photo）
+export const HERO_IMG_SIZES="(max-width:760px) calc(60vw - 19px), (max-aspect-ratio:1/1) calc(60vw - 38px), min(33.3vw - 38px, 504px)";
 const HERO_IMG_WIDTHS=[200,300,400,500,700,900,1200];
 export function heroPhotoAttrs(layout,listed,catalog){
   const custom=layout?.heroImage,first=custom?null:[...listed].sort(catalogOrderCompare(catalog)).find(p=>(p.photos||[]).length);
@@ -1019,8 +1020,8 @@ export function heroPhotoAttrs(layout,listed,catalog){
 const STATIC_GRID_WIDTHS=[200,280,400,500,600,800];
 // 商品格照片實際顯示多寬（給瀏覽器挑哪一張尺寸的照片）：跟 site.css「視覺 3.0」商品格的欄數、左邊分類欄的寬度和空隙一起改。
 // 手機：左邊分類欄 104px＋兩欄；電腦：左邊木色分類欄（含兩邊一樣寬的空隙），760～1099 三欄、～1499 四欄、～1899 五欄、再寬六欄。
-// 數字是實際量出來的（2026-12 分類欄改成木色、加寬之後重量）：照片寬＝這裡算的寬，誤差 1px 內。
-export const GRID_IMG_SIZES="(max-width:760px) calc(50vw - 66px), (max-width:1099px) calc(33.4vw - 107px), (max-width:1499px) calc(25vw - 87px), (max-width:1899px) calc(20vw - 74px), calc(16.67vw - 65px)";
+// 數字是實際量出來的：照片寬＝這裡算的寬，誤差 1px 內（改了 --side、--gap 也要重量）。
+export const GRID_IMG_SIZES="(max-width:760px) calc(50vw - 70px), (max-width:1099px) calc(33.4vw - 107px), (max-width:1499px) calc(25vw - 87px), (max-width:1899px) calc(20vw - 74px), calc(16.67vw - 65px)";
 export function staticProductCardHtml(product,catalog,now=new Date(),pageText){
   const photo=(product.photos||[]).filter(Boolean)[0];
   const srcset=buildSrcset(photo,STATIC_GRID_WIDTHS);

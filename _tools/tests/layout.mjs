@@ -5,7 +5,8 @@
 // 3. 標籤：說明或顏色已經講到的不重複放，「可客製化」整頁只出現一次；樣子是小圓點加字，沒有底色
 // 4. 少框線：搜尋框、按鈕、照片、清單都沒有外框和橫線，標題前面沒有短線，大圖外面沒有圓圈線
 // 5. 尺寸、價格、電話真的是用 Inter 畫出來的，中文還是思源黑體
-import {launch,setup,ORIGIN,ROOT,checker,together} from "./lib.mjs";
+// 6. 商品卡片（商品列表、本月選品）：「品名到尺寸」跟「尺寸到價格」看起來一樣寬，旁邊那件品名兩行、特價、「起」都一樣
+import {launch,setup,seedStore,ORIGIN,ROOT,checker,together} from "./lib.mjs";
 import {readFileSync} from "node:fs";
 import path from "node:path";
 const ok=checker(),b=await launch(),errs=[];
@@ -111,6 +112,30 @@ jobs.push(async()=>{
     shown.push(r.tags.join("＋"));
   }
   ok(!bad.length&&shown.length>0,"no tag repeats what the page already says "+(bad.length?JSON.stringify(bad):"("+shown.join("、")+")"));
+  await ctx.close();
+});
+/* 6. 卡片三行字的間隔：量字的筆畫到筆畫（不是行高）。價格的「$」比數字高一點，取「$」和數字頂端的中間 */
+for(const [w,h] of [[1280,800],[820,1180],[375,812]])jobs.push(async()=>{
+  const phone=w<=480,ctx=await b.newContext({viewport:{width:w,height:h},isMobile:phone,hasTouch:phone,reducedMotion:"reduce"}),store=await seedStore();
+  // 正式資料大多沒標價：這裡每件都給價格，輪流是一般、特價、有規格（「等 2 種」「起」）
+  let i=0;for(const [k,v] of store)if(/\/products\/[^/]+$/.test(k)){v.price=String(1800+137*i);
+    if(i%3===1){v.salePrice=String(1500+137*i);v.saleEnd=""}
+    if(i%3===2){const {width,depth,height}=v.dimensions||{};v.variants=[{name:"小",width,depth,height,price:v.price},{name:"大",width:"180",depth,height,price:String(9000+i)}]}i++}
+  await setup(ctx,{store,blockSiteJson:true});const pg=await ctx.newPage();pg.on("pageerror",e=>errs.push(e.message));
+  await pg.goto(ORIGIN+"/");await pg.waitForSelector("#productsGrid .product-price");await pg.waitForSelector("#picksGrid .price");await pg.evaluate(()=>document.fonts.ready);
+  const r=await pg.evaluate(()=>{
+    const cv=document.createElement("canvas").getContext("2d");
+    // 某一行字裡「ch」這個字的筆畫頂端、底端（放大 40 倍量再縮回來，小字直接量會被四捨五入）
+    const ink=(el,ch)=>{const c=getComputedStyle(el),m=document.createElement("span");m.style.cssText="display:inline-block;width:0;height:0";el.append(m);const y=m.getBoundingClientRect().bottom;m.remove();
+      cv.font=`${c.fontWeight} ${parseFloat(c.fontSize)*40}px ${c.fontFamily}`;const k=cv.measureText(ch);return {top:y-k.actualBoundingBoxAscent/40,bottom:y+k.actualBoundingBoxDescent/40}};
+    const one=(card,name,size,price)=>[...document.querySelectorAll(card)].filter(c=>c.querySelector(price)).map(c=>{const p=c.querySelector(price),s=c.querySelector(size),n=c.querySelector(name),q=p.querySelector(".price-now")||p;
+      return {a:ink(s,"0").top-ink(n,"桌").bottom,b:(ink(q,"0").top+ink(q,"$").top)/2-ink(s,"0").bottom,lines:Math.round(n.getBoundingClientRect().height/parseFloat(getComputedStyle(n).lineHeight)),h:p.getBoundingClientRect().height}});
+    return {列表:one("#productsGrid .product-card",".product-name",".product-size",".product-price"),選品:one("#picksGrid .p-card",".p-card__title",".p-card__foot .mono",".p-card__foot .price")}});
+  for(const [k,v] of Object.entries(r)){
+    const d=v.map(x=>Math.abs(x.a-x.b)),all=v.flatMap(x=>[x.a,x.b]).map(x=>Math.round(x*10)/10);
+    ok(v.length>=4&&Math.max(...d)<=1&&Math.max(...all)<=14,`${w}px ${k}: name → size → price are evenly spaced on all ${v.length} cards (${Math.min(...all)}–${Math.max(...all)}px, ${v.filter(x=>x.lines>1).length} with a two-line name)`);
+  }
+  if(phone)ok(r.列表.some(x=>x.lines>1)&&r.列表.some(x=>x.lines===1),`${w}px: the check covers both one-line and two-line names`);
   await ctx.close();
 });
 await together(jobs,3);

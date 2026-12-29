@@ -748,9 +748,7 @@ function renderProducts(animate=true){
     const price=cardPriceHtml(product,undefined,state.pageText);
     info.innerHTML=`
       <div class="product-name"><a href="${escapeHTML(productPath(product.id))}">${nameHtml(product.name)}</a></div>
-      <div class="product-meta-row">
-        <span class="product-size">${escapeHTML(getSizeShort(product,state.pageText))}</span>
-      </div>
+      <span class="product-size">${escapeHTML(getSizeShort(product,state.pageText))}</span>
       ${price?`<span class="product-price">${price}</span>`:""}
     `;
     card.appendChild(info);

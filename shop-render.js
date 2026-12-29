@@ -1028,7 +1028,7 @@ export function staticProductCardHtml(product,catalog,now=new Date(),pageText){
   const price=cardPriceHtml(product,now,pageText);
   return `<article class="product-card"><div class="product-img-wrap">${photo?`<img class="img-primary" loading="lazy" decoding="async" src="${escapeHTML(normalizePhotoUrl(photo,600))}"${srcset?` srcset="${escapeHTML(srcset)}" sizes="${GRID_IMG_SIZES}"`:""} alt="${escapeHTML(photoAlt(product,catalog))}">`:""}</div>`
     +`<div class="product-info"><div class="product-name"><a href="${escapeHTML(productPath(product.id))}">${nameHtml(product.name)}</a></div>`
-    +`<div class="product-meta-row"><span class="product-size">${escapeHTML(getSizeShort(product,pageText))}</span></div>${price?`<span class="product-price">${price}</span>`:""}</div></article>`;
+    +`<span class="product-size">${escapeHTML(getSizeShort(product,pageText))}</span>${price?`<span class="product-price">${price}</span>`:""}</div></article>`;
 }
 
 /* ── 聯繫資訊、給 Google 看的店家資料 ─────────────────────────────── */

@@ -2,7 +2,7 @@
 import {launch,setup,seedStore,ORIGIN} from "./lib.mjs";
 import fs from "fs";
 const out=process.argv[2];
-const SEL=["#lightbox",".lb-bar",".lb-close",".lb-bar-fav",".lb-layout",".lb-left",".lb-stage-wrap",".lb-stage","#lbImg","#lbPrev","#lbNext","#lbDots",".lb-logo",".lb-svc",".lb-thumbs",".lb-thumb",".lb-thumb.active",".lb-info",".lb-product-title",".lb-product-cat",".lb-spec-title",".lb-dim",".lb-product-note",".lb-ask",".lb-ask-btn",".lb-ask-note",".lb-similar",".lb-favorite",
+const SEL=["#lightbox",".lb-bar",".lb-close",".lb-bar-fav",".lb-layout",".lb-left",".lb-stage-wrap",".lb-stage","#lbImg","#lbPrev","#lbNext","#lbDots",".lb-logo",".lb-thumbs",".lb-thumb",".lb-thumb.active",".lb-info",".lb-product-title",".lb-product-cat",".lb-spec-title",".lb-dim",".lb-product-note",".lb-ask",".lb-ask-btn",".lb-ask-note",".lb-similar",".lb-favorite",
  "nav",".hero-inner",".hero-title",".hero-actions",".hero-line-cta",".hero-photo","#picks .sec-head h2",".p-card",".p-card__title",".p-card__foot",".cat-tile",".cat-tile--cta",".cat-side-btn",".list-bar",".product-card",".product-info",".product-name",".product-size",".product-img-wrap",".favorite-btn",".favorites-fab",".favorites-panel",".favorites-inquire-btn",".favorites-empty",".fx-line",".fx-top",".fx-progress","#buyInfoLine",".contact-btn","footer",".products-section-head",".listing-title"];
 const b=await launch();const res={};
 const store=await seedStore();
@@ -17,7 +17,7 @@ for(const [name,vp] of [["desk",{width:1366,height:820}],["tab",{width:800,heigh
   await pg.goto(ORIGIN+"/#product-4mluw50c");await pg.reload();await pg.waitForTimeout(3500);
   await grab("product");
   await pg.click("#lbAskBtn");await pg.waitForTimeout(5000);
-  await pg.click("#lbAskBtn");await pg.waitForTimeout(900);
+  await pg.click(".lb-bar-fav");await pg.waitForTimeout(900);
   await grab("list");
   await ctx.close();
 }

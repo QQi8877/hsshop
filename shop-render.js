@@ -50,6 +50,8 @@ export const TEXT_FIELDS=[
   {key:"filterEmpty",group:"商品列表",label:"篩選後沒有商品時",def:"沒有符合的商品，換個條件試試看"},
   {key:"sizeMore",group:"商品列表",label:"有好幾種規格的商品：卡片尺寸後面",def:"等 {n} 種",hint:"{n} 會換成規格的數量"},
   {key:"priceFrom",group:"商品列表",label:"規格價格不一樣時：卡片價格後面",def:"起"},
+  {key:"heartAdd",group:"商品列表",label:"愛心（滑鼠停著時的說明）",def:"加入收藏"},
+  {key:"heartOff",group:"商品列表",label:"愛心、收藏按鈕（已收藏，滑鼠停著時的說明）",def:"取消收藏"},
   {key:"favBar",group:"商品列表",label:"手機底部長條：有收藏時",def:"已收藏 {n} 件・一次問老闆",hint:"{n} 會換成收藏的件數"},
   {key:"photoNone",group:"商品列表",label:"商品還沒有照片時",def:"尚無圖片"},
   {key:"photoBroken",group:"商品列表",label:"照片載入不了時",def:"圖片暫時無法顯示"},
@@ -72,24 +74,17 @@ export const TEXT_FIELDS=[
   {key:"descTitle",group:"商品頁",label:"「商品說明」標題",def:"商品說明"},
   {key:"videoPlay",group:"商品頁",label:"商品說明裡的影片：播放按鈕",def:"播放影片"},
   {key:"askBtn",group:"商品頁",label:"收藏按鈕（深咖啡色框）",def:"收藏這件，選好一起問"},
-  {key:"askBtnDone",group:"商品頁",label:"收藏按鈕（已收藏時）",def:"已收藏・看收藏清單（共 {n} 件）→",hint:"{n} 會換成收藏的件數"},
+  {key:"askBtnDone",group:"商品頁",label:"收藏按鈕（已收藏時）",def:"已收藏",hint:"客人再按一次就取消收藏；寫 {n} 會換成收藏的件數"},
   {key:"similarTitle",group:"商品頁",label:"「同類商品」標題",def:"同類商品"},
   {key:"sizeCompare",group:"商品頁",label:"照片後面那張「尺寸對照」的名稱",def:"尺寸對照"},
   {key:"cmpDoor",group:"商品頁",label:"尺寸對照圖：房門",def:"房門"},
   {key:"cmpPerson",group:"商品頁",label:"尺寸對照圖：大人",def:"大人"},
   {key:"cmpThis",group:"商品頁",label:"尺寸對照圖：這件商品",def:"這件"},
-  {key:"svcShipK",group:"商品頁",label:"收藏按鈕下面三行：第一行標題",def:"送貨"},
-  {key:"svcShip",group:"商品頁",label:"收藏按鈕下面三行：第一行內容",def:"大型家具台北市大多免運，費用照品項和地址報價",hint:"填「-」就不顯示這一行"},
-  {key:"svcSetupK",group:"商品頁",label:"收藏按鈕下面三行：第二行標題",def:"安裝"},
-  {key:"svcSetup",group:"商品頁",label:"收藏按鈕下面三行：第二行內容",def:"大部分免組裝，也免安裝費",hint:"填「-」就不顯示這一行"},
-  {key:"svcSeeK",group:"商品頁",label:"收藏按鈕下面三行：第三行標題",def:"看實品"},
-  {key:"svcSee",group:"商品頁",label:"收藏按鈕下面三行：第三行內容",def:"部分商品店裡看得到",hint:"後面會自動接上店址和營業狀態；填「-」就不顯示這一行"},
-  {key:"svcMap",group:"商品頁",label:"第三行後面的地圖連結",def:"地圖"},
   {key:"shareBtn",group:"商品頁",label:"商品名稱旁邊的分享圖示（滑鼠停著時的說明）",def:"分享"},
   {key:"shareCopied",group:"商品頁",label:"分享時連結複製好的提示",def:"連結已複製，可以貼給家人看"},
   {key:"productGone",group:"商品頁",label:"打開的商品已經下架時的提示",def:"這件商品已下架或不存在了"},
   {key:"dockAsk",group:"商品頁",label:"手機底部收藏列的按鈕",def:"收藏這件"},
-  {key:"dockAskDone",group:"商品頁",label:"手機底部收藏列的按鈕（已收藏時）",def:"已收藏・看清單"},
+  {key:"dockAskDone",group:"商品頁",label:"手機底部收藏列的按鈕（已收藏時）",def:"已收藏",hint:"客人再按一次就取消收藏"},
   {key:"favPop",group:"按愛心之後的提示（畫面上方很快跳一下）",label:"收藏時",def:"已收藏"},
   {key:"favPopOff",group:"按愛心之後的提示（畫面上方很快跳一下）",label:"取消收藏時",def:"已取消收藏"},
   {key:"favTitle",group:"收藏清單",label:"標題",def:"收藏清單"},
@@ -726,6 +721,7 @@ export function variantsHtml(product,selected=0,pageText){
    直接用 LINE 的入口只留兩個：收藏清單裡的送出按鈕、頁尾「聯絡我們」。
    商品頁原本的「LINE 詢問這件商品」換成下面這顆收藏按鈕（商品頁裡收藏只有這一個入口，手機另外有底部收藏列；
    2026-12 老闆嫌「收藏」出現太多次，拿掉商品名稱旁邊的小愛心和按鈕下面的說明）。
+   再按一次就取消收藏，不會跳去清單；清單從右上角的 ♡ 打開（2026-12 老闆要求）。
    按鈕的字跟「已收藏」的樣子由 site.js 的 updateLbFavoriteBtn 接手更新。 */
 export function askListHtml(pageText){
   return `<div class="lb-ask">
@@ -777,16 +773,6 @@ function productCatHtml(product,catalog){
   return link(main)+(sub?`<span class="lt-sep" aria-hidden="true">»</span>${link(main.hidden?{...sub,hidden:true}:sub)}`:"");
 }
 const SHARE_SVG='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5M7.8 7.6 12 3.4l4.2 4.2"/><path d="M8 11H6a1.5 1.5 0 0 0-1.5 1.5V19A1.5 1.5 0 0 0 6 20.5h12a1.5 1.5 0 0 0 1.5-1.5v-6.5A1.5 1.5 0 0 0 18 11h-2"/></svg>';
-/* 收藏按鈕下面三行：送貨、安裝、看實品。第三行接上店址、地圖連結和營業狀態（營業狀態由 site.js 填）。
-   內容在後台「網站文字」改，填「-」就不顯示那一行 */
-export function serviceLinesHtml(site){
-  const c=site.contact||{},street=storeArea(c)?.street||"";
-  const see=(street?`，${escapeHTML(street)}`:"")
-    +(c.mapUrl?` <a href="${escapeHTML(c.mapUrl)}" target="_blank" rel="noopener">${textHtml(site.pageText,"svcMap")}</a>`:"")
-    +` <span class="open-status" data-open-status hidden></span>`;
-  const rows=[["svcShip",""],["svcSetup",""],["svcSee",see]].filter(([key])=>!/^[-－—]$/.test(textOf(site.pageText,key).trim()));
-  return rows.length?`<dl class="lb-svc">${rows.map(([key,more])=>`<div><dt>${textHtml(site.pageText,key+"K")}</dt><dd>${textHtml(site.pageText,key)}${more}</dd></div>`).join("")}</dl>`:"";
-}
 // similar：同類商品（similarProducts 算好的）
 export function productInfoHtml(product,site,{option=-1,variant=0,now=new Date(),similar=[]}={}){
   const desc=productDescHtml(product,site);
@@ -803,7 +789,6 @@ export function productInfoHtml(product,site,{option=-1,variant=0,now=new Date()
       ${productSizeHtml(shown,site)}
       ${desc?`<div class="lb-spec-title lb-desc-title">${textHtml(site.pageText,"descTitle")}</div><div class="lb-product-note">${desc}</div>`:""}
       ${askListHtml(site.pageText)}
-      ${serviceLinesHtml(site)}
       ${similarHtml(similar,now,site.pageText)}
     `;
 }

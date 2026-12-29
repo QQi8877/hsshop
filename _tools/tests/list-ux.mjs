@@ -50,6 +50,16 @@ const settle=(pg,ms=600)=>pg.waitForTimeout(ms);
   const dock0=await pg.evaluate(()=>{const a=document.getElementById("lbAskBtn").getBoundingClientRect();return {show:document.querySelector(".lb-dock")?.classList.contains("show"),askVisible:a.top<innerHeight&&a.bottom>0,txt:document.querySelector(".lb-dock-btn")?.textContent}});
   ok(dock0.askVisible?!dock0.show:dock0.show,"phone: product page dock follows whether the big favourite button is on screen "+JSON.stringify(dock0));
   ok(/已收藏/.test(dock0.txt||""),"phone: dock knows the product is already favourited ("+dock0.txt+")");
+  // 底部那顆也是開關：再按一次取消收藏、不會跳去清單，再按又收藏回來；按鈕寬度不變，手指下面的東西不會跑掉
+  {
+    const full=pg.viewportSize();await pg.setViewportSize({width:full.width,height:600});await settle(pg,600);
+    ok(await pg.evaluate(()=>document.querySelector(".lb-dock").classList.contains("show")),"phone: the bottom save bar shows when the big button is off screen");
+    const dock=()=>pg.evaluate(()=>{const b=document.querySelector(".lb-dock-btn"),r=b.getBoundingClientRect();return{t:b.textContent,x:Math.round(r.left),w:Math.round(r.width),n:document.getElementById("lbBarFavCount").textContent,list:document.getElementById("favoritesPanel").classList.contains("open"),big:document.getElementById("lbAskBtn").textContent}});
+    const on=await dock();await pg.locator(".lb-dock-btn").click();await settle(pg,400);const off=await dock();
+    await pg.locator(".lb-dock-btn").click();await settle(pg,900);const again=await dock();
+    ok(off.t==="收藏這件"&&off.n==="0"&&!off.list&&/收藏這件/.test(off.big)&&again.t==="已收藏"&&again.n==="1"&&!again.list&&on.x===off.x&&on.w===off.w,"phone: the bottom button saves and un-saves without opening the list "+JSON.stringify([on,off,again]));
+    await pg.setViewportSize(full);await settle(pg,500);
+  }
   await pg.evaluate(()=>{const lb=document.getElementById("lightbox"),a=document.getElementById("lbAskBtn");lb.scrollTop+=a.getBoundingClientRect().top-300});await settle(pg,500);
   ok(!(await pg.evaluate(()=>document.querySelector(".lb-dock").classList.contains("show"))),"phone: dock hides when the big favourite button is visible");
   await pg.evaluate(()=>{document.getElementById("lightbox").scrollTop=0});await settle(pg,500);

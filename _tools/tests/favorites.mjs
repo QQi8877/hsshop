@@ -4,6 +4,7 @@
 // 3. 同時開兩個分頁：後按的不會把另一頁剛收藏的蓋掉，另一頁的愛心、件數跟著換
 // 4. 兩件以上有「一起比大小」，編號跟清單對得上；一件就沒有
 // 5. 提示訊息不會被收藏清單蓋住
+// 6. 全站的愛心都是開關：再按一次就取消，不會打開清單、也不會打開商品；說明跟著換
 import {launch,setup,seedStore,ORIGIN,checker} from "./lib.mjs";
 const ok=checker();
 const b=await launch();const errs=[];
@@ -52,6 +53,8 @@ await Promise.all([
     ok((await p2.textContent("#favoritesCount")).trim()==="1"&&await heart(p2,0).evaluate(e=>e.classList.contains("active")),"the other tab's count and heart follow");
     await heart(p2,1).click();await p2.waitForTimeout(300);
     const saved=async()=>pg.evaluate(()=>JSON.parse(localStorage.getItem("xintong_favorites_v1")).items.map(i=>i.id));
+    // 件數等愛心飛到了才換（約 0.7 秒），電腦忙的時候會更久一點：等到換好為止，最多 3 秒
+    await pg.waitForFunction(()=>document.getElementById("favoritesCount").textContent.trim()==="2",null,{timeout:3000}).catch(()=>{});
     ok((await saved()).sort().join()===[ids[0],ids[1]].sort().join()&&(await pg.textContent("#favoritesCount")).trim()==="2","both tabs' favourites are kept "+await saved());
     // 分頁沒收到通知（例如整頁被瀏覽器留著）時，按的當下也會先拿最新的
     await pg.evaluate(id=>{const d=JSON.parse(localStorage.getItem("xintong_favorites_v1"));d.items.push({id,qty:3,note:"",addedAt:Date.now()});localStorage.setItem("xintong_favorites_v1",JSON.stringify(d))},ids[2]);
@@ -68,5 +71,15 @@ await Promise.all([
     await ctx.close();
   })(),
 ]);
+// 愛心按三次：收藏、取消、再收藏（首頁的本月選品、商品列表的卡片，手機和電腦）
+await Promise.all([[1366,900,"/","#picks .p-card__fav"],[390,844,"/","#picks .p-card__fav"],[1366,900,"/c/cat-chair",".product-card .favorite-btn"],[390,844,"/c/cat-chair",".product-card .favorite-btn"]].map(async([w,h,url,sel])=>{
+  const {ctx,pg}=await open(w,h,null,url),heart=pg.locator(sel).first(),seen=[];
+  const look=()=>heart.evaluate(e=>[e.title,e.getAttribute("aria-label"),e.classList.contains("active")?"滿":"空",JSON.parse(localStorage.getItem("xintong_favorites_v1")||'{"items":[]}').items.length,document.getElementById("favoritesPanel").classList.contains("open")||document.getElementById("lightbox").classList.contains("open")?"跳走了":""].join());
+  await heart.evaluate(e=>e.scrollIntoView({block:"center"}));await pg.waitForTimeout(600);seen.push(await look());
+  for(let i=0;i<3;i++){await heart.click();await pg.waitForTimeout(400);seen.push(await look())}
+  const on="取消收藏,取消收藏,滿,1,",off="加入收藏,加入收藏,空,0,";
+  ok(seen.join("|")===[off,on,off,on].join("|"),`${w<761?"mob":"desk"} ${sel}: the heart is an on/off switch and says what the next tap does `+(seen.join("|")===[off,on,off,on].join("|")?"":JSON.stringify(seen)));
+  await ctx.close();
+}));
 ok(!errs.length,"no page errors "+errs.slice(0,2).join(" | "));
 await b.close();ok.done();

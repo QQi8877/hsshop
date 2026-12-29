@@ -27,11 +27,21 @@ for(const [name,vp] of [["desk",{width:1366,height:820}],["mob",{width:390,heigh
     return e?{text:e.textContent,top:Math.round(e.getBoundingClientRect().top),bar:Math.round(bar.bottom)}:null});
   ok(pop&&pop.text==="已收藏"&&pop.top>=pop.bar&&pop.top<pop.bar+30,name+" product page: quick 已收藏 just under the top bar "+JSON.stringify(pop));
   ok(await pg.locator("#favSnack").count()===0,name+" no long tip at the bottom");
-  ok((await pg.locator("#lbAskBtn").textContent()).includes("已收藏・看收藏清單（共 1 件）"),name+" ask button after add");
-  ok((await pg.locator("#lbBarFavCount").textContent())==="1",name+" top bar count 1");
+  ok((await pg.locator("#lbAskBtn").textContent())==="已收藏"&&(await pg.locator("#lbAskBtn").getAttribute("title"))==="取消收藏",name+" ask button after add");
+  // 愛心飛到右上角的 ♡（在商品頁上面、不是蓋在底下的導覽列），飛到了件數才變
+  const fly=await pg.evaluate(()=>{const f=document.querySelector(".fav-fly"),lb=document.getElementById("lightbox"),z=e=>Number(getComputedStyle(e).zIndex);return !!f&&z(f)>z(lb)});
+  ok(fly,name+" a heart flies above the product page");
+  await pg.waitForTimeout(700);
+  ok((await pg.locator("#lbBarFavCount").textContent())==="1"&&await pg.locator(".fav-fly").count()===0,name+" top bar count 1 once the heart lands");
   await pg.screenshot({path:`${SHOTS}/ask-${name}-2.png`});
-  await pg.click("#lbAskBtn");await pg.waitForTimeout(700);
-  ok(await pg.locator("#favoritesPanel.open").count()===1,name+" second click opens list");
+  // 再按一次＝取消收藏，不會跳去收藏清單（2026-12 老闆要求）；第三次又收藏回來
+  await pg.click("#lbAskBtn");await pg.waitForTimeout(400);
+  const off=await pg.evaluate(()=>({list:document.getElementById("favoritesPanel").classList.contains("open"),btn:document.getElementById("lbAskBtn").textContent,added:document.getElementById("lbAskBtn").classList.contains("is-added"),n:document.getElementById("lbBarFavCount").textContent,tip:document.getElementById("lbAskBtn").title,pop:document.querySelector("#favPop.show")?.textContent,saved:JSON.parse(localStorage.getItem("xintong_favorites_v1")).items.length}));
+  ok(!off.list&&off.btn.includes("收藏這件")&&!off.added&&off.n==="0"&&off.tip===""&&off.pop==="已取消收藏"&&off.saved===0,name+" second click takes it out again, the list stays closed "+JSON.stringify(off));
+  await pg.click("#lbAskBtn");await pg.waitForTimeout(900);
+  ok((await pg.locator("#lbAskBtn").textContent())==="已收藏"&&(await pg.locator("#lbBarFavCount").textContent())==="1",name+" third click saves it again");
+  await pg.click(".lb-bar-fav");await pg.waitForTimeout(700);
+  ok(await pg.locator("#favoritesPanel.open").count()===1&&await pg.locator("#favoritesList .favorite-item").count()===1,name+" the heart at the top right opens the list");
   ok(await pg.locator("#favoritesInquireBtn").isVisible(),name+" list has LINE send button");
   await pg.screenshot({path:`${SHOTS}/ask-${name}-3.png`});
   // 在清單裡移除 → 商品頁按鈕變回來

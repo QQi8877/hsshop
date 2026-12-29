@@ -640,7 +640,7 @@ body.cat-landing .cat-store{display:flex;flex-wrap:wrap;align-items:center;gap:2
 .like-particles{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;color:var(--danger)}
 .p-card__fav .like-particles{color:var(--tan)}
 .like-particles i{position:absolute;left:0;top:0;border-radius:50%;background:currentColor;opacity:0}
-.fav-fly{position:fixed;left:0;top:0;width:20px;height:20px;margin:-10px 0 0 -10px;z-index:550;pointer-events:none;color:var(--tan)}
+.fav-fly{position:fixed;left:0;top:0;width:20px;height:20px;margin:-10px 0 0 -10px;z-index:615;pointer-events:none;color:var(--tan)} /* 商品頁（600）、手機底部收藏列（605）上面：商品頁的愛心飛到右上角 */
 .fav-fly svg{display:block;width:20px;height:20px}
 .fav-fly svg path{fill:currentColor}
 /* 商品標籤：顏色是後台選的（--c），混進暖米色調淡，跟頁面其他顏色才搭；不支援混色的舊瀏覽器用一樣的米色 */
@@ -1010,6 +1010,7 @@ footer{
 @media(hover:hover){.lb-sim:hover .lb-sim-name{color:var(--tan-dark)}}
 .lb-sim:focus-visible{outline:2px solid var(--tan);outline-offset:3px;border-radius:12px}
 .lb-spec-title{color:var(--tan-dark);letter-spacing:.12em;margin:18px 0 8px}
+.lb-similar-title{margin-top:32px} /* 跟上面的收藏按鈕隔開一點，看得出是另外一區 */
 /* 「商品說明」標題上面一條淺灰線，把上面的尺寸跟商品說明分開 */
 .lb-desc-title{border-top:1px solid var(--line);margin-top:20px;padding-top:16px}
 /* 詳情頁的尺寸區塊（見 shop-render.js 的 productSizeHtml）：左邊線稿（dim-figures.js）標出寬／深／高的方向，
@@ -1425,13 +1426,6 @@ body.lightbox-open .fx-line,body.lightbox-open .fx-top{display:none!important}
 .lb-ask-btn.is-added{background:#fff;color:var(--brand);box-shadow:inset 0 0 0 1.5px var(--brand)}
 .lb-ask-btn.is-added svg path{fill:currentColor}
 @media(hover:hover){.lb-ask-btn.is-added:hover{background:var(--brand-subtle)}}
-/* 收藏按鈕下面三行：送貨、安裝、看實品（shop-render.js 的 serviceLinesHtml） */
-.lb-svc{display:grid;gap:6px;margin:18px 0 0;padding:14px 2px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.65;color:var(--text-secondary)}
-.lb-svc>div{display:grid;grid-template-columns:3.6em minmax(0,1fr);gap:10px}
-.lb-svc dt{font-weight:600;color:var(--brand-text)}
-.lb-svc dd{margin:0;text-wrap:pretty}
-.lb-svc a{margin-right:8px;color:var(--brand-text);white-space:nowrap;text-underline-offset:3px}
-.lb-svc .open-status{gap:7px;font-size:13px;white-space:nowrap;animation:none}
 /* 按愛心之後的「已收藏」（site.js favPop）：選單（商品頁是頂端那條）下面、置中，0.2 秒彈出來、1.1 秒後收起來。
    top 由 site.js 照選單的位置算；點不到它（pointer-events:none），不會擋到底下的東西。在商品頁（600）、收藏清單（620）上面 */
 .fav-pop{position:fixed;left:50%;top:72px;z-index:640;display:inline-flex;align-items:center;gap:7px;padding:8px 17px 8px 14px;border-radius:999px;background:rgba(34,29,24,.92);color:#fff;font-size:14px;font-weight:500;letter-spacing:.04em;line-height:1.4;white-space:nowrap;box-shadow:0 8px 22px rgba(34,29,24,.22);pointer-events:none;
@@ -1614,7 +1608,7 @@ html.sheet-lock,html.sheet-lock body{overflow:hidden}
   body:not(.lightbox-open) .lb-dock{display:none}
   .lb-dock-img{flex:none;width:44px;height:44px;border-radius:10px;overflow:hidden}
   .lb-dock-name{flex:1;min-width:0;font-size:14px;font-weight:600;line-height:1.35;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .lb-dock-btn{position:relative;flex:none;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 18px;border:1px solid var(--brand);border-radius:999px;background:var(--brand);color:#fff;font-size:14.5px;font-weight:600;cursor:pointer}
+  .lb-dock-btn{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:120px;min-height:44px;padding:0 18px;border:1px solid var(--brand);border-radius:999px;background:var(--brand);color:#fff;font-size:14.5px;font-weight:600;cursor:pointer}
   .lb-dock-btn svg{width:16px;height:16px;flex:none}
   .lb-dock-btn.active{background:var(--bg);color:var(--brand-text)}
   .lb-dock-btn.active svg path{fill:currentColor}

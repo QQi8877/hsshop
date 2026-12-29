@@ -89,6 +89,7 @@
 - **「新到的商品」排序**看 `createdAt`：2026-12 以後新增的商品自己有記，以前的由 `build-pages.mjs` 用資料庫的建立時間補進 `site.json`。
 - **頁尾「© 2026」**的年份由 `shop-render.js` 的 `textOf` 自動換成今年（`TEXT_FIELDS` 裡有 `year:true` 的那一筆）。
 - **收藏**：每次都先讀這台裝置存的那份再改再存，另一個分頁改了會收到 `storage` 事件跟著更新，兩個分頁不會互相蓋掉。
+  商品頁的大按鈕和手機底部那顆都是開關（`lbAskClick`）：再按一次就取消，不會打開清單；清單從右上角的 ♡ 打開，收藏時愛心飛到那裡（平常飛到導覽列，`favCounter`）。
 
 ## 4. 會壞的接點（改之前一定要看）
 
@@ -128,7 +129,7 @@
 
 一個檔案的 import 網址變了，它自己的內容也算改了，要再往上加一層（例如 `shop-render.js` 改版號 → `admin/rich-text.js` 內容變了 → `admin/manage.js` 裡 `rich-text.js?v=` 也要加）。
 引用的地方數字要一樣，不然同一個檔案會載入兩份（`grep -rn '檔名?v=' index.html manage.html site.js shop-render.js admin/` 檢查）。
-目前版本：site.css 9、site 21、shop-render 29、dim-figures 6、manage.js 27、manage.css 10、rich-text 23、rich-edit 1、rich-paste 1、photo-editor 1、photo-engine 1、image-tools 5、csv 2、util 1。
+目前版本：site.css 10、site 22、shop-render 30、dim-figures 6、manage.js 28、manage.css 10、rich-text 24、rich-edit 2、rich-paste 2、photo-editor 1、photo-engine 1、image-tools 5、csv 2、util 1。
 
 **(5) 網站文字（後台「網站文字」）**：給客人看的固定文字都登記在 `shop-render.js` 的 `TEXT_FIELDS`（key、預設文字、後台分組）。
 HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文字；每小時更新會把根目錄 `index.html` 換成老闆的字，所以 main 上看到的可能是老闆改過的字），前台 `applyPageText` 和 `build-pages.mjs` 的 `fillPageText` 都會換成後台填的字；

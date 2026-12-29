@@ -3,9 +3,9 @@
    編輯框的樣子直接讀前台的 site.css（.lb-product-note 那一段），這裡看到的就是客人看到的。
    manage.js 只用 createEditor() 回傳的那幾個功能。 */
 import{escapeHTML}from"./util.js?v=1";
-import{sanitizeRichHtml,richTextIsEmpty,productDescText,richHref,youtubeOf,normalizePhotoUrl}from"../shop-render.js?v=29";
-import{createCore,make,fillVideo}from"./rich-edit.js?v=1";
-import{cleanHtml,markdownHtml,textOnlyHtml,looksMarkdown}from"./rich-paste.js?v=1";
+import{sanitizeRichHtml,richTextIsEmpty,productDescText,richHref,youtubeOf,normalizePhotoUrl}from"../shop-render.js?v=30";
+import{createCore,make,fillVideo}from"./rich-edit.js?v=2";
+import{cleanHtml,markdownHtml,textOnlyHtml,looksMarkdown}from"./rich-paste.js?v=2";
 
 const KIND_NAMES=[["h3","大標題"],["h4","小標題"],["p","內文"],["small","小字"],["quote","引言"]];
 const INKS=[["#8a4520","磚褐（網站主色）"],["#a3352a","紅"],["#4f5d3a","橄欖綠"],["#34536b","深藍"],["#67625b","灰"]];

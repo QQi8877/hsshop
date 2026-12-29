@@ -37,8 +37,8 @@
      模組一定會用 CORS 抓，要加 crossorigin 才能讓這條 preconnect 真的被瀏覽器接著使用。 -->
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-firestore-lite.js">
-<link rel="modulepreload" href="/site.js?v=21">
-<link rel="modulepreload" href="/shop-render.js?v=29">
+<link rel="modulepreload" href="/site.js?v=22">
+<link rel="modulepreload" href="/shop-render.js?v=30">
 <link rel="modulepreload" href="/dim-figures.js?v=6">
 <!-- 字型（2026-11 老闆選的 A：全站思源黑體）：全部自行內嵌在 fonts/ 資料夾（來源 @fontsource，開放字型授權 OFL，可以免費商用），
      不透過 Google Fonts CDN（Google 會把中文字拆成上百個小檔案分批載入，CSS 清單就有 233KB）。
@@ -76,7 +76,7 @@
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-500-sub.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-400-punct.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-600-punct.woff2" crossorigin>
-<link rel="stylesheet" href="/site.css?v=9">
+<link rel="stylesheet" href="/site.css?v=10">
 <script>
 /* 一開始就去抓每小時自動更新的商品資料 /data/site.json（跟網站在同一台主機），不用等主程式 site.js 跟 Firebase 都載完，
    商品可以早幾秒畫出來。回訪客人先用存在瀏覽器裡的資料畫，但一樣要抓這份：有它當底，跟資料庫只要問「之後改了什麼」
@@ -355,7 +355,6 @@
       <div class="lb-ask">
     <button type="button" class="lb-ask-btn" id="lbAskBtn" onclick="lbAskClick()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.8 4.6 12.6a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>收藏這件，選好一起問</span></button>
   </div>
-      <dl class="lb-svc"><div><dt>送貨</dt><dd>大型家具台北市大多免運，費用照品項和地址報價</dd></div><div><dt>安裝</dt><dd>大部分免組裝，也免安裝費</dd></div><div><dt>看實品</dt><dd>部分商品店裡看得到，文昌街184號 <a href="https://maps.app.goo.gl/YVk7GoeiY2WKJWA86" target="_blank" rel="noopener">地圖</a> <span class="open-status" data-open-status hidden></span></dd></div></dl>
       <div class="lb-spec-title lb-similar-title">同類商品</div><div class="lb-similar"><a class="lb-sim" href="/p/3dw0wj1l" data-similar="3dw0wj1l"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736952/ezuzwebivhqfvz4takox.jpg" alt="" loading="lazy"></span><span class="lb-sim-name">板密底富貴椅</span></a><a class="lb-sim" href="/p/w3a125a1" data-similar="w3a125a1"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794489081/gssnbkrbddfxr2hc8jia.png" alt="" loading="lazy"></span><span class="lb-sim-name">三彎椅</span></a><a class="lb-sim" href="/p/6uhtr28d" data-similar="6uhtr28d"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736963/nba67dge2p3ndeqgp2dk.jpg" alt="" loading="lazy"></span><span class="lb-sim-name">原藤雙枕休閒椅</span></a><a class="lb-sim" href="/p/ffhlsfvj" data-similar="ffhlsfvj"><span class="lb-sim-img"><img src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_300/v1794736980/dvagtkqy99pwrmy9dgzj.jpg" alt="" loading="lazy"></span><span class="lb-sim-name">小四角工作藤椅</span></a></div>
     </div>
   </div>
@@ -385,6 +384,6 @@
 
 
 
-<script type="module" src="/site.js?v=21"></script>
+<script type="module" src="/site.js?v=22"></script>
 </body>
 </html>

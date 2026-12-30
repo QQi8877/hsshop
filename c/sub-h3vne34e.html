@@ -37,12 +37,14 @@
      模組一定會用 CORS 抓，要加 crossorigin 才能讓這條 preconnect 真的被瀏覽器接著使用。 -->
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.8.1/firebase-firestore-lite.js">
-<link rel="modulepreload" href="/site.js?v=22">
-<link rel="modulepreload" href="/shop-render.js?v=30">
+<link rel="modulepreload" href="/site.js?v=23">
+<link rel="modulepreload" href="/shop-render.js?v=31">
 <link rel="modulepreload" href="/dim-figures.js?v=6">
-<!-- 字型（2026-11 老闆選的 A：全站思源黑體）：全部自行內嵌在 fonts/ 資料夾（來源 @fontsource，開放字型授權 OFL，可以免費商用），
+<!-- 字型（老闆選的：中文思源黑體，數字、英文 Inter）：全部自行內嵌在 fonts/ 資料夾（來源 @fontsource，開放字型授權 OFL，可以免費商用），
      不透過 Google Fonts CDN（Google 會把中文字拆成上百個小檔案分批載入，CSS 清單就有 233KB）。
-     - "HS Sans"＝思源黑體（Noto Sans TC）：全站的字（--font-body／--font-heading／--font-mono），每台裝置看起來都一樣。
+     - "HS Sans"＝思源黑體（Noto Sans TC）：全站的中文（--font-body／--font-heading），每台裝置看起來都一樣。
+     - "HS Inter"＝Inter：尺寸、價格、電話這些數字和英文、半形標點，排在思源黑體前面。只有一個小檔案 fonts/inter-latin.woff2
+       （約 17KB，裡面就有 400～600 的粗細），字固定不變，每小時自動更新時不用重做。
      - "HS Serif"＝思源宋體（Noto Serif TC）：只有店名、首頁大標、載入中的店名，和「本月選品」「購買須知」「聯繫我們」三個大標題（--font-brand）。
 
      瘦身：完整的繁體中文字型每個字重約 1～1.3MB，但網站實際只用到幾百個字。每小時自動更新商品頁時
@@ -57,7 +59,7 @@
        下一次每小時更新就補進小檔案。後台 manage.html 還在用 fonts/ 裡的完整字型，那些檔案不能刪。
 
      第一次打開網頁時，不要「字先小、一下子又變大」（2026-11 老闆反映電腦版會這樣）：
-     - 第一個畫面就會用到的字型檔全部 preload（黑體 400／500／600、黑體 400／600 的標點檔、店名的明體 600），
+     - 第一個畫面就會用到的字型檔全部 preload（黑體 400／500／600、黑體 400／600 的標點檔、Inter、店名的明體 600），
        跟網頁同時開始下載，不用等排版時才發現要用。只 preload 首頁、分類頁、商品頁一打開都會用到的檔案，
        用不到的 preload 是白白下載（瀏覽器也會提出警告）。
      - font-display:block：字型還沒下載完，字先不顯示（版面照常排好），下載完直接用思源黑體顯示。
@@ -67,16 +69,17 @@
        先用裝置內建的字顯示，下載完再換回來（只有很慢的網路才會看到換字，不會讓客人對著沒有字的畫面等）。
      - 補字用的完整明體（"Noto Serif TC"）維持 swap：只在剛改過首頁大標、每小時更新還沒補字之前用到。
 
-     字重限制（很重要，改 CSS 前務必看這裡）：兩套字型都只內嵌 400／500／600 三個字重，網站上任何文字的
+     字重限制（很重要，改 CSS 前務必看這裡）：這幾套字型都只內嵌 400／500／600 三個字重，網站上任何文字的
      font-weight 都只能是 400、500 或 600 其中之一（包括沒寫 font-weight、靠瀏覽器預設值的情況，例如 <h1>~<h6>／
      <b>／<strong> 預設是 700）。用到 700 瀏覽器會改用 600，字體粗細跟設計的不一樣。 -->
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-serif-tc-600-sub.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/fonts/inter-latin.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-400-sub.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-600-sub.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-500-sub.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-400-punct.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-sans-tc-600-punct.woff2" crossorigin>
-<link rel="stylesheet" href="/site.css?v=10">
+<link rel="stylesheet" href="/site.css?v=11">
 <script>
 /* 一開始就去抓每小時自動更新的商品資料 /data/site.json（跟網站在同一台主機），不用等主程式 site.js 跟 Firebase 都載完，
    商品可以早幾秒畫出來。回訪客人先用存在瀏覽器裡的資料畫，但一樣要抓這份：有它當底，跟資料庫只要問「之後改了什麼」
@@ -122,8 +125,8 @@
 </script>
 <script>
 /* 第一次打開網頁時的字型（原因見 <head> 開頭的字型說明）：
-   1. 思源黑體還沒下載完，字先不顯示（font-display:block）；1.5 秒內還沒下載完（網路很慢），
-      加上 fonts-late 先用裝置內建的黑體顯示，下載完再拿掉、換回思源黑體。店名的明體同樣，用 brand-late。
+   1. 思源黑體、Inter 還沒下載完，字先不顯示（font-display:block）；1.5 秒內還沒下載完（網路很慢），
+      加上 fonts-late 先用裝置內建的黑體顯示，下載完再拿掉、一起換回來。店名的明體同樣，用 brand-late。
    2. 首頁大圖文字進場：等字型都到了才播，播的時候就是正確的字體；1.5 秒內還沒到就直接顯示、不播，
       避免文字已經出現又消失重播。
    寫在這裡（不放 site.js），Firebase 載入失敗也不會讓字或標題一直藏著。 */
@@ -141,9 +144,9 @@
     root.classList.add("hero-enter");
     setTimeout(function(){root.classList.remove("hero-enter")},1600);
   }
-  // 「信」不在標點檔的字範圍裡，所以只會等主要的小檔案（標點檔另外 preload，很小）
-  function load(list){return Promise.all(list.map(function(f){return fonts.load(f,"信")}))}
-  var sans=load(['400 1em "HS Sans"','500 1em "HS Sans"','600 1em "HS Sans"']),serif=load(['600 1em "HS Serif"']);
+  // 「信」不在標點檔的字範圍裡，所以只會等主要的小檔案（標點檔另外 preload，很小）；Inter 裡面沒有中文，用數字「1」去等
+  function load(list,ch){return Promise.all(list.map(function(f){return fonts.load(f,ch)}))}
+  var sans=Promise.all([load(['400 1em "HS Sans"','500 1em "HS Sans"','600 1em "HS Sans"'],"信"),load(['400 1em "HS Inter"'],"1")]),serif=load(['600 1em "HS Serif"'],"信");
   function sansDone(){sansReady=true;root.classList.remove("fonts-late")}
   function serifDone(){serifReady=true;root.classList.remove("brand-late")}
   sans.then(sansDone,sansDone);
@@ -177,7 +180,7 @@
     <button class="favorites-fab" onclick="toggleFavoritesPanel()" aria-label="收藏清單">
       <svg viewBox="0 0 24 24" width="15" height="15" data-icon><path d="M12 19.8 4.6 12.6a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
       <span class="fav-label" data-page-field="navFav">收藏</span>
-      <span class="favorites-count" id="favoritesCount">0</span>
+      <span class="favorites-count" id="favoritesCount"></span>
     </button>
   </div>
   <button class="nav-hamburger" id="navHamburger" onclick="toggleMobileNav()" aria-label="開啟選單" aria-expanded="false">
@@ -215,10 +218,10 @@
 </section>
 
 <div id="homeB2">
-<section id="picks" style="padding:34px 40px 0">
+<section id="picks">
   <div class="sec-head reveal">
     <h2 class="brand-heading" data-page-field="picksTitle">本月選品</h2>
-    <a href="#categories" class="mono">全部<span id="picksTotalCount">61</span>件 →</a>
+    <a href="#categories" data-page-field="picksAll">看全部 →</a>
   </div>
   <div class="pick-grid" id="picksGrid">
     <div class="p-card skeleton"><div class="p-card__media"></div><div class="sk-line sk-line--title"></div><div class="sk-line sk-line--foot"></div></div>
@@ -228,12 +231,12 @@
   </div>
 </section>
 
-<section id="catTiles" style="padding:26px 40px 46px">
+<section id="catTiles">
   <div class="cat-grid" id="catTilesGrid">
-    <div class="cat-tile skeleton"><span class="cat-tile__thumb"></span><div class="sk-line sk-line--tile"></div><div class="sk-line sk-line--tile sk-line--tile2"></div></div>
-    <div class="cat-tile skeleton"><span class="cat-tile__thumb"></span><div class="sk-line sk-line--tile"></div><div class="sk-line sk-line--tile sk-line--tile2"></div></div>
-    <div class="cat-tile skeleton"><span class="cat-tile__thumb"></span><div class="sk-line sk-line--tile"></div><div class="sk-line sk-line--tile sk-line--tile2"></div></div>
-    <div class="cat-tile skeleton"><span class="cat-tile__thumb"></span><div class="sk-line sk-line--tile"></div><div class="sk-line sk-line--tile sk-line--tile2"></div></div>
+    <div class="cat-tile skeleton"><span class="cat-tile__thumb"></span><div class="sk-line sk-line--tile"></div></div>
+    <div class="cat-tile skeleton"><span class="cat-tile__thumb"></span><div class="sk-line sk-line--tile"></div></div>
+    <div class="cat-tile skeleton"><span class="cat-tile__thumb"></span><div class="sk-line sk-line--tile"></div></div>
+    <div class="cat-tile skeleton"><span class="cat-tile__thumb"></span><div class="sk-line sk-line--tile"></div></div>
   </div>
 </section>
 <div class="b2-end" aria-hidden="true"></div>
@@ -251,8 +254,8 @@
     <div class="recent-strip" id="recentStrip" hidden><span class="recent-title" data-page-field="recentTitle">最近看過</span><div class="recent-row"></div><button type="button" class="recent-clear" aria-label="清除最近看過">×</button></div>
   </div>
   <div class="cat-layout">
-    <aside class="cat-sidebar" id="catSidebar"><a class="cat-side-btn" href="/" data-main="全部"><span>全部</span><span class="mono">61</span></a><a class="cat-side-btn active" href="/c/cat-table" data-main="cat-table" aria-current="page"><span>桌子</span><span class="mono">13</span></a><div class="cat-subs"><a class="cat-sub-btn" href="/c/sub-vsz2vbta" data-main="cat-table" data-sub="sub-vsz2vbta"><span>摺疊桌</span><span class="mono">9</span></a><a class="cat-sub-btn" href="/c/sub-tbl-desk" data-main="cat-table" data-sub="sub-tbl-desk"><span>書桌/工作桌</span><span class="mono">1</span></a><a class="cat-sub-btn active" href="/c/sub-h3vne34e" data-main="cat-table" data-sub="sub-h3vne34e" aria-current="page"><span>麻將桌</span><span class="mono">3</span></a></div><a class="cat-side-btn" href="/c/cat-chair" data-main="cat-chair"><span>椅子</span><span class="mono">35</span></a><a class="cat-side-btn" href="/c/cat-storage" data-main="cat-storage"><span>收納櫃/架</span><span class="mono">13</span></a></aside>
-    <div class="products-grid" id="productsGrid"><article class="product-card"><div class="product-img-wrap"><img class="img-primary" loading="lazy" decoding="async" src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_600/v1794736964/iv3c5rs20bompwvwfskb.jpg" srcset="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_200/v1794736964/iv3c5rs20bompwvwfskb.jpg 200w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_280/v1794736964/iv3c5rs20bompwvwfskb.jpg 280w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_400/v1794736964/iv3c5rs20bompwvwfskb.jpg 400w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_500/v1794736964/iv3c5rs20bompwvwfskb.jpg 500w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_600/v1794736964/iv3c5rs20bompwvwfskb.jpg 600w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_800/v1794736964/iv3c5rs20bompwvwfskb.jpg 800w" sizes="(max-width:760px) calc(50vw - 66px), (max-width:1099px) calc(33.4vw - 107px), (max-width:1499px) calc(25vw - 87px), (max-width:1899px) calc(20vw - 74px), calc(16.67vw - 65px)" alt="塑膠抽（麻將桌）"></div><div class="product-info"><div class="product-name"><a href="/p/6xv6dpy0">塑膠抽</a></div><div class="product-meta-row"><span class="product-size">尺寸洽詢</span></div></div></article><article class="product-card"><div class="product-img-wrap"><img class="img-primary" loading="lazy" decoding="async" src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_600/v1794736995/dsjx3046fiiyi6zwdo9i.jpg" srcset="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_200/v1794736995/dsjx3046fiiyi6zwdo9i.jpg 200w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_280/v1794736995/dsjx3046fiiyi6zwdo9i.jpg 280w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_400/v1794736995/dsjx3046fiiyi6zwdo9i.jpg 400w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_500/v1794736995/dsjx3046fiiyi6zwdo9i.jpg 500w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_600/v1794736995/dsjx3046fiiyi6zwdo9i.jpg 600w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_800/v1794736995/dsjx3046fiiyi6zwdo9i.jpg 800w" sizes="(max-width:760px) calc(50vw - 66px), (max-width:1099px) calc(33.4vw - 107px), (max-width:1499px) calc(25vw - 87px), (max-width:1899px) calc(20vw - 74px), calc(16.67vw - 65px)" alt="大抽屜（麻將桌）"></div><div class="product-info"><div class="product-name"><a href="/p/pq8ms6x1">大抽屜</a></div><div class="product-meta-row"><span class="product-size">尺寸洽詢</span></div></div></article><article class="product-card"><div class="product-img-wrap"><img class="img-primary" loading="lazy" decoding="async" src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_600/v1794736974/swcdcsylx4rejucikyuu.jpg" srcset="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_200/v1794736974/swcdcsylx4rejucikyuu.jpg 200w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_280/v1794736974/swcdcsylx4rejucikyuu.jpg 280w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_400/v1794736974/swcdcsylx4rejucikyuu.jpg 400w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_500/v1794736974/swcdcsylx4rejucikyuu.jpg 500w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_600/v1794736974/swcdcsylx4rejucikyuu.jpg 600w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_800/v1794736974/swcdcsylx4rejucikyuu.jpg 800w" sizes="(max-width:760px) calc(50vw - 66px), (max-width:1099px) calc(33.4vw - 107px), (max-width:1499px) calc(25vw - 87px), (max-width:1899px) calc(20vw - 74px), calc(16.67vw - 65px)" alt="封底木抽電金腳（麻將桌）"></div><div class="product-info"><div class="product-name"><a href="/p/dqq8v0er">封底木抽電金腳</a></div><div class="product-meta-row"><span class="product-size">尺寸洽詢</span></div></div></article>
+    <aside class="cat-sidebar" id="catSidebar"><a class="cat-side-btn" href="/" data-main="全部"><span>全部</span></a><a class="cat-side-btn active" href="/c/cat-table" data-main="cat-table" aria-current="page"><span>桌子</span></a><div class="cat-subs"><a class="cat-sub-btn" href="/c/sub-vsz2vbta" data-main="cat-table" data-sub="sub-vsz2vbta"><span>摺疊桌</span></a><a class="cat-sub-btn" href="/c/sub-tbl-desk" data-main="cat-table" data-sub="sub-tbl-desk"><span>書桌/工作桌</span></a><a class="cat-sub-btn active" href="/c/sub-h3vne34e" data-main="cat-table" data-sub="sub-h3vne34e" aria-current="page"><span>麻將桌</span></a></div><a class="cat-side-btn" href="/c/cat-chair" data-main="cat-chair"><span>椅子</span></a><a class="cat-side-btn" href="/c/cat-storage" data-main="cat-storage"><span>收納櫃/架</span></a></aside>
+    <div class="products-grid" id="productsGrid"><article class="product-card"><div class="product-img-wrap"><img class="img-primary" loading="lazy" decoding="async" src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_600/v1794736964/iv3c5rs20bompwvwfskb.jpg" srcset="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_200/v1794736964/iv3c5rs20bompwvwfskb.jpg 200w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_280/v1794736964/iv3c5rs20bompwvwfskb.jpg 280w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_400/v1794736964/iv3c5rs20bompwvwfskb.jpg 400w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_500/v1794736964/iv3c5rs20bompwvwfskb.jpg 500w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_600/v1794736964/iv3c5rs20bompwvwfskb.jpg 600w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_800/v1794736964/iv3c5rs20bompwvwfskb.jpg 800w" sizes="(max-width:760px) calc(50vw - 70px), (max-width:1099px) calc(33.4vw - 107px), (max-width:1499px) calc(25vw - 87px), (max-width:1899px) calc(20vw - 74px), calc(16.67vw - 65px)" alt="塑膠抽（麻將桌）"></div><div class="product-info"><div class="product-name"><a href="/p/6xv6dpy0">塑膠抽</a></div><span class="product-size">尺寸洽詢</span></div></article><article class="product-card"><div class="product-img-wrap"><img class="img-primary" loading="lazy" decoding="async" src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_600/v1794736995/dsjx3046fiiyi6zwdo9i.jpg" srcset="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_200/v1794736995/dsjx3046fiiyi6zwdo9i.jpg 200w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_280/v1794736995/dsjx3046fiiyi6zwdo9i.jpg 280w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_400/v1794736995/dsjx3046fiiyi6zwdo9i.jpg 400w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_500/v1794736995/dsjx3046fiiyi6zwdo9i.jpg 500w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_600/v1794736995/dsjx3046fiiyi6zwdo9i.jpg 600w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_800/v1794736995/dsjx3046fiiyi6zwdo9i.jpg 800w" sizes="(max-width:760px) calc(50vw - 70px), (max-width:1099px) calc(33.4vw - 107px), (max-width:1499px) calc(25vw - 87px), (max-width:1899px) calc(20vw - 74px), calc(16.67vw - 65px)" alt="大抽屜（麻將桌）"></div><div class="product-info"><div class="product-name"><a href="/p/pq8ms6x1">大抽屜</a></div><span class="product-size">尺寸洽詢</span></div></article><article class="product-card"><div class="product-img-wrap"><img class="img-primary" loading="lazy" decoding="async" src="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_600/v1794736974/swcdcsylx4rejucikyuu.jpg" srcset="https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_200/v1794736974/swcdcsylx4rejucikyuu.jpg 200w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_280/v1794736974/swcdcsylx4rejucikyuu.jpg 280w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_400/v1794736974/swcdcsylx4rejucikyuu.jpg 400w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_500/v1794736974/swcdcsylx4rejucikyuu.jpg 500w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_600/v1794736974/swcdcsylx4rejucikyuu.jpg 600w, https://res.cloudinary.com/oqcmekau/image/upload/f_auto,q_auto,w_800/v1794736974/swcdcsylx4rejucikyuu.jpg 800w" sizes="(max-width:760px) calc(50vw - 70px), (max-width:1099px) calc(33.4vw - 107px), (max-width:1499px) calc(25vw - 87px), (max-width:1899px) calc(20vw - 74px), calc(16.67vw - 65px)" alt="封底木抽電金腳（麻將桌）"></div><div class="product-info"><div class="product-name"><a href="/p/dqq8v0er">封底木抽電金腳</a></div><span class="product-size">尺寸洽詢</span></div></article>
     </div>
   </div>
 </section>
@@ -328,7 +331,7 @@
 <div id="lightbox" role="dialog" aria-modal="true" aria-label="商品詳細資訊" aria-hidden="true" tabindex="-1">
   <!-- 整頁式的商品詳情：最上面一條「回商品列表」、店名、收藏清單；左邊照片、右邊資訊。照片一張一格排成一列、左右滑著看
        （#lbTrack，第一格固定是 #lbStage），最後一格是「尺寸對照」；箭頭、小圓點疊在照片上，內容由 site.js 放 -->
-  <div class="lb-bar"><button class="lb-close" onclick="closeLightbox()"><span aria-hidden="true">←</span> <span data-page-field="lbBack">回商品列表</span></button><a class="lb-logo" href="/">信通<span>家俱行</span></a><button class="lb-bar-fav" onclick="toggleFavoritesPanel(true)" aria-label="收藏清單"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 19.8 4.6 12.6a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="2"/></svg><span class="lb-bar-fav-k">收藏清單</span> <span class="favorites-count" id="lbBarFavCount">0</span></button></div>
+  <div class="lb-bar"><button class="lb-close" onclick="closeLightbox()"><span aria-hidden="true">←</span> <span data-page-field="lbBack">回商品列表</span></button><a class="lb-logo" href="/">信通<span>家俱行</span></a><button class="lb-bar-fav" onclick="toggleFavoritesPanel(true)" aria-label="收藏清單"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 19.8 4.6 12.6a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="2"/></svg><span class="lb-bar-fav-k">收藏清單</span> <span class="favorites-count" id="lbBarFavCount"></span></button></div>
   <div class="lb-layout">
     <div class="lb-left">
       <div class="lb-stage-wrap">
@@ -367,6 +370,6 @@
 
 
 
-<script type="module" src="/site.js?v=22"></script>
+<script type="module" src="/site.js?v=23"></script>
 </body>
 </html>

@@ -528,12 +528,13 @@ function softBadgeHtml(def){
 }
 
 /* ── 尺寸、價格的文字 ───────────────────────────────────────────── */
-// 品名換行時不要拆開的幾塊：開頭的尺寸（「2 x 2尺」）和它後面的短名稱、最後的短括號跟前面兩個字（「立桌(電金腳)」）。
-// 其他字太多、小手機一行放不下，就照一般換行。nb-end：整個名稱是用這種塊收尾的（樣式見 site.css 的 .nb）
+// 品名一行放得下就不換行；放不下時從哪裡換（樣式見 site.css 的 .name-paren、.nb）：
+// 有括號的，括號整組換到下一行：「2 x 3尺立桌」「(電金腳)」（老闆要求）；
+// 沒有括號的，開頭的尺寸和後面的短名稱各自不拆開：「2 x 2尺」「兒童學習桌」，其他的照一般換行
 export function nameHtml(name){
-  const text=escapeHTML(name||""),block=(t,end)=>`<span class="nb${end?" nb-end":""}">${t}</span>`;
-  return text.replace(/^([\d.]+(?: ?[xX×] ?[\d.]+)?(?:尺|公分))(\p{Script=Han}{2,5}$)?|\p{Script=Han}{2}[（(][^（()）]{1,3}[)）]|[（(][^（()）]{1,5}[)）]/gu,
-    (m,size,rest,at)=>size?block(size)+(rest?block(rest,true):""):block(m,at+m.length===text.length));
+  const text=escapeHTML(name||""),paren=text.replace(/[（(][^（()）]+[)）]/g,`<span class="name-paren">$&</span>`);
+  return paren!==text?paren:text.replace(/^([\d.]+(?: ?[xX×] ?[\d.]+)?(?:尺|公分))(\p{Script=Han}{2,5}$)?/u,
+    (m,size,rest)=>`<span class="nb">${size}</span>`+(rest?`<span class="nb">${rest}</span>`:""));
 }
 export function withCm(value){
   const text=String(value||"").trim();

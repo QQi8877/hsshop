@@ -562,11 +562,12 @@ body.cat-landing .cat-store{display:flex;flex-wrap:wrap;align-items:center;gap:2
 }
 .placeholder svg{width:44px;height:44px;opacity:.52;margin-bottom:6px}
 .product-info{display:flex;flex-direction:column;flex:1;gap:2px}
-/* 品名換行時各行長度平均一點，不會剩一兩個字自己一行；「2 x 2尺」「立桌(電金腳)」不拆開（shop-render.js 的 nameHtml），
-   最後一塊本來就黏在一起的不用再平均，不然瀏覽器會多搬一個字下去 */
+/* 品名：一行放得下就不換行；放不下時（shop-render.js 的 nameHtml）有括號的從括號換行，括號整組一起到下一行（老闆要求）。
+   沒有括號的，各行長度平均一點，不會剩一兩個字自己一行，開頭的尺寸（2 x 2尺）不拆開。
+   有括號的不能「平均」，不然瀏覽器會把括號前面的字也搬下去；括號自己太長、一行放不下時，裡面才平均分兩行 */
+.name-paren{display:inline-block;text-wrap:balance}
 .nb{white-space:nowrap}
-.product-name,.p-card__title,.lb-product-title,.lb-sim-name{text-wrap:balance}
-:is(.product-name,.p-card__title,.lb-product-title,.lb-sim-name):has(.nb-end){text-wrap:wrap}
+:is(.product-name,.p-card__title,.lb-product-title,.lb-sim-name,.favorite-item-name):not(:has(.name-paren)){text-wrap:balance}
 .product-name{
   font-family:var(--font-heading);
   color:var(--charcoal);

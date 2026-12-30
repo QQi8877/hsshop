@@ -1481,7 +1481,7 @@ function renderFavorites(){
     item.innerHTML=`
       <img src="${escapeHTML(photo)}" alt="">${products.length>1?`<span class="fav-no" aria-hidden="true">${i+1}</span>`:""}
       <div>
-        <div class="favorite-item-name">${escapeHTML(product.name)}</div>
+        <div class="favorite-item-name">${nameHtml(product.name)}</div>
         ${product._choice?`<div class="favorite-item-choice">${escapeHTML(product._choice)}</div>`:""}
         <div class="favorite-item-meta">${escapeHTML(getSizeSummary(product))}</div>
         <div class="favorite-item-row">
@@ -2073,7 +2073,7 @@ function renderSharedWishlist(items){
         <div class="favorite-item" data-id="${escapeHTML(p.id)}" style="cursor:pointer">
           <img src="${escapeHTML(photo)}" alt="">
           <div>
-            <div class="favorite-item-name">${escapeHTML(p.name||"")}${p._qty>1?` <span class="favorite-item-times">× ${p._qty}</span>`:""}</div>
+            <div class="favorite-item-name">${nameHtml(p.name)}${p._qty>1?` <span class="favorite-item-times">× ${p._qty}</span>`:""}</div>
             ${p._choice?`<div class="favorite-item-choice">${escapeHTML(p._choice)}</div>`:""}
             <div class="favorite-item-meta">${escapeHTML(getSizeSummary(p))}</div>
             ${p._note?`<div class="favorite-item-shared-note">備註：${escapeHTML(p._note)}</div>`:""}

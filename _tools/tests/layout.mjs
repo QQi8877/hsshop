@@ -6,6 +6,7 @@
 // 4. 少框線：搜尋框、按鈕、照片、清單都沒有外框和橫線，標題前面沒有短線，大圖外面沒有圓圈線
 // 5. 尺寸、價格、電話真的是用 Inter 畫出來的，中文還是思源黑體
 // 6. 商品卡片（商品列表、本月選品）：「品名到尺寸」跟「尺寸到價格」看起來一樣寬，旁邊那件品名兩行、特價、「起」都一樣
+// 7. 品名：一行放得下就不換行；放不下的，有括號的從括號換行（括號不拆開），沒有括號的不會剩一個字自己一行。列表、商品頁、同類商品、收藏清單都看
 import {launch,setup,seedStore,ORIGIN,ROOT,checker,together} from "./lib.mjs";
 import {readFileSync} from "node:fs";
 import path from "node:path";
@@ -136,6 +137,42 @@ for(const [w,h] of [[1280,800],[820,1180],[375,812]])jobs.push(async()=>{
     ok(v.length>=4&&Math.max(...d)<=1&&Math.max(...all)<=14,`${w}px ${k}: name → size → price are evenly spaced on all ${v.length} cards (${Math.min(...all)}–${Math.max(...all)}px, ${v.filter(x=>x.lines>1).length} with a two-line name)`);
   }
   if(phone)ok(r.列表.some(x=>x.lines>1)&&r.列表.some(x=>x.lines===1),`${w}px: the check covers both one-line and two-line names`);
+  await ctx.close();
+});
+/* 7. 品名從哪裡換行：正式資料的品名隨時會改，這裡換成固定的幾個（全形括號、括號很長、很短的、沒有括號的都有） */
+const NAMES=["2 x 3尺立桌(電金腳)","3 x 3尺石紋立桌（電金腳）","氣壓辦公圓椅(皮面)","鐵椅(黑)","立桌(可調整高度附煞車輪)","2 x 2尺兒童學習桌","超彈力透氣網布扶手電腦椅","高腳圓皮腰靠折疊椅"];
+// 每個品名實際排成哪幾行（量每個字的位置）、一行要多寬（full）、括號前面那段要多寬（head）、有多少地方可以放（room）
+const nameLines=(pg,sel)=>pg.evaluate(sel=>[...document.querySelectorAll(sel)].filter(e=>e.getClientRects().length).map(el=>{
+  const lines=[],w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n;
+  while(n=w.nextNode())for(let i=0;i<n.data.length;i++){const r=document.createRange();r.setStart(n,i);r.setEnd(n,i+1);const c=[...r.getClientRects()].at(-1);if(!c)continue;
+    const y=c.top+c.height/2,l=lines.find(l=>Math.abs(l.y-y)<4);if(l)l.t+=n.data[i];else lines.push({y,t:n.data[i]})}
+  const wide=head=>{const m=el.cloneNode(true);if(head)m.querySelector(".name-paren").remove();m.style.cssText="display:inline-block;position:absolute;visibility:hidden;width:auto;max-width:none;padding:0;white-space:nowrap";el.parentNode.append(m);const v=m.getBoundingClientRect().width;m.remove();return v};
+  const c=getComputedStyle(el);
+  return {name:el.textContent.trim(),lines:lines.map(l=>l.t.trim()).filter(Boolean),room:el.clientWidth-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight),full:wide(),head:el.querySelector(".name-paren")?wide(true):0};
+}),sel);
+for(const [w,h] of [[1280,800],[768,1024],[390,844],[344,882]])jobs.push(async()=>{
+  const phone=w<=480,ctx=await b.newContext({viewport:{width:w,height:h},isMobile:phone,hasTouch:phone,reducedMotion:"reduce"}),store=await seedStore(),ids=[];
+  let i=0;for(const [k,v] of store)if(/\/products\/[^/]+$/.test(k)){v.name=NAMES[i++%NAMES.length];if(v.status==="active"&&!ids.some(x=>x[1]===v.name))ids.push([v.id,v.name])}
+  await setup(ctx,{store,blockSiteJson:true});
+  await ctx.addInitScript(ids=>localStorage.setItem("xintong_favorites_v1",JSON.stringify({items:ids.map(id=>({id,qty:1,note:"",addedAt:Date.now()})),savedAt:Date.now()})),ids.map(x=>x[0]));
+  const pg=await ctx.newPage(),got={};pg.on("pageerror",e=>errs.push(e.message));
+  await pg.goto(ORIGIN+"/");await pg.waitForSelector("#productsGrid .product-name");await pg.evaluate(()=>document.fonts.ready);await pg.waitForTimeout(400);
+  got.列表=await nameLines(pg,"#productsGrid .product-name");
+  await pg.click(".favorites-fab");await pg.waitForTimeout(450);got.收藏清單=await nameLines(pg,"#favoritesList .favorite-item-name");
+  got.商品頁=[];got.同類商品=[];
+  for(const n of [NAMES[1],NAMES[6]]){await pg.goto(ORIGIN+"/p/"+ids.find(x=>x[1]===n)[0]);await pg.waitForFunction(n=>document.querySelector("#lightbox.open #lbTitle")?.textContent===n,n);await pg.evaluate(()=>document.fonts.ready);await pg.waitForTimeout(200);
+    got.商品頁.push(...await nameLines(pg,"#lbTitle"));got.同類商品.push(...await nameLines(pg,".lb-sim-name"))}
+  const all=Object.entries(got).flatMap(([k,v])=>v.map(x=>({...x,k}))),bad=all.filter(x=>{
+    if(x.full<=x.room-.5)return x.lines.length!==1;   // 塞得下就不換行
+    if(x.full<=x.room+.5)return false;                 // 剛好一樣寬：哪一種都算對
+    const paren=x.name.match(/[（(].+$/)?.[0];
+    if(!paren)return x.lines.at(-1).length<2;
+    return x.head<=x.room-.5?x.lines[0]!==x.name.slice(0,-paren.length)||x.lines.slice(1).join("")!==paren:!x.lines.some(l=>l.includes(paren));
+  });
+  const say=x=>x.k+" "+x.lines.join("／"),split=[...new Set(all.filter(x=>x.lines.length>1).map(x=>x.lines.join("／")))];
+  ok(Object.values(got).every(v=>v.length)&&!bad.length,`${w}px: names stay on one line when they fit and break at the parenthesis when they do not (${all.length} names, split: ${split.join("、")||"none"}) ${bad.map(say).slice(0,6).join(" | ")}`);
+  ok(w===1280?got.列表.every(x=>x.lines.length===1||x.full>x.room):split.some(t=>/^[^（(]+／[（(]/.test(t)),`${w}px: ${w===1280?"wide cards keep every name that fits on one line":"the check really saw a name break at its parenthesis"}`);
+  if(process.env.SHOW)console.log(w,split.join("、"));
   await ctx.close();
 });
 await together(jobs,3);

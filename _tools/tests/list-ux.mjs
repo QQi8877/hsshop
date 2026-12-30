@@ -1,8 +1,13 @@
 // 2026-11 A 版「清爽型錄」的商品列表體驗（手機、電腦都測）：
 // 手機：點商品直接開商品頁（同類商品換商品、收藏、按上一頁關掉）、篩選面板、最近看過、
 //       分類介紹「更多」、商品頁底部收藏列；電腦：點商品直接開商品頁、左邊的篩選、欄數跟著視窗寬度變、照片框正方形
-import {launch,setup,ORIGIN,checker,SHOTS,countListed} from "./lib.mjs";
+import {launch,setup,ORIGIN,ROOT,checker,SHOTS,countListed} from "./lib.mjs";
+import {readFileSync} from "node:fs";
+import path from "node:path";
 const CHAIRS=await countListed("cat-chair");
+// 有某個標籤的上架商品有幾件（main 有填就只算那個分類）
+const site=JSON.parse(readFileSync(path.join(ROOT,"data/site.json"),"utf8"));
+const tagged=(tag,main)=>site.products.filter(p=>p.status==="active"&&(!main||p.mainCat===main)&&(p.badges||[]).includes(tag)).length;
 const ok=checker();
 const b=await launch();const errs=[];
 const watch=pg=>pg.on("pageerror",e=>errs.push(e.message));
@@ -57,7 +62,7 @@ const settle=(pg,ms=600)=>pg.waitForTimeout(ms);
     const dock=()=>pg.evaluate(()=>{const b=document.querySelector(".lb-dock-btn"),r=b.getBoundingClientRect();return{t:b.textContent,x:Math.round(r.left),w:Math.round(r.width),n:document.getElementById("lbBarFavCount").textContent,list:document.getElementById("favoritesPanel").classList.contains("open"),big:document.getElementById("lbAskBtn").textContent}});
     const on=await dock();await pg.locator(".lb-dock-btn").click();await settle(pg,400);const off=await dock();
     await pg.locator(".lb-dock-btn").click();await settle(pg,900);const again=await dock();
-    ok(off.t==="收藏這件"&&off.n==="0"&&!off.list&&/收藏這件/.test(off.big)&&again.t==="已收藏"&&again.n==="1"&&!again.list&&on.x===off.x&&on.w===off.w,"phone: the bottom button saves and un-saves without opening the list "+JSON.stringify([on,off,again]));
+    ok(off.t==="收藏這件"&&off.n===""&&!off.list&&/收藏這件/.test(off.big)&&again.t==="已收藏"&&again.n==="1"&&!again.list&&on.x===off.x&&on.w===off.w,"phone: the bottom button saves and un-saves without opening the list "+JSON.stringify([on,off,again]));
     await pg.setViewportSize(full);await settle(pg,500);
   }
   await pg.evaluate(()=>{const lb=document.getElementById("lightbox"),a=document.getElementById("lbAskBtn");lb.scrollTop+=a.getBoundingClientRect().top-300});await settle(pg,500);
@@ -84,10 +89,10 @@ const settle=(pg,ms=600)=>pg.waitForTimeout(ms);
   const chips=await pg.locator('.sheet.open .filter-chip[data-filter-tag]').allTextContents();
   ok(chips.length>=3,"phone: filter sheet lists the tags used on this page "+chips.join("/"));
   const tw=pg.locator('.sheet.open .filter-chip[data-filter-tag="madeintw"]');
-  const twN=+(await tw.locator(".filter-n").textContent());
+  const twN=await tagged("madeintw","cat-storage");
   await tw.click();await settle(pg,400);
   const after=await pg.locator("#productsGrid .product-card").count();
-  ok(after===twN&&after<total&&(await pg.locator(".sheet.open [data-filter-apply]").textContent())===`看 ${twN} 件商品`,"phone: picking a tag filters the grid behind the sheet ("+total+"→"+after+")");
+  ok(chips.every(c=>!/\d/.test(c))&&after===twN&&after<total&&(await pg.locator(".sheet.open [data-filter-apply]").textContent())===`看 ${twN} 件商品`,"phone: picking a tag filters the grid behind the sheet ("+total+"→"+after+")");
   await pg.screenshot({path:`${SHOTS}/list-ux-filter.png`});
   await pg.locator(".sheet.open [data-filter-apply]").click();await settle(pg);
   ok(!(await pg.locator(".sheet.open").count())&&(await pg.locator(".filter-fab-n").textContent())===String(twN),"phone: 看 N 件商品 closes the sheet; the button shows the count");
@@ -140,7 +145,7 @@ for(const [w,cols] of [[900,3],[1280,4],[1600,5],[2000,6]]){
     await pg.locator('#catSidebar .cat-side-btn[data-main="全部"]').click();await settle(pg,900);
     const heads0=await pg.locator(".products-section-head").count();
     const cust=pg.locator('#sideFilter .filter-chip[data-filter-tag="custom"]');
-    const n=+(await cust.locator(".filter-n").textContent());
+    const n=await tagged("custom");
     await cust.click();await settle(pg,600);
     ok(await pg.locator("#productsGrid .product-card").count()===n,"desktop: tag filter in the left column ("+n+")");
     await pg.locator('#sideFilter .filter-chip[data-filter-tag="custom"]').click();await settle(pg,400);

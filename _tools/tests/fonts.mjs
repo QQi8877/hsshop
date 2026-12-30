@@ -1,7 +1,7 @@
-// 全站思源黑體（2026-11 老闆選的 A）：
+// 全站思源黑體，數字和英文用 Inter（老闆選的）：
 // 1. 瘦身後的小檔案、標點檔、字單都在，而且真的是小檔案（不會不小心把 1MB 的完整字型給客人下載）；
 //    明體只收店名、首頁大標的字，只有十幾 KB
-// 2. 網頁的字用的是內嵌的 "HS Sans"，而且有載入；完整字型不會被下載
+// 2. 網頁的字用的是內嵌的 "HS Inter"（數字、英文）＋"HS Sans"（中文），而且有載入；完整字型不會被下載
 // 3. 畫面上看得到的每個字（列表、篩選、商品頁、收藏清單）都在字單裡，不會有字掉回裝置內建的字型
 // 4. 打開網頁不會「字先小後大」（2026-11 老闆反映）：第一個畫面用到的字型檔都有 preload、而且都用得到；
 //    思源字型用 font-display:block（下載完才顯示，不先用裝置內建的字）；網路很慢時 1.5 秒後改用內建字（fonts-late），
@@ -18,6 +18,7 @@ for(const w of [400,500,600]){
   ok(existsSync(punct)&&statSync(punct).size<30*1024,`sans ${w} punctuation file exists and is small`);
   ok(existsSync(serif)&&statSync(serif).size<40*1024,`serif ${w} subset only has the shop-name characters (${kb(serif)} KB)`);
 }
+ok(existsSync(F("inter-latin.woff2"))&&statSync(F("inter-latin.woff2")).size<24*1024,`Inter only has digits, latin letters and half-width punctuation (${kb(F("inter-latin.woff2"))} KB)`);
 const chars=new Set(readFileSync(F("site-chars.txt"),"utf8"));
 ok(chars.size>500,"site-chars.txt lists the site's characters ("+chars.size+")");
 const brandChars=new Set(readFileSync(F("heading-chars.txt"),"utf8"));
@@ -29,6 +30,7 @@ const heads=(pt.picksTitle||"本月選品")+(pt.buyTitle||"購買須知")+(pt.co
 ok([...heads].every(c=>brandChars.has(c)),"heading-chars.txt has the three section headings ("+heads+")");
 const missing=text=>[...new Set([...text].filter(c=>!/\s/.test(c)&&!chars.has(c)))].join("");
 
+const EMBEDDED=/^"?HS Inter"?, ?"?HS Sans/; // 數字、英文先找 Inter，中文 Inter 沒有，用思源黑體
 const b=await launch();const errs=[];
 for(const [name,vp] of [["mob",{width:390,height:844}],["desk",{width:1280,height:900}]]){
   const ctx=await b.newContext({viewport:vp,hasTouch:name==="mob",isMobile:name==="mob"});await setup(ctx);
@@ -39,7 +41,7 @@ for(const [name,vp] of [["mob",{width:390,height:844}],["desk",{width:1280,heigh
     return {body:getComputedStyle(document.body).fontFamily,title:getComputedStyle(document.getElementById("listingTitle")).fontFamily,
       loaded:faces.filter(x=>x.status==="loaded").map(x=>x.weight),
       res:performance.getEntriesByType("resource").map(e=>e.name).filter(n=>/\/fonts\//.test(n)).map(n=>n.replace(/^.*\/fonts\//,""))}});
-  ok(/^"?HS Sans/.test(f.body)&&/^"?HS Sans/.test(f.title),`${name}: page text and titles use the embedded HS Sans (${f.body.slice(0,30)})`);
+  ok(EMBEDDED.test(f.body)&&EMBEDDED.test(f.title),`${name}: page text and titles use the embedded Inter + HS Sans (${f.body.slice(0,30)})`);
   ok(f.loaded.includes("400"),`${name}: HS Sans 400 is loaded (${f.loaded.join(",")})`);
   ok(f.res.some(n=>/noto-sans-tc-400-sub/.test(n))&&f.res.some(n=>/noto-sans-tc-\d+-punct/.test(n)),`${name}: subset + punctuation files downloaded (${f.res.join(" ")})`);
   ok(!f.res.some(n=>/^noto-sans-tc-\d+\.woff2/.test(n)),`${name}: the 1MB full sans font is not downloaded`);
@@ -70,7 +72,7 @@ for(const [name,vp] of [["mob",{width:390,height:844}],["desk",{width:1280,heigh
 }
 
 // 4. 打開網頁時的字型：首頁、分類頁、商品頁（電腦）＋首頁（手機）
-const WANT=["noto-serif-tc-600-sub","noto-sans-tc-400-sub","noto-sans-tc-500-sub","noto-sans-tc-600-sub","noto-sans-tc-400-punct","noto-sans-tc-600-punct"];
+const WANT=["inter-latin","noto-serif-tc-600-sub","noto-sans-tc-400-sub","noto-sans-tc-500-sub","noto-sans-tc-600-sub","noto-sans-tc-400-punct","noto-sans-tc-600-punct"];
 const prod="/p/"+readdirSync(path.join(ROOT,"p")).find(f=>f.endsWith(".html")).replace(/\.html$/,"");
 const base=s=>s.replace(/^.*\/|\.woff2$/g,"");
 // 記下 <html> 有沒有出現過 fonts-late／brand-late（這時 <html> 可能還沒建好，所以盯整份文件）
@@ -100,7 +102,7 @@ for(const [name,url] of [["desk","/"],["desk","/c/cat-chair"],["desk",prod],["mo
   ok(!notPre.length,`${tag}: first-screen fonts come from the preload ${notPre.length?"(not preloaded: "+notPre.join(" ")+")":""}`);
   ok(!warn.length,`${tag}: no unused / mismatched preload warnings ${warn.join(" | ")}`);
   if(url==="/"&&!mob){
-    const bad=r.display.filter(([fam,d])=>/^HS (Sans|Serif)$/.test(fam)?d!=="block":fam==="Noto Serif TC"?d!=="swap":false);
+    const bad=r.display.filter(([fam,d])=>/^HS (Sans|Serif|Inter)$/.test(fam)?d!=="block":fam==="Noto Serif TC"?d!=="swap":false);
     ok(!bad.length&&r.display.some(([f])=>f==="HS Sans"),"思源 fonts use font-display:block, the full serif fallback keeps swap "+JSON.stringify(bad.slice(0,3)));
   }
   ok(!r.late&&!r.brandLate,`${tag}: normal network never falls back to the device font (no fonts-late / brand-late)`);
@@ -120,10 +122,10 @@ for(const [name,url] of [["desk","/"],["desk","/c/cat-chair"],["desk",prod],["mo
   ok(!early.late,"slow network: still waiting for 思源黑體 before 1.5 s (no device font yet)");
   const mid=await at(1900);
   ok(await pg.evaluate(()=>window.__late===true),"slow network: the fonts-late watcher notices the switch (so the normal-network check above is meaningful)");
-  ok(mid.late&&!/HS Sans/.test(mid.body)&&!/HS Sans/.test(mid.title),`slow network: after 1.5 s the text uses the device font (${mid.body.slice(0,24)})`);
+  ok(mid.late&&!/HS (Sans|Inter)/.test(mid.body)&&!/HS (Sans|Inter)/.test(mid.title),`slow network: after 1.5 s the text uses the device font (${mid.body.slice(0,24)})`);
   ok(!mid.hero,"slow network: the hero text is shown after 1.5 s");
   const end=await at(4200);
-  ok(!end.late&&/^"?HS Sans/.test(end.body)&&/^"?HS Sans/.test(end.title),"slow network: once the fonts arrive it switches back to 思源黑體");
+  ok(!end.late&&EMBEDDED.test(end.body)&&EMBEDDED.test(end.title),"slow network: once the fonts arrive it switches back to Inter + 思源黑體");
   await ctx.close();
 }
 // 店名的明體晚 2.6 秒才到：1.5 秒後店名、首頁大標先用裝置內建的明體（不會空白到瀏覽器放棄的 3 秒），到了再換回來

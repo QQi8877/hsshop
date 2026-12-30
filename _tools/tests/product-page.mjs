@@ -43,7 +43,7 @@ await Promise.all([["desk",{width:1366,height:820}],["mob",{width:390,height:844
   ok(await pg.locator(".lb-thumb").count()===3,name+" 3 thumbs");
   let s=await at(pg);
   ok(is(s,0)&&s.dots===4&&!s.prev&&s.next,name+" starts at photo 1: 3 dots + 尺寸對照, no way back "+JSON.stringify(s));
-  ok((await pg.$$eval(".lb-thumb",els=>els.every(e=>/w_200/.test(e.src)))),name+" thumbs download the small size");
+  ok((await pg.$$eval(".lb-thumb img",els=>els.every(e=>/w_200/.test(e.src)))),name+" thumbs download the small size");
   ok(asked.length===0,name+" the third photo waits until it is near");
   await pg.screenshot({path:`${SHOTS}/pageB-${name}-1.png`});
   await pg.click("#lbNext");await pg.waitForTimeout(900);

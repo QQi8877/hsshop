@@ -37,7 +37,7 @@ for(const [name,vp] of [["desk",{width:1366,height:820}],["mob",{width:390,heigh
   // 再按一次＝取消收藏，不會跳去收藏清單（2026-12 老闆要求）；第三次又收藏回來
   await pg.click("#lbAskBtn");await pg.waitForTimeout(400);
   const off=await pg.evaluate(()=>({list:document.getElementById("favoritesPanel").classList.contains("open"),btn:document.getElementById("lbAskBtn").textContent,added:document.getElementById("lbAskBtn").classList.contains("is-added"),n:document.getElementById("lbBarFavCount").textContent,tip:document.getElementById("lbAskBtn").title,pop:document.querySelector("#favPop.show")?.textContent,saved:JSON.parse(localStorage.getItem("xintong_favorites_v1")).items.length}));
-  ok(!off.list&&off.btn.includes("收藏這件")&&!off.added&&off.n==="0"&&off.tip===""&&off.pop==="已取消收藏"&&off.saved===0,name+" second click takes it out again, the list stays closed "+JSON.stringify(off));
+  ok(!off.list&&off.btn.includes("收藏這件")&&!off.added&&off.n===""&&off.tip===""&&off.pop==="已取消收藏"&&off.saved===0,name+" second click takes it out again, the list stays closed "+JSON.stringify(off));
   await pg.click("#lbAskBtn");await pg.waitForTimeout(900);
   ok((await pg.locator("#lbAskBtn").textContent())==="已收藏"&&(await pg.locator("#lbBarFavCount").textContent())==="1",name+" third click saves it again");
   await pg.click(".lb-bar-fav");await pg.waitForTimeout(700);

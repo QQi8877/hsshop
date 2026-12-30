@@ -18,7 +18,8 @@ async function open(store,url="/",opts={}){
 }
 const pickIds=pg=>pg.$$eval("#picksGrid .p-card",els=>els.map(e=>e.dataset.pid));
 const pickNames=pg=>pg.$$eval("#picksGrid .p-card__title",els=>els.map(e=>e.textContent.trim()));
-const total=async pg=>Number(await pg.textContent("#picksTotalCount"));
+// 商品列表一共幾件：商品格是分批畫的，先請它全部畫完再數
+const total=pg=>pg.evaluate(()=>{document.dispatchEvent(new Event("hs:gridall"));return document.querySelectorAll("#productsGrid .product-card:not(.grid-ghost)").length});
 
 /* ── 1. 用 LINE 詢價 ── */
 {

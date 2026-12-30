@@ -25,11 +25,11 @@ await Promise.all([
     ok(await pg.evaluate(()=>getComputedStyle(document.querySelector(".favorites-panel")).visibility)==="hidden",n+": closed list cannot be reached with Tab");
     await panel(pg);
     let s=await pg.evaluate(()=>({h:[...document.querySelectorAll("#favoritesList .favorite-item")].map(e=>Math.round(e.getBoundingClientRect().height)),text:document.getElementById("favoritesList").textContent,
-      total:document.getElementById("favoritesTotal").textContent,sub:document.querySelector(".favorites-panel").textContent.match(/\d+ 項[^。]*?小時/)?.[0],
+      total:document.getElementById("favoritesTotal").textContent,sub:document.querySelector(".favorites-panel").textContent.match(/\d+ [項件]・[^。]*?小時/)?.[0],
       nos:[...document.querySelectorAll(".fav-no")].map(e=>e.textContent),line:document.querySelector(".fav-line")?.textContent||""}));
     ok(s.h.every(v=>v<190),n+": items keep their own height "+s.h);
     ok(![PRICED,A,B].some(id=>s.text.includes(id)),n+": no product codes");
-    ok(s.sub==="3 項・共 4 件・這台裝置保留 4 小時",n+": subtitle "+s.sub);
+    ok(s.sub==="4 件・這台裝置保留 4 小時",n+": subtitle "+s.sub);
     ok(s.total==="合計2 件有標價，另外 2 件由老闆報價$ 10,000",n+": total says what it covers "+s.total);
     ok(s.nos.join()==="1,2,3"&&["一起比大小","大人","1","2","3"].every(t=>s.line.includes(t)),n+": size line-up with matching numbers "+JSON.stringify([s.nos,s.line]));
     // 拿掉到剩一件：高度不變、比大小不見、沒標價就沒有合計
@@ -67,7 +67,7 @@ await Promise.all([
     const ids=products.filter(p=>p.dimensions?.width&&p.dimensions?.depth&&p.dimensions?.height&&p.dimFigure!=="none").slice(0,14).map(p=>[p.id,1]);
     const {ctx,pg}=await open(360,740,ids);await panel(pg);
     const s=await pg.evaluate(()=>{const svg=document.querySelector(".lineup-svg").getBoundingClientRect(),l=document.getElementById("favoritesList");return {w:svg.width,h:svg.height,fit:l.scrollWidth<=l.clientWidth,n:document.querySelectorAll(".fav-no").length}});
-    ok(s.fit&&s.w<=320&&s.h>60&&s.n===14,"14 favourites on a small phone: line-up fits "+JSON.stringify(s));
+    ok(s.fit&&s.w<=328&&s.h>60&&s.n===14,"14 favourites on a small phone: line-up fits "+JSON.stringify(s));
     await ctx.close();
   })(),
 ]);

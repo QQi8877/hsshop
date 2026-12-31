@@ -48,7 +48,7 @@
 ## 3. 段落表（找東西用）
 
 `site.js`（約 2500 行）：Firebase 整合 → 分類頁路由 → 商品標籤 → 搜尋（含打字時的建議）→ 商品格 → 商品列表的體驗（篩選、最近看過、
-分類介紹「更多」、手機商品頁底部收藏列）→ 捲動進場 → 每件商品的網址／上一頁
+分類介紹「更多」）→ 捲動進場 → 每件商品的網址／上一頁
 → 照片飛進商品頁 → 商品頁的照片區、分享 → 流量統計 → 掛到 window 的函式清單 → 啟動流程 → siteFx（最後面）。
 
 `site.css`（約 1700 行，由上往下是「越後面越優先」）：
@@ -58,7 +58,7 @@
 4. `視覺 2.2`：商品頁整頁式
 5. `詢問方式`：收藏按鈕、按愛心後的提示
 6. `手機版商品列表`：手機左邊兩層分類
-7. `視覺 3.0`：A 版「清爽型錄」——商品卡的暖灰照片框、各寬度的欄數、篩選、最近看過、手機商品頁底部收藏列
+7. `視覺 3.0`：A 版「清爽型錄」——商品卡的暖灰照片框、各寬度的欄數、篩選、最近看過
 8. `首頁四大區塊・整頁翻頁`（B 版）：整頁對齊（scroll-snap，`html.snap` 由 site.js 開關：只在前兩塊開著，捲進商品列表就關掉，iPhone 才捲得順）、大圖和「本月選品＋分類磚」各剛好一個畫面
    （`#homeB2` 包住兩塊，`--b2-pad`、`--b2-*` 算上下空白、照片框、分類磚多高；`.b2-no-picks`／`.b2-no-tiles`／`.b2-none` 是後台關掉時）、
    `#homeRest` 包住商品列表＋購買須知＋聯繫我們（比畫面高，裡面自由捲）、右邊小圓點
@@ -92,7 +92,7 @@
 - **「新到的商品」排序**看 `createdAt`：2026-12 以後新增的商品自己有記，以前的由 `build-pages.mjs` 用資料庫的建立時間補進 `site.json`。
 - **頁尾「© 2026」**的年份由 `shop-render.js` 的 `textOf` 自動換成今年（`TEXT_FIELDS` 裡有 `year:true` 的那一筆）。
 - **收藏**：每次都先讀這台裝置存的那份再改再存，另一個分頁改了會收到 `storage` 事件跟著更新，兩個分頁不會互相蓋掉。
-  商品頁的大按鈕和手機底部那顆都是開關（`lbAskClick`）：再按一次就取消，不會打開清單；清單從右上角的 ♡ 打開，收藏時愛心飛到那裡（平常飛到導覽列，`favCounter`）。
+  商品頁的大按鈕是開關（`lbAskClick`）：再按一次就取消，不會打開清單；清單從右上角的 ♡ 打開，收藏時愛心飛到那裡（平常飛到導覽列，`favCounter`）。
 
 ## 4. 會壞的接點（改之前一定要看）
 
@@ -132,7 +132,7 @@
 
 一個檔案的 import 網址變了，它自己的內容也算改了，要再往上加一層（例如 `shop-render.js` 改版號 → `admin/rich-text.js` 內容變了 → `admin/manage.js` 裡 `rich-text.js?v=` 也要加）。
 引用的地方數字要一樣，不然同一個檔案會載入兩份（`grep -rn '檔名?v=' index.html manage.html site.js shop-render.js admin/` 檢查）。
-目前版本：site.css 11、site 23、shop-render 31、dim-figures 6、manage.js 29、manage.css 10、rich-text 25、rich-edit 3、rich-paste 3、photo-editor 1、photo-engine 1、image-tools 5、csv 2、util 1。
+目前版本：site.css 12、site 24、shop-render 32、dim-figures 6、manage.js 30、manage.css 10、rich-text 26、rich-edit 4、rich-paste 4、photo-editor 1、photo-engine 1、image-tools 5、csv 2、util 1。
 
 **(5) 網站文字（後台「網站文字」）**：給客人看的固定文字都登記在 `shop-render.js` 的 `TEXT_FIELDS`（key、預設文字、後台分組）。
 HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文字；每小時更新會把根目錄 `index.html` 換成老闆的字，所以 main 上看到的可能是老闆改過的字），前台 `applyPageText` 和 `build-pages.mjs` 的 `fillPageText` 都會換成後台填的字；
@@ -164,7 +164,7 @@ HTML 裡整段固定的字加 `data-page-field="key"`（改程式時寫預設文
 | 手機版排版 | `site.css` 裡 `@media(max-width:760px)` 的區塊 | 手機／電腦的分界是 760／761px |
 | 商品卡片、商品頁右邊那欄、尺寸區、價格格式 | `shop-render.js` | 改完 `p/` 要等每小時更新才會換 |
 | 首頁互動、收藏、搜尋、分類切換 | `site.js` 對應段落 | 新的 onclick 記得掛 window |
-| 篩選、最近看過、底部收藏列 | `site.js`「商品列表的體驗」段落；樣式在 `site.css`「視覺 3.0」 | 手機（760px 以下）、電腦擺的位置不同，兩種都要測（`list-ux`、`landing`） |
+| 篩選、最近看過 | `site.js`「商品列表的體驗」段落；樣式在 `site.css`「視覺 3.0」 | 手機（760px 以下）、電腦擺的位置不同，兩種都要測（`list-ux`、`landing`） |
 | 搜尋認得的寫法 | `shop-render.js` 的 `searchNorm` 上面那幾張對照表 | 改完跑 `search` |
 | 滑鼠移過去的效果 | `site.css`，一律包在 `@media(hover:hover)` 裡 | 不然手機點完會停在那個樣子（`landing` 會檢查） |
 | 尺寸示意圖 | `dim-figures.js`（`FIGURES` 加一筆） | 後台選單會自動多一項 |

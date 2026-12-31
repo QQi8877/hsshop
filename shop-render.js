@@ -84,8 +84,6 @@ export const TEXT_FIELDS=[
   {key:"shareBtn",group:"商品頁",label:"商品名稱旁邊的分享圖示（滑鼠停著時的說明）",def:"分享"},
   {key:"shareCopied",group:"商品頁",label:"分享時連結複製好的提示",def:"連結已複製，可以貼給家人看"},
   {key:"productGone",group:"商品頁",label:"打開的商品已經下架時的提示",def:"這件商品已下架或不存在了"},
-  {key:"dockAsk",group:"商品頁",label:"手機底部收藏列的按鈕",def:"收藏這件"},
-  {key:"dockAskDone",group:"商品頁",label:"手機底部收藏列的按鈕（已收藏時）",def:"已收藏",hint:"客人再按一次就取消收藏"},
   {key:"favPop",group:"按愛心之後的提示（畫面上方很快跳一下）",label:"收藏時",def:"已收藏"},
   {key:"favPopOff",group:"按愛心之後的提示（畫面上方很快跳一下）",label:"取消收藏時",def:"已取消收藏"},
   {key:"favTitle",group:"收藏清單",label:"標題",def:"收藏清單"},
@@ -721,8 +719,8 @@ export function variantsHtml(product,selected=0,pageText){
 /* ── 詢問方式（2026-11 起的規則）─────────────────────────────────────
    網站上不到處放 LINE 按鈕。客人逛的時候按愛心收藏，選好後到收藏清單「整份用 LINE 詢價」一次問；
    直接用 LINE 的入口只留兩個：收藏清單裡的送出按鈕、頁尾「聯絡我們」。
-   商品頁原本的「LINE 詢問這件商品」換成下面這顆收藏按鈕（商品頁裡收藏只有這一個入口，手機另外有底部收藏列；
-   2026-12 老闆嫌「收藏」出現太多次，拿掉商品名稱旁邊的小愛心和按鈕下面的說明）。
+   商品頁原本的「LINE 詢問這件商品」換成下面這顆收藏按鈕（商品頁裡收藏只有這一個入口：
+   2026-12 老闆嫌「收藏」出現太多次，商品名稱旁邊的小愛心、按鈕下面的說明、手機最下面的收藏列都拿掉）。
    再按一次就取消收藏，不會跳去清單；清單從右上角的 ♡ 打開（2026-12 老闆要求）。
    按鈕的字跟「已收藏」的樣子由 site.js 的 updateLbFavoriteBtn 接手更新。 */
 export function askListHtml(pageText){

@@ -1,6 +1,6 @@
 // 2026-11 A 版「清爽型錄」的商品列表體驗（手機、電腦都測）：
 // 手機：點商品直接開商品頁（同類商品換商品、收藏、按上一頁關掉）、篩選面板、最近看過、
-//       分類介紹「更多」、商品頁底部收藏列；電腦：點商品直接開商品頁、左邊的篩選、欄數跟著視窗寬度變、照片框正方形
+//       分類介紹「更多」、商品頁最下面沒有固定的收藏列；電腦：點商品直接開商品頁、左邊的篩選、欄數跟著視窗寬度變、照片框正方形
 import {launch,setup,ORIGIN,ROOT,checker,SHOTS,countListed} from "./lib.mjs";
 import {readFileSync} from "node:fs";
 import path from "node:path";
@@ -12,6 +12,11 @@ const ok=checker();
 const b=await launch();const errs=[];
 const watch=pg=>pg.on("pageerror",e=>errs.push(e.message));
 const settle=(pg,ms=600)=>pg.waitForTimeout(ms);
+// 商品頁最下面有沒有固定在畫面上的東西（頂端那條「回商品列表」不算）：回傳蓋在畫面下半部的那些
+const stuckAtBottom=pg=>pg.evaluate(()=>[...document.querySelectorAll("body *")].filter(e=>{
+  const cs=getComputedStyle(e);if(e.id==="lightbox"||!/fixed|sticky/.test(cs.position)||cs.visibility==="hidden"||+cs.opacity===0)return false;
+  const r=e.getBoundingClientRect(),hit=r.width&&r.height&&r.bottom>innerHeight*.6&&r.top>innerHeight*.4&&document.elementFromPoint(Math.min(innerWidth-2,Math.max(1,r.left+r.width/2)),Math.min(innerHeight-2,r.top+r.height/2));
+  return !!hit&&(e===hit||e.contains(hit))}).map(e=>e.id||e.className));
 
 /* ── 手機 ── */
 {
@@ -50,25 +55,22 @@ const settle=(pg,ms=600)=>pg.waitForTimeout(ms);
   await pg.evaluate(()=>document.getElementById("lbAskBtn").scrollIntoView({block:"center"}));await settle(pg,300);
   await pg.locator("#lbAskBtn").click();await settle(pg,600);
   ok(/已收藏/.test(await pg.locator("#lbAskBtn").textContent()),"phone: favourite button on the product page works");
-  await pg.evaluate(()=>{document.getElementById("lightbox").scrollTop=0});await settle(pg,600);
-  // 底部收藏列：一打開看不到原本的收藏鈕時出現；捲到原本的收藏鈕時收起來
-  const dock0=await pg.evaluate(()=>{const a=document.getElementById("lbAskBtn").getBoundingClientRect();return {show:document.querySelector(".lb-dock")?.classList.contains("show"),askVisible:a.top<innerHeight&&a.bottom>0,txt:document.querySelector(".lb-dock-btn")?.textContent}});
-  ok(dock0.askVisible?!dock0.show:dock0.show,"phone: product page dock follows whether the big favourite button is on screen "+JSON.stringify(dock0));
-  ok(/已收藏/.test(dock0.txt||""),"phone: dock knows the product is already favourited ("+dock0.txt+")");
-  // 底部那顆也是開關：再按一次取消收藏、不會跳去清單，再按又收藏回來；按鈕寬度不變，手指下面的東西不會跑掉
+  // 商品頁最下面沒有固定的收藏列（2026-12 老闆要求拿掉）：一打開、捲到中間、捲到底都沒有，矮的手機也沒有；最後一行字看得完整
   {
-    const full=pg.viewportSize();await pg.setViewportSize({width:full.width,height:600});await settle(pg,600);
-    ok(await pg.evaluate(()=>document.querySelector(".lb-dock").classList.contains("show")),"phone: the bottom save bar shows when the big button is off screen");
-    const dock=()=>pg.evaluate(()=>{const b=document.querySelector(".lb-dock-btn"),r=b.getBoundingClientRect();return{t:b.textContent,x:Math.round(r.left),w:Math.round(r.width),n:document.getElementById("lbBarFavCount").textContent,list:document.getElementById("favoritesPanel").classList.contains("open"),big:document.getElementById("lbAskBtn").textContent}});
-    const on=await dock();await pg.locator(".lb-dock-btn").click();await settle(pg,400);const off=await dock();
-    await pg.locator(".lb-dock-btn").click();await settle(pg,900);const again=await dock();
-    ok(off.t==="收藏這件"&&off.n===""&&!off.list&&/收藏這件/.test(off.big)&&again.t==="已收藏"&&again.n==="1"&&!again.list&&on.x===off.x&&on.w===off.w,"phone: the bottom button saves and un-saves without opening the list "+JSON.stringify([on,off,again]));
-    await pg.setViewportSize(full);await settle(pg,500);
+    const full=pg.viewportSize(),stuck={};
+    for(const h of [full.height,600]){
+      await pg.setViewportSize({width:full.width,height:h});
+      for(const [where,part] of [["top",0],["middle",.5],["end",1]]){
+        await pg.evaluate(p=>{const lb=document.getElementById("lightbox");lb.scrollTop=(lb.scrollHeight-lb.clientHeight)*p},part);await settle(pg,450);
+        stuck[h+" "+where]=await stuckAtBottom(pg);
+      }
+    }
+    ok(Object.values(stuck).every(x=>!x.length),"phone: nothing is pinned to the bottom of the product page "+JSON.stringify(stuck));
+    const room=await pg.evaluate(()=>Math.round(innerHeight-document.getElementById("lbInfo").getBoundingClientRect().bottom));
+    ok(room>=24&&room<=120,"phone: the last line of the product page clears the bottom of the screen ("+room+"px)");
+    await pg.setViewportSize(full);await pg.evaluate(()=>{document.getElementById("lightbox").scrollTop=0});await settle(pg,500);
+    await pg.screenshot({path:`${SHOTS}/list-ux-product.png`});
   }
-  await pg.evaluate(()=>{const lb=document.getElementById("lightbox"),a=document.getElementById("lbAskBtn");lb.scrollTop+=a.getBoundingClientRect().top-300});await settle(pg,500);
-  ok(!(await pg.evaluate(()=>document.querySelector(".lb-dock").classList.contains("show"))),"phone: dock hides when the big favourite button is visible");
-  await pg.evaluate(()=>{document.getElementById("lightbox").scrollTop=0});await settle(pg,500);
-  await pg.screenshot({path:`${SHOTS}/list-ux-dock.png`});
   await pg.click(".lb-close");await settle(pg,900);
   ok(!(await pg.locator("#lightbox.open").count())&&!(await pg.locator(".sheet.open").count())&&await pg.evaluate(()=>location.pathname)===url0,"phone: closing the product page goes back to the list");
   // 最近看過：剛剛看過的兩件
@@ -138,7 +140,7 @@ for(const [w,cols] of [[900,3],[1280,4],[1600,5],[2000,6]]){
     await pg.mouse.move(5,5);
     await pg.locator("#productsGrid .product-card").nth(1).click();await settle(pg,1200);
     ok(await pg.locator("#lightbox.open").count()===1&&!(await pg.locator(".sheet.open").count()),"desktop: clicking a card opens the product page directly");
-    ok(await pg.locator(".lb-dock").isHidden(),"desktop: no bottom dock on the product page");
+    ok(!(await stuckAtBottom(pg)).length,"desktop: nothing is pinned to the bottom of the product page");
     await pg.click(".lb-close");await settle(pg,800);
     ok(await pg.evaluate(()=>!document.getElementById("recentStrip").hidden),"desktop: recently viewed strip shows after viewing a product");
     // 全部：特色標籤、排序（排序時不分區）、清除

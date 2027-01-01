@@ -6,7 +6,7 @@
 // 價格、尺寸、商品說明、商品頁右側那一欄的顯示規則跟後台、自動產生的商品頁共用同一份：shop-render.js
 // （尺寸示意圖在它 import 的 dim-figures.js；改了這兩個檔案要把 ?v= 加一，見檔案開頭說明）。
 // 網址用 / 開頭：每件商品的網頁在 /p/ 底下，相對路徑會找錯地方。
-import{listingTitleHtml,textOf,textHtml,nameHtml,SITE_NAME,SITE_ORIGIN,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,buildSrcset,heroPhotoAttrs,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,productListCategory,searchProducts,searchCategory,searchMarkHtml,sizeCompareHtml,sizeLineupHtml,storeAddress,contactItemsHtml,contactActionsHtml,openStatus,GRID_IMG_SIZES}from"/shop-render.js?v=31";
+import{listingTitleHtml,textOf,textHtml,nameHtml,SITE_NAME,SITE_ORIGIN,escapeHTML,normalizeProduct,productPath,isListedProduct,catalogOrderCompare,mainNameOf,subNameOf,normalizePhotoUrl,buildSrcset,heroPhotoAttrs,tagDefsOf,getSizeSummary,getSizeShort,activeSalePrice,productVariants,productWithVariant,cardPriceHtml,priceDigits,productOptions,productInfoHtml,buyInfoItems,buyInfoListHtml,similarProducts,photoAlt,categoryPath,categoryIdFromPath,categoryFromId,categoryPageTitle,categoryIntro,categoryNavHtml,productListCategory,searchProducts,searchCategory,searchMarkHtml,sizeCompareHtml,sizeLineupHtml,storeAddress,contactItemsHtml,contactActionsHtml,openStatus,GRID_IMG_SIZES}from"/shop-render.js?v=32";
 
 const firebaseConfig={
   apiKey:"AIzaSyBssTXYLERqDDcuW62MkGxdydPR_hfMBrw",
@@ -806,7 +806,6 @@ function renderListingTitle(found){
    - 最近看過：分類標題下面一排小照片，只記在這台裝置（localStorage），點了就打開那件。
    - 分類介紹先顯示兩行，超過才出現「更多」。
    - 點商品：手機、電腦都直接開整頁式商品頁（手機原本先跳「快速預覽」，2026-12 老闆要求拿掉）。
-   - 手機商品頁底部的收藏列：往下讀說明時「收藏這件」一直在手邊；看得到原本那顆收藏鈕時自動收起來。
    篩選面板會記一筆瀏覽紀錄：手機按「上一頁」是關掉面板，不會離開網頁。 */
 const MOBILE_MQ=window.matchMedia("(max-width:760px)");
 const HEART_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.8 4.6 12.6a4.8 4.8 0 0 1 6.8-6.8l.6.6.6-.6a4.8 4.8 0 0 1 6.8 6.8z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
@@ -998,31 +997,6 @@ function syncIntroMore(){
 }
 let introResizeTimer=0;
 addEventListener("resize",()=>{clearTimeout(introResizeTimer);introResizeTimer=setTimeout(syncIntroMore,150)});
-
-/* ── 手機商品頁底部的收藏列 ──────────────────────────────────────── */
-let dockEl=null,dockAskSeen=true,dockAskEl=null,dockIO=null;
-function syncDock(){
-  if(!dockEl){
-    dockEl=document.createElement("div");dockEl.className="lb-dock";
-    dockEl.innerHTML=`<span class="lb-dock-img thumb-studio"><img alt=""></span><span class="lb-dock-name"></span><button type="button" class="lb-dock-btn">${HEART_ICON}<span></span></button>`;
-    dockEl.querySelector("button").addEventListener("click",e=>lbAskClick(e.currentTarget));
-    document.body.appendChild(dockEl);
-    if("IntersectionObserver" in window)dockIO=new IntersectionObserver(es=>{es.forEach(en=>{if(en.target===dockAskEl)dockAskSeen=en.isIntersecting});syncDock()});
-  }
-  const ask=document.getElementById("lbAskBtn");
-  if(ask!==dockAskEl&&dockIO){if(dockAskEl)dockIO.unobserve(dockAskEl);dockAskEl=ask;dockAskSeen=!!ask;if(ask)dockIO.observe(ask)}
-  const open=isLightboxOpen()&&!!lbProduct;
-  dockEl.classList.toggle("show",open&&!dockAskSeen);
-  if(!open)return;
-  const ph=(lbProduct.photos||[]).filter(Boolean)[0];
-  const img=dockEl.querySelector("img"),src=ph?normalizePhotoUrl(ph,200):"";
-  if(img.getAttribute("src")!==src){if(src)img.setAttribute("src",src);else img.removeAttribute("src")}
-  dockEl.querySelector(".lb-dock-name").textContent=lbProduct.name||"";
-  const fav=isFavorite(lbProduct.id);
-  dockEl.querySelector(".lb-dock-btn").classList.toggle("active",fav);
-  dockEl.querySelector(".lb-dock-btn").title=fav?textOf(state.pageText,"heartOff"):"";
-  dockEl.querySelector(".lb-dock-btn span").textContent=textOf(state.pageText,fav?"dockAskDone":"dockAsk");
-}
 
 // 商品照片載入完成才淡入。這一輪已經載入過的網址（切換分類、Firebase 資料回來後
 // 重畫列表）直接顯示、不重播淡入，不然每次重畫整排照片都會閃一下。
@@ -1764,7 +1738,6 @@ function closeLightbox({history:useHistory=true}={}){
     else if(atProductUrl())landOnProductCategory(lbProduct);
     else replaceView(location.href);
   }
-  syncDock();
   renderRecent({keepView:true});
   renderHeroPhoto(); // 從商品網址直接進來的，首頁大圖到這時候才需要下載
   // 捲軸回來之後才量卡片的落點
@@ -1780,18 +1753,17 @@ function updateLbFavoriteBtn(){
     ask.title=active?textOf(state.pageText,"heartOff"):"";
     ask.querySelector("span").textContent=active?textOf(state.pageText,"askBtnDone",{vars:{n:favoriteProductsWithMeta().length}}):textOf(state.pageText,"askBtn");
   }
-  syncDock();
 }
-/* 商品頁的收藏：大按鈕、手機底部那顆都走這裡，按一次收藏、再按一次取消（2026-12 老闆：以前第二下會跳到收藏清單，沒辦法取消）。
+/* 商品頁的收藏大按鈕：按一次收藏、再按一次取消（2026-12 老闆：以前第二下會跳到收藏清單，沒辦法取消）。
    清單從右上角的 ♡ 打開，所以收藏時愛心會飛到那裡，客人才知道收到哪裡去了 */
-function lbAskClick(btn=document.getElementById("lbAskBtn")){
+function lbAskClick(){
   if(!lbProduct)return;
   syncFavorites();
-  const adding=!isFavorite(lbProduct.id),heart=btn?.querySelector("svg");
+  const btn=document.getElementById("lbAskBtn"),adding=!isFavorite(lbProduct.id),heart=btn?.querySelector("svg");
   if(adding&&heart)flyHeartToFab(heart);else bumpFavoritesFab();
   toggleFavorite(lbProduct.id);
   rememberLbChoice(); // 記下選的規格、顏色（取消收藏時找不到就不做）
-  if(adding){bounceHeart(document.getElementById("lbAskBtn"));bounceHeart(dockEl?.querySelector(".lb-dock-btn"))}
+  if(adding)bounceHeart(btn);
 }
 /* 按了愛心之後：畫面上方（選單、商品頁頂端那條的下面）很快跳一個小小的「已收藏」，一秒多就收起來；
    取消收藏是「已取消收藏」。2026-12 老闆：底部不要兩條重複的提示——手機底部已經有「已收藏 N 件・一次問老闆」長條，
@@ -1814,7 +1786,7 @@ function favPop(added){
   clearTimeout(favPopTimer);
   favPopTimer=setTimeout(()=>el.classList.remove("show"),1100);
 }
-// 商品頁的收藏大按鈕（手機底部收藏列也是）：收藏時按鈕裡的愛心彈一下（B5；卡片上的愛心另有 popFavoriteButton）
+// 商品頁的收藏大按鈕：收藏時按鈕裡的愛心彈一下（B5；卡片上的愛心另有 popFavoriteButton）
 function bounceHeart(btn){
   const svg=btn?.querySelector("svg");
   if(!svg||prefersReducedMotion())return;

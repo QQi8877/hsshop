@@ -17,11 +17,11 @@ import{DIM_FIGURES,dimFigureSvg,figureDimsOf,autoDimFigureKey,hasSeatHeight}from
 // 商品說明的過濾、「前台順序」的排法、搜尋跟前台用同一份規則（改了 shop-render.js 要把 ?v= 加一）。
 // photoUrlAt(網址, 寬)＝指定寬度的照片網址，畫面上只顯示小小一張的地方用，不要每張都抓原圖
 import{catalogOrderCompare,productPageTitle,productSearchDesc,TEXT_FIELDS,textOf,categoryIntro,isListedProduct,tagDefsOf,searchProducts,searchNorm,categoryPages,categoryPath,productPath,openStatus,SITE_NAME,richTextIsEmpty,productDescText,
-  priceDigits,groupThousands,formatPrice,smallestVariantIndex,getSizeSummary,normalizePhotoUrl as photoUrlAt}from"../shop-render.js?v=31";
+  priceDigits,groupThousands,formatPrice,smallestVariantIndex,getSizeSummary,normalizePhotoUrl as photoUrlAt}from"../shop-render.js?v=32";
 import{escapeHTML}from"./util.js?v=1";
 import{editPhoto}from"./photo-editor.js?v=1";
 import{uniformSubject,uploadToCloudinary,resizeImageToUniform,thumbFor,capOriginalDataUrl,resizeSquareImage,convertGdriveUrl,normalizePhotoUrl}from"./image-tools.js?v=5";
-import{createEditor}from"./rich-text.js?v=25";
+import{createEditor}from"./rich-text.js?v=26";
 import{CSV_COLUMNS,csvEscapeCell,decodeCSV,parseCSV,csvColumnIndex}from"./csv.js?v=2";
 
 const firebaseConfig={
